@@ -1,3 +1,4 @@
+using System;
 using Bliss.Core;
 using ET;
 using TMPro;
@@ -35,12 +36,43 @@ namespace Bliss
         }
         private static void Destroy(this UILoginComponent self)
         {
+            ETCancellationToken cancellation = self.LoginCancellationToken;
+            self.LoginCancellationToken = null;
+            cancellation?.Cancel();
             self.Btn_Login.onClick.RemoveListener(self.onClick_Login);
         }
 
         private static void onClick_Login(this UILoginComponent self)
         {
-            LoginHelper.Login(self.Scene(), self.Input_User.text, self.Input_Pwd.text, null).Coroutine();
+            self.LoginCancellationToken?.Cancel();
+            ETCancellationToken cancellation = new ETCancellationToken();
+            self.LoginCancellationToken = cancellation;
+            self.loginAsync(self.Input_User.text, self.Input_Pwd.text, cancellation).Coroutine();
+        }
+
+        private static async ETTask loginAsync(this UILoginComponent self, string account, string password,
+            ETCancellationToken cancellation)
+        {
+            long instanceId = self.InstanceId;
+            try
+            {
+                await LoginHelper.Login(self.Scene(), account, password, cancellation);
+            }
+            catch (OperationCanceledException exception) when (
+                exception is TaskAbortedException aborted &&
+                ((aborted.ETCancellationToken == cancellation && cancellation.IsCancel()) ||
+                    (aborted.ETCancellationToken?.IsCancel() == true &&
+                        (self.IsDisposed || self.Scene()?.IsDisposed == true))))
+            {
+                Log.Info("登录已取消。");
+            }
+            finally
+            {
+                if (self.InstanceId == instanceId && self.LoginCancellationToken == cancellation)
+                {
+                    self.LoginCancellationToken = null;
+                }
+            }
         }
     }
 }

@@ -227,6 +227,30 @@ public class MoverIntegrationTests
         Assert.That(manager.DicEntityId2Unit, Is.Empty);
     }
 
+    /// <summary>Realm preserves Gate token errors instead of returning an unusable successful login.</summary>
+    [TestCase(ErrorCode.ERR_ROOT_NOT_READY)]
+    [TestCase(ErrorCode.ERR_TASK_ABORTED)]
+    [TestCase(ErrorCode.ERR_Success)]
+    public void RealmLoginPreservesGateTokenResult(int error)
+    {
+        MethodInfo copyGateResult = typeof(MessageHandler_C2R_Login).GetMethod(
+            "copyGateResult", BindingFlags.Static | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("Realm login response mapping was not found.");
+        G2R_LoginTokenResponse gateResponse = new G2R_LoginTokenResponse
+        {
+            Error = error,
+            Message = "gate-result",
+            Token = 123,
+        };
+        R2C_Login response = new R2C_Login();
+        copyGateResult.Invoke(null, new object[] { gateResponse, response, "127.0.0.1:30301" });
+        Assert.That(response.Error, Is.EqualTo(error));
+        Assert.That(response.Message, Is.EqualTo("gate-result"));
+        Assert.That(response.GateToken, Is.EqualTo(error == ErrorCode.ERR_Success ? 123 : 0));
+        Assert.That(response.GateAddress, error == ErrorCode.ERR_Success
+            ? Is.EqualTo("127.0.0.1:30301") : Is.Null.Or.Empty);
+    }
+
     /// <summary>Core's server assembly has no runtime references to Model or Logic.</summary>
     [Test]
     public void CoreAssemblyDoesNotReferenceGameplayAssemblies()
@@ -3321,6 +3345,16 @@ public class MoverIntegrationTests
             update(main);
             Assert.That(pendingCall.IsCompleted, Is.True, "Main must complete matching responses while failed.");
             Assert.That(pendingCall.GetAwaiter().GetResult().RpcId, Is.EqualTo(pendingRequest.RpcId));
+
+            mainSession.FailPendingCallsOnDestroy = true;
+            ObjectAddRequest disconnectedRequest = new ObjectAddRequest();
+            ETTask<IResponse> disconnectedCall = mainSession.Call(
+                new ActorAddress(caller.RootAddress), disconnectedRequest, 0, needException: false);
+            mainSession.Dispose();
+            Assert.That(disconnectedCall.IsCompleted, Is.True);
+            IResponse disconnectedResponse = disconnectedCall.GetAwaiter().GetResult();
+            Assert.That(disconnectedResponse.Error, Is.EqualTo(ConnectionError.ERR_RpcFail));
+            Assert.That(disconnectedResponse.RpcId, Is.EqualTo(disconnectedRequest.RpcId));
         }
         finally
         {

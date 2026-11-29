@@ -251,7 +251,10 @@ namespace Bliss
         /// <exception cref="System.InvalidOperationException">Another Root uses the identifier, or a route is already registered for it.</exception>
         public void Register(Root root)
         {
-            System.ArgumentNullException.ThrowIfNull(root);
+            if (root == null)
+            {
+                throw new System.ArgumentNullException(nameof(root));
+            }
             trackRoot(root);
             if (!_messageQueues.TryAdd(root.Id, new RootMessageQueue(root)))
             {
@@ -264,7 +267,10 @@ namespace Bliss
         /// <exception cref="System.ArgumentNullException"><paramref name="root"/> is null.</exception>
         public void Unregister(Root root)
         {
-            System.ArgumentNullException.ThrowIfNull(root);
+            if (root == null)
+            {
+                throw new System.ArgumentNullException(nameof(root));
+            }
             if (!_messageQueues.TryGetValue(root.Id, out RootMessageQueue queue) || queue.Root != root)
             {
                 return;

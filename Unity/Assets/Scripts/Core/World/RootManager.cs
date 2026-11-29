@@ -74,7 +74,10 @@ namespace Bliss
         /// <exception cref="ArgumentNullException"><paramref name="action"/> is null.</exception>
         public bool TryRunIfNotStopping(Action action)
         {
-            ArgumentNullException.ThrowIfNull(action);
+            if (action == null)
+            {
+                throw new ArgumentNullException(nameof(action));
+            }
             lock (_fatalStateLock)
             {
                 if (IsStopping)
@@ -93,7 +96,8 @@ namespace Bliss
             get
             {
                 long timestamp = Volatile.Read(ref _fatalCancellationRequestedTimestamp);
-                return timestamp != 0 && Stopwatch.GetElapsedTime(timestamp)
+                return timestamp != 0 && TimeSpan.FromSeconds(
+                    (double)(Stopwatch.GetTimestamp() - timestamp) / Stopwatch.Frequency)
                     >= TimeSpan.FromMilliseconds(FATAL_CANCELLATION_GRACE_PERIOD_MILLISECONDS);
             }
         }
@@ -105,8 +109,14 @@ namespace Bliss
         /// <exception cref="InvalidOperationException">Roots have already been created or a lifecycle is configured.</exception>
         public void ConfigureFatalLifecycle(Action<Exception> fatalFailureHandler, Action fatalCleanupHandler)
         {
-            ArgumentNullException.ThrowIfNull(fatalFailureHandler);
-            ArgumentNullException.ThrowIfNull(fatalCleanupHandler);
+            if (fatalFailureHandler == null)
+            {
+                throw new ArgumentNullException(nameof(fatalFailureHandler));
+            }
+            if (fatalCleanupHandler == null)
+            {
+                throw new ArgumentNullException(nameof(fatalCleanupHandler));
+            }
             if (_children.Count != 0 || _fatalFailureHandler != null)
             {
                 throw new InvalidOperationException("Fatal lifecycle callbacks must be configured before Root creation.");
@@ -121,7 +131,10 @@ namespace Bliss
         /// <exception cref="ArgumentNullException"><paramref name="exception"/> is null.</exception>
         public void ReportFatal(Exception exception)
         {
-            ArgumentNullException.ThrowIfNull(exception);
+            if (exception == null)
+            {
+                throw new ArgumentNullException(nameof(exception));
+            }
             lock (_fatalStateLock)
             {
                 if (FatalException != null)

@@ -12,6 +12,8 @@ namespace Bliss
         public IPEndPoint RemoteEndPoint;
         /// <summary>Whether this session carries addressed Server-internal messages.</summary>
         public bool IsInternal;
+        /// <summary>Whether Session closure fails pending RPCs instead of leaving their existing lifecycle unchanged.</summary>
+        public bool FailPendingCallsOnDestroy;
         public int ErrorCode;
         public int RPCId;
         public long LastReceiveTime;

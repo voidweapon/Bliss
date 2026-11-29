@@ -6,7 +6,7 @@ using Bliss.Core;
 namespace BlissBenchMark;
 
 /// <summary>
-/// Compares entity mounting in an ordinary scene with the direct registration path used by LevelScenes.
+/// Measures ordinary entity mounting and removal, and LevelScene registration.
 /// Scene creation and setup are excluded from the measurement.
 /// </summary>
 [MemoryDiagnoser]
@@ -37,8 +37,9 @@ public class EntityRegistrationBenchmark
     private Root root = null!;
     private Entity ordinaryParent = null!;
     private BenchmarkLevelScene levelScene = null!;
+    private long[] childIds = null!;
 
-    /// <summary>Number of entities mounted during each benchmark operation.</summary>
+    /// <summary>Number of entities mounted or removed during each benchmark operation.</summary>
     [Params(SMALL_ENTITY_COUNT, LARGE_ENTITY_COUNT)]
     public int EntityCount { get; set; }
 
@@ -90,6 +91,30 @@ public class EntityRegistrationBenchmark
         gameplayWorld.AddChild(this.levelScene);
     }
 
+    /// <summary>Creates the children removed by each measured operation.</summary>
+    [IterationSetup(Target = nameof(OrdinaryEntityRemoval))]
+    public void SetupOrdinaryChildren()
+    {
+        this.disposeRoot();
+        this.root = this.createRoot();
+        this.ordinaryParent = this.root.Scene;
+        this.childIds = new long[this.EntityCount];
+        for (int entityIndex = 0; entityIndex < this.EntityCount; entityIndex++)
+        {
+            this.childIds[entityIndex] = this.ordinaryParent.AddChild<BenchmarkUpdateEntity>().Id;
+        }
+    }
+
+    /// <summary>Verifies that each measured removal operation removed all prepared children.</summary>
+    [IterationCleanup(Target = nameof(OrdinaryEntityRemoval))]
+    public void VerifyOrdinaryChildrenRemoved()
+    {
+        if (this.ordinaryParent.ChildCount != 0)
+        {
+            throw new InvalidOperationException("The entity removal benchmark left children behind.");
+        }
+    }
+
     /// <summary>Measures ordinary entity mounting and immediate update registration.</summary>
     [Benchmark(Baseline = true)]
     public void OrdinaryEntityRegistration()
@@ -107,6 +132,16 @@ public class EntityRegistrationBenchmark
         for (int entityIndex = 0; entityIndex < this.EntityCount; entityIndex++)
         {
             this.levelScene.AddChild<BenchmarkUpdateEntity>();
+        }
+    }
+
+    /// <summary>Measures explicit child removal and disposal from a live parent.</summary>
+    [Benchmark]
+    public void OrdinaryEntityRemoval()
+    {
+        for (int entityIndex = 0; entityIndex < this.childIds.Length; entityIndex++)
+        {
+            this.ordinaryParent.RemoveChild(this.childIds[entityIndex]);
         }
     }
 

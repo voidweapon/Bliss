@@ -11,10 +11,13 @@ using Bliss;
 using Bliss.Core;
 using Bliss.Core.EventSystem;
 using Bliss.Core.Network;
+using Bliss.Timer;
 using ET;
 using NUnit.Framework;
+using TMPro;
 using UnityEngine;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 
 internal static class ProtocolLoginFixture
 {
@@ -43,7 +46,144 @@ internal static class ProtocolLoginFixture
         return RunLogin(false, true);
     }
 
-    private static IEnumerator RunLogin(bool rejectGate, bool rejectOneWay = false)
+    internal static IEnumerator RunRealmNotReadyLogin()
+    {
+        return RunLogin(false, rejectRealmOnce: true);
+    }
+
+    internal static IEnumerator RunGateNotReadyLogin()
+    {
+        return RunLogin(false, rejectGateOnce: true);
+    }
+
+    internal static IEnumerator RunUnansweredRealmLogin()
+    {
+        return RunLogin(false, holdRealm: true);
+    }
+
+    internal static IEnumerator RunCanceledRealmLogin()
+    {
+        return RunLogin(false, holdRealm: true, cancelRealm: true);
+    }
+
+    internal static IEnumerator RunBackoffLogin()
+    {
+        return RunLogin(false, unreadyRealmAttempts: 5);
+    }
+
+    internal static IEnumerator RunUiCanceledLogin()
+    {
+        return RunLogin(false, holdRealm: true, cancelViaUi: true);
+    }
+
+    internal static IEnumerator RunRejectedRealmLogin()
+    {
+        return RunLogin(false, rejectRealm: true);
+    }
+
+    internal static IEnumerator RunCanceledBackoffLogin()
+    {
+        return RunLogin(false, rejectRealmOnce: true, cancelBackoff: true);
+    }
+
+    internal static IEnumerator RunCanceledGateLogin()
+    {
+        return RunLogin(false, holdGate: true, cancelGate: true);
+    }
+
+    internal static IEnumerator RunUnreadyTimeoutLogin()
+    {
+        return RunLogin(false, unreadyRealmAttempts: int.MaxValue);
+    }
+
+    internal static IEnumerator RunUnansweredGateLogin()
+    {
+        return RunLogin(false, holdGate: true);
+    }
+
+    internal static IEnumerator RunUiCanceledBackoffLogin()
+    {
+        return RunLogin(false, rejectRealmOnce: true, cancelViaUi: true);
+    }
+
+    internal static IEnumerator RunAlreadyCanceledLogin()
+    {
+        return RunLogin(false, alreadyCanceled: true);
+    }
+
+    internal static IEnumerator RunDisconnectedRealmLogin()
+    {
+        return RunLogin(false, disconnectRealm: true);
+    }
+
+    internal static IEnumerator RunClockJumpLogin()
+    {
+        return RunLogin(false, holdRealm: true, clockJump: true);
+    }
+
+    internal static IEnumerator RunConcurrentLogin()
+    {
+        return RunLogin(false, concurrentLogin: true);
+    }
+
+    internal static IEnumerator RunLoginAfterCancellation()
+    {
+        return RunLogin(false, holdRealm: true, cancelRealm: true, restartAfterCancellation: true);
+    }
+
+    internal static IEnumerator RunClockJumpBackoffLogin()
+    {
+        return RunLogin(false, rejectRealmOnce: true, clockJumpBackoff: true);
+    }
+
+    internal static IEnumerator RunSceneDestroyedDuringBackoff()
+    {
+        return RunLogin(false, rejectRealmOnce: true, destroyScene: true);
+    }
+
+    internal static IEnumerator RunSceneDestroyedDuringRealm()
+    {
+        return RunLogin(false, holdRealm: true, destroyScene: true);
+    }
+
+    internal static IEnumerator RunSceneDestroyedDuringGate()
+    {
+        return RunLogin(false, holdGate: true, destroyScene: true);
+    }
+
+    internal static IEnumerator RunSceneDestroyedWithCallerToken()
+    {
+        return RunLogin(false, holdRealm: true, destroyScene: true, sceneHasCallerToken: true);
+    }
+
+    internal static IEnumerator RunNetworkDestroyedDuringBackoff()
+    {
+        return RunLogin(false, rejectRealmOnce: true, destroyNetworkDuringBackoff: true);
+    }
+
+    internal static IEnumerator RunDisconnectAtDeadline()
+    {
+        return RunLogin(false, holdRealm: true, disconnectAtDeadline: true);
+    }
+
+    internal static IEnumerator RunReentrantNetworkTeardown()
+    {
+        return RunLogin(false, holdRealm: true, destroyNetwork: true);
+    }
+
+    internal static IEnumerator RunNetworkTeardownWithFailingCallback()
+    {
+        return RunLogin(false, holdRealm: true, destroyNetwork: true, throwContinuation: true);
+    }
+
+    private static IEnumerator RunLogin(bool rejectGate, bool rejectOneWay = false,
+        bool rejectRealmOnce = false, bool rejectGateOnce = false, bool holdRealm = false, bool cancelRealm = false,
+        int unreadyRealmAttempts = 0, bool cancelViaUi = false, bool rejectRealm = false,
+        bool cancelBackoff = false, bool holdGate = false, bool cancelGate = false, bool alreadyCanceled = false,
+        bool disconnectRealm = false, bool clockJump = false, bool concurrentLogin = false,
+        bool clockJumpBackoff = false, bool destroyScene = false, bool destroyNetwork = false,
+        bool throwContinuation = false, bool disconnectAtDeadline = false, bool sceneHasCallerToken = false,
+        bool destroyNetworkDuringBackoff = false, bool restartAfterCancellation = false)
     {
         FieldInfo worldField = typeof(World).GetField("instance", BindingFlags.Static | BindingFlags.NonPublic)
             ?? throw new InvalidOperationException("World instance field was not found.");
@@ -59,10 +199,15 @@ internal static class ProtocolLoginFixture
         World world;
         ETCancellationToken cancellation = resources.cancellation;
         ETTask login = null;
+        ETTask secondLogin = null;
+        ETTask<IResponse> extraCall = null;
         Thread networkThread = null;
         Session session = null;
         Application.LogCallback notificationObserver = null;
         string notificationLog = null;
+        long originalServerOffset = 0;
+        bool changedServerOffset = false;
+        bool networkDestroyedDuringBackoff = false;
         try
         {
             resources.cleanupObject = new GameObject("ProtocolPlayModeCleanup");
@@ -83,6 +228,12 @@ internal static class ProtocolLoginFixture
 
             bool realmReceived = false;
             bool gateReceived = false;
+            int realmRequests = 0;
+            List<float> realmRequestTimes = new List<float>();
+            int gateRequests = 0;
+            uint disconnectRealmId = 0;
+            long lastRealmToken = 0;
+            HashSet<long> issuedTokens = new HashSet<long>();
             int oneWayCount = 0;
             UdpNetDriver realmDriver = realm;
             UdpNetDriver gateDriver = gate;
@@ -97,10 +248,26 @@ internal static class ProtocolLoginFixture
                     Assert.That(request.Account, Is.EqualTo(ACCOUNT));
                     Assert.That(request.Password, Is.EqualTo(PASSWORD));
                     realmReceived = true;
+                    realmRequests++;
+                    realmRequestTimes.Add(Time.realtimeSinceStartup);
+                    if (disconnectRealm)
+                    {
+                        disconnectRealmId = connectionId;
+                        return;
+                    }
+                    if (holdRealm)
+                    {
+                        return;
+                    }
+                    lastRealmToken = GATE_TOKEN + realmRequests - 1;
+                    issuedTokens.Add(lastRealmToken);
                     realmDriver.Send(connectionId, MessageSerializer.MessageToNetStream(realmDriver, new R2C_Login
                     {
                         RpcId = request.RpcId,
-                        GateToken = GATE_TOKEN,
+                        Error = rejectRealm ? ErrorCode.ERR_CONNECT_GATE_KEY_ERROR
+                            : (rejectRealmOnce && realmRequests == 1) || realmRequests <= unreadyRealmAttempts
+                                ? ErrorCode.ERR_ROOT_NOT_READY : ErrorCode.ERR_Success,
+                        GateToken = lastRealmToken,
                         GateAddress = $"127.0.0.1:{gatePort}",
                     }), true);
                 }
@@ -127,13 +294,23 @@ internal static class ProtocolLoginFixture
                     }
                     C2G_Login request = message as C2G_Login
                         ?? throw new InvalidOperationException($"Unexpected Gate message: {message.GetType()}");
-                    Assert.That(request.GateToken, Is.EqualTo(GATE_TOKEN));
+                    Assert.That(issuedTokens.Contains(request.GateToken), Is.True);
+                    if (!concurrentLogin)
+                    {
+                        Assert.That(request.GateToken, Is.EqualTo(lastRealmToken));
+                    }
                     gateReceived = true;
+                    gateRequests++;
+                    if (holdGate)
+                    {
+                        return;
+                    }
                     gateDriver.Send(connectionId, MessageSerializer.MessageToNetStream(gateDriver, new G2C_Login
                     {
                         RpcId = request.RpcId,
                         PlayerId = PLAYER_ID,
-                        Error = rejectGate ? ErrorCode.ERR_CONNECT_GATE_KEY_ERROR : ErrorCode.ERR_Success,
+                        Error = rejectGate ? ErrorCode.ERR_CONNECT_GATE_KEY_ERROR
+                            : rejectGateOnce && gateRequests == 1 ? ErrorCode.ERR_ROOT_NOT_READY : ErrorCode.ERR_Success,
                     }), true);
                 }
                 finally
@@ -153,6 +330,8 @@ internal static class ProtocolLoginFixture
                 typeof(Entity).Assembly,
                 typeof(Player).Assembly,
                 typeof(LoginHelper).Assembly,
+                typeof(UILoginComponent).Assembly,
+                typeof(UILoginComponentSystems).Assembly,
                 typeof(ProtocolLoginFixture).Assembly,
             });
             types.GetTypes(typeof(EventAttribute)).RemoveWhere(type => type != typeof(ProtocolLoginEvent));
@@ -170,6 +349,7 @@ internal static class ProtocolLoginFixture
             Assert.That(create.IsCompleted, Is.True);
             create.GetResult();
             Assert.That(clientScene, Is.Not.Null);
+            clientScene.AddComponent<TimerComponent>();
             NetworkComponent network = clientScene.AddComponent<NetworkComponent, NetworkClientParam>(new NetworkClientParam
             {
                 AddressFamily = AddressFamily.InterNetwork,
@@ -178,28 +358,302 @@ internal static class ProtocolLoginFixture
             });
             networkThread = network.NetThread;
             resources.networkThread = networkThread;
-            if (rejectGate)
+            if (cancelViaUi)
+            {
+                GameObject uiObject = new GameObject("LoginUI");
+                ReferenceCollector collector = uiObject.AddComponent<ReferenceCollector>();
+                GameObject userObject = new GameObject("User");
+                GameObject passwordObject = new GameObject("Password");
+                GameObject buttonObject = new GameObject("Login");
+                userObject.transform.SetParent(uiObject.transform);
+                passwordObject.transform.SetParent(uiObject.transform);
+                buttonObject.transform.SetParent(uiObject.transform);
+                userObject.AddComponent<TMP_InputField>().text = ACCOUNT;
+                passwordObject.AddComponent<TMP_InputField>().text = PASSWORD;
+                Button button = buttonObject.AddComponent<Button>();
+                collector.data.Add(new ReferenceCollectorData { key = "Input_User", gameObject = userObject });
+                collector.data.Add(new ReferenceCollectorData { key = "Input_Pwd", gameObject = passwordObject });
+                collector.data.Add(new ReferenceCollectorData { key = "Btn_Login", gameObject = buttonObject });
+                collector.OnAfterDeserialize();
+                UI ui = clientScene.AddChild<UI, UIAwakeInfo>(new UIAwakeInfo
+                {
+                    NodeName = "Login",
+                    GameObject = uiObject,
+                });
+                ui.AddComponent<UILoginComponent>();
+                button.onClick.Invoke();
+                float uiDeadline = Time.realtimeSinceStartup + TIMEOUT_SECONDS;
+                    while ((!realmReceived || (rejectRealmOnce && network.ChildCount != 0)) &&
+                        Time.realtimeSinceStartup < uiDeadline)
+                    {
+                        realm.Update();
+                        gate.Update();
+                    world.EarlyUpdate();
+                    world.Update();
+                    world.LateUpdate();
+                    yield return null;
+                }
+                Assert.That(realmReceived, Is.True);
+                ui.Dispose();
+                float afterCloseDeadline = Time.realtimeSinceStartup + 0.6f;
+                while (Time.realtimeSinceStartup < afterCloseDeadline)
+                {
+                    realm.Update();
+                    gate.Update();
+                    world.EarlyUpdate();
+                    world.Update();
+                    world.LateUpdate();
+                    yield return null;
+                }
+                Assert.That(realmRequests, Is.EqualTo(1));
+                Assert.That(network.ChildCount, Is.Zero);
+                Assert.That(clientScene.GetComponent<ClientSessionComponent>(), Is.Null);
+                Assert.That(loginEvents, Is.Zero);
+                yield break;
+            }
+            if (rejectGate || rejectRealm)
             {
                 LogAssert.Expect(LogType.Error, new Regex("登录失败: " + ErrorCode.ERR_CONNECT_GATE_KEY_ERROR));
             }
-            login = LoginHelper.Login(clientScene, ACCOUNT, PASSWORD, cancellation);
+            if (alreadyCanceled)
+            {
+                cancellation.Cancel();
+            }
+            login = LoginHelper.Login(clientScene, ACCOUNT, PASSWORD,
+                destroyScene && !sceneHasCallerToken ? null : cancellation);
             resources.login = login;
-            float deadline = Time.realtimeSinceStartup + TIMEOUT_SECONDS;
-            while (!login.IsCompleted && Time.realtimeSinceStartup < deadline)
+            if (concurrentLogin)
+            {
+                secondLogin = LoginHelper.Login(clientScene, ACCOUNT, PASSWORD, cancellation);
+                Assert.That(secondLogin.IsCompleted, Is.True, "Concurrent login should be rejected immediately.");
+                InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => secondLogin.GetResult());
+                Assert.That(exception.Message, Does.Contain("already in progress"));
+                secondLogin = null;
+            }
+            float startTime = Time.realtimeSinceStartup;
+            bool expectTimeout = (holdRealm && !cancelRealm && !clockJump) || (holdGate && !cancelGate) ||
+                unreadyRealmAttempts == int.MaxValue;
+            float deadline = startTime + (expectTimeout ? 66f : TIMEOUT_SECONDS);
+            int maxSessions = network.ChildCount;
+            while ((!login.IsCompleted || (secondLogin != null && !secondLogin.IsCompleted)) &&
+                Time.realtimeSinceStartup < deadline)
             {
                 realm.Update();
+                if (disconnectRealmId != 0)
+                {
+                    realm.RemoveConnection(disconnectRealmId, ConnectionError.ERR_PEER_DISCONNECT);
+                    disconnectRealmId = 0;
+                }
                 gate.Update();
+                if (disconnectAtDeadline && realmReceived &&
+                    clientScene.Children.Values.OfType<LoginDeadline>().Single().Elapsed.ElapsedMilliseconds >= 59900)
+                {
+                    LoginDeadline loginDeadline = clientScene.Children.Values.OfType<LoginDeadline>().Single();
+                    while (loginDeadline.Elapsed.ElapsedMilliseconds < 60000)
+                    {
+                        Thread.Sleep(1);
+                    }
+                    network.Children.Values.OfType<Session>().Single().Dispose();
+                    break;
+                }
                 world.EarlyUpdate();
                 world.Update();
                 world.LateUpdate();
+                maxSessions = Math.Max(maxSessions, network.ChildCount);
+                if ((clockJump && realmReceived ||
+                     clockJumpBackoff && realmReceived && network.ChildCount == 0) && !changedServerOffset)
+                {
+                    PropertyInfo offset = typeof(TimeInfo).GetProperty(nameof(TimeInfo.ServerMinusClientTime));
+                    originalServerOffset = (long)offset.GetValue(TimeInfo.Instance);
+                    TimeInfo.Instance.ServerMinusClientTime = originalServerOffset + 120000;
+                    changedServerOffset = true;
+                }
+                if ((cancelRealm && realmReceived) || (cancelGate && gateReceived) ||
+                    (cancelBackoff && realmReceived && network.ChildCount == 0) ||
+                    (clockJump && changedServerOffset && Time.realtimeSinceStartup - startTime >= 1f))
+                {
+                    cancellation.Cancel();
+                }
+                if (destroyScene && ((holdRealm && realmReceived) || (holdGate && gateReceived) ||
+                    (!holdRealm && !holdGate && realmReceived && network.ChildCount == 0)))
+                {
+                    clientScene.Dispose();
+                    break;
+                }
+                if (destroyNetworkDuringBackoff && !networkDestroyedDuringBackoff &&
+                    realmReceived && network.ChildCount == 0)
+                {
+                    networkDestroyedDuringBackoff = true;
+                    clientScene.RemoveComponent<NetworkComponent>();
+                }
+                if (destroyNetwork && realmRequests == 1)
+                {
+                    if (throwContinuation)
+                    {
+                        Session sharedSession = network.Children.Values.OfType<Session>().Single();
+                        IRequest request = (IRequest)Activator.CreateInstance(typeof(C2R_Login));
+                        extraCall = sharedSession.Call(request, null);
+                        LogAssert.Expect(LogType.Error, new Regex("Login test continuation failed"));
+                        login.OnCompleted(() => throw new InvalidOperationException("Login test continuation failed."));
+                    }
+                    else
+                    {
+                        Session secondSession = network.CreateConnection(new IPEndPoint(IPAddress.Loopback, REALM_PORT));
+                        secondSession.FailPendingCallsOnDestroy = true;
+                        IRequest request = (IRequest)Activator.CreateInstance(typeof(C2R_Login));
+                        extraCall = secondSession.Call(request, null);
+                        LoginDeadline otherChild = clientScene.AddChild<LoginDeadline>();
+                        login.OnCompleted(() =>
+                        {
+                            network.RemoveChild(secondSession.Id);
+                            Assert.Throws<InvalidOperationException>(() => otherChild.Parent = network);
+                            Assert.Throws<InvalidOperationException>(() => secondSession.Parent = clientScene);
+                        });
+                    }
+                    clientScene.RemoveComponent<NetworkComponent>();
+                    break;
+                }
                 yield return null;
             }
             Assert.That(login.IsCompleted, Is.True, "Login did not finish before the deadline.");
+            if (destroyNetwork)
+            {
+                Assert.Throws<RpcException>(() => login.GetResult());
+                if (throwContinuation)
+                {
+                    Assert.That(extraCall.IsCompleted, Is.True);
+                    Assert.Throws<RpcException>(() => extraCall.GetResult());
+                }
+                else
+                {
+                    Assert.That(extraCall.IsCompleted, Is.True);
+                    Assert.Throws<RpcException>(() => extraCall.GetResult());
+                }
+                Assert.That(network.IsDisposed, Is.True);
+                yield break;
+            }
+            if (destroyScene)
+            {
+                TaskAbortedException exception = Assert.Throws<TaskAbortedException>(() => login.GetResult());
+                if (sceneHasCallerToken)
+                {
+                    Assert.That(cancellation.IsCancel(), Is.False);
+                    Assert.That(exception.ETCancellationToken, Is.Not.SameAs(cancellation));
+                    Assert.That(exception.ETCancellationToken.IsCancel(), Is.True);
+                }
+                Assert.That(realmRequests, Is.EqualTo(1));
+                Assert.That(network.IsDisposed, Is.True);
+                yield break;
+            }
+            if (destroyNetworkDuringBackoff)
+            {
+                Assert.That(networkDestroyedDuringBackoff, Is.True);
+                Assert.Throws<RpcException>(() => login.GetResult());
+                Assert.That(realmRequests, Is.EqualTo(1));
+                yield break;
+            }
+            if (disconnectAtDeadline)
+            {
+                TaskTimeoutException exception = Assert.Throws<TaskTimeoutException>(() => login.GetResult());
+                Assert.That(exception.InnerException, Is.TypeOf<RpcException>());
+                Assert.That(realmRequests, Is.EqualTo(1));
+                Assert.That(network.ChildCount, Is.Zero);
+                yield break;
+            }
+            if (concurrentLogin)
+            {
+                login.GetResult();
+                Assert.That(realmRequests, Is.EqualTo(1));
+                Assert.That(gateRequests, Is.EqualTo(1));
+                Assert.That(clientScene.GetComponent<ClientSessionComponent>(), Is.Not.Null);
+                Assert.That(network.ChildCount, Is.EqualTo(1));
+                Assert.That(loginEvents, Is.EqualTo(1));
+                yield break;
+            }
+            if (disconnectRealm)
+            {
+                RpcException exception = Assert.Throws<RpcException>(() => login.GetResult());
+                Assert.That(exception.ErrorCode, Is.EqualTo(ConnectionError.ERR_PEER_DISCONNECT));
+                Assert.That(realmRequests, Is.EqualTo(1));
+                Assert.That(gateRequests, Is.Zero);
+                Assert.That(network.ChildCount, Is.Zero);
+                yield break;
+            }
+            if (cancelRealm || cancelBackoff || cancelGate || alreadyCanceled || clockJump)
+            {
+                TaskAbortedException exception = Assert.Throws<TaskAbortedException>(() => login.GetResult());
+                Assert.That(exception.ETCancellationToken, Is.SameAs(cancellation));
+                Assert.That(realmRequests, Is.EqualTo(alreadyCanceled ? 0 : 1));
+                Assert.That(gateRequests, Is.EqualTo(cancelGate ? 1 : 0));
+                Assert.That(network.ChildCount, Is.Zero);
+                Assert.That(clientScene.GetComponent<ClientSessionComponent>(), Is.Null);
+                Assert.That(loginEvents, Is.Zero);
+                if (restartAfterCancellation)
+                {
+                    ETCancellationToken nextCancellation = new ETCancellationToken();
+                    ETTask nextLogin = LoginHelper.Login(clientScene, ACCOUNT, PASSWORD, nextCancellation);
+                    Assert.That(nextLogin.IsCompleted, Is.False);
+                    Assert.That(network.ChildCount, Is.EqualTo(1));
+                    nextCancellation.Cancel();
+                    Assert.That(nextLogin.IsCompleted, Is.True);
+                    Assert.Throws<TaskAbortedException>(() => nextLogin.GetResult());
+                    Assert.That(network.ChildCount, Is.Zero);
+                }
+                yield break;
+            }
+            if (expectTimeout)
+            {
+                Assert.Throws<TaskTimeoutException>(() => login.GetResult());
+                Assert.That(Time.realtimeSinceStartup - startTime, Is.InRange(59f, 66f));
+                Assert.That(realmRequests, unreadyRealmAttempts == int.MaxValue ? Is.GreaterThan(1) : Is.EqualTo(1));
+                Assert.That(gateRequests, Is.EqualTo(holdGate ? 1 : 0));
+                Assert.That(network.ChildCount, Is.Zero);
+                Assert.That(clientScene.GetComponent<ClientSessionComponent>(), Is.Null);
+                Assert.That(loginEvents, Is.Zero);
+                yield break;
+            }
             login.GetResult();
+            Assert.That(maxSessions, Is.LessThanOrEqualTo(1), "Each attempt must release its temporary session.");
             Assert.That(realmReceived, Is.True);
+            if (rejectRealm)
+            {
+                Assert.That(realmRequests, Is.EqualTo(1));
+                Assert.That(gateRequests, Is.Zero);
+                Assert.That(network.ChildCount, Is.Zero);
+                Assert.That(clientScene.GetComponent<ClientSessionComponent>(), Is.Null);
+                Assert.That(loginEvents, Is.Zero);
+                yield break;
+            }
+            if (rejectRealmOnce)
+            {
+                Assert.That(realmRequests, Is.EqualTo(2));
+            }
+            if (clockJumpBackoff)
+            {
+                Assert.That(changedServerOffset, Is.True);
+                Assert.That(realmRequestTimes[1] - realmRequestTimes[0], Is.GreaterThanOrEqualTo(0.12f));
+            }
+            if (rejectGateOnce)
+            {
+                Assert.That(realmRequests, Is.EqualTo(2));
+                Assert.That(gateRequests, Is.EqualTo(2));
+                Assert.That(network.ChildCount, Is.EqualTo(1));
+            }
+            if (unreadyRealmAttempts == 5)
+            {
+                Assert.That(realmRequests, Is.EqualTo(6));
+                Assert.That(realmRequestTimes[1] - realmRequestTimes[0], Is.InRange(0.12f, 0.7f));
+                Assert.That(realmRequestTimes[2] - realmRequestTimes[1], Is.InRange(0.25f, 1f));
+                Assert.That(realmRequestTimes[3] - realmRequestTimes[2], Is.InRange(0.5f, 1.6f));
+                Assert.That(realmRequestTimes[4] - realmRequestTimes[3], Is.InRange(1f, 2.6f));
+                Assert.That(realmRequestTimes[5] - realmRequestTimes[4], Is.InRange(1f, 2.6f));
+                Assert.That(network.ChildCount, Is.EqualTo(1));
+            }
             Assert.That(gateReceived, Is.True);
             if (rejectGate)
             {
+                Assert.That(realmRequests, Is.EqualTo(1));
+                Assert.That(gateRequests, Is.EqualTo(1));
                 Assert.That(clientScene.GetComponent<ClientSessionComponent>(), Is.Null);
                 Assert.That(clientScene.Children.Values.OfType<Player>(), Is.Empty);
                 Assert.That(network.ChildCount, Is.Zero);
@@ -211,6 +665,8 @@ internal static class ProtocolLoginFixture
                 session = (Session)clientScene.GetComponent<ClientSessionComponent>().Session;
                 Assert.That(session, Is.Not.Null, "The client session reference must be valid.");
                 Assert.That(session.IsDisposed, Is.False, "The client session must still be live.");
+                Assert.That(session.FailPendingCallsOnDestroy, Is.False,
+                    "Established sessions retain their existing RPC lifecycle.");
                 Assert.That(clientScene.Children.Values.OfType<Player>().Single().Account, Is.EqualTo(ACCOUNT));
                 Assert.That(loginEvents, Is.EqualTo(1));
                 if (rejectOneWay)
@@ -244,6 +700,10 @@ internal static class ProtocolLoginFixture
         }
         finally
         {
+            if (changedServerOffset)
+            {
+                TimeInfo.Instance.ServerMinusClientTime = originalServerOffset;
+            }
             resources.Dispose();
         }
         Assert.That(networkThread.IsAlive, Is.False, "The client network thread did not stop.");
@@ -279,6 +739,7 @@ internal static class ProtocolLoginFixture
         internal UdpNetDriver gate;
         internal World world;
         internal ETTask login;
+        internal ETTask secondLogin;
         internal Thread networkThread;
         internal GameObject cleanupObject;
         internal Application.LogCallback notificationObserver;
@@ -301,7 +762,10 @@ internal static class ProtocolLoginFixture
                 Application.logMessageReceived -= notificationObserver;
                 notificationObserver = null;
             }
-            if (login != null && !login.IsCompleted) Cleanup(cancellation.Cancel);
+            if ((login != null && !login.IsCompleted) || (secondLogin != null && !secondLogin.IsCompleted))
+            {
+                Cleanup(cancellation.Cancel);
+            }
             if (world != null) Cleanup(world.Dispose);
             if (gate != null) Cleanup(gate.Dispose);
             if (realm != null) Cleanup(realm.Dispose);

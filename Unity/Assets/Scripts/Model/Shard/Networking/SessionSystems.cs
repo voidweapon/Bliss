@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Bliss.Core;
 using Bliss.Pool;
 using Bliss.Timer;
@@ -12,6 +13,8 @@ namespace Bliss
         private static void Awake(this Session self, NetworkComponent network)
         {
             self.NetworkComponent = network;
+            self.ErrorCode = 0;
+            self.FailPendingCallsOnDestroy = false;
             self.LastReceiveTime = self.LastSendTime = TimeInfo.Instance.ClientNow();
         }
         private static void Destroy(this Session self)
@@ -19,6 +22,25 @@ namespace Bliss
             var networkComponent = self.NetworkComponent;
             networkComponent?.RemoveConnection((uint)self.Id, self.ErrorCode);
             self.NetworkComponent =  null;
+            if (!self.FailPendingCallsOnDestroy || self.RpcInfos.Count == 0)
+            {
+                return;
+            }
+
+            var pendingCalls = new List<RpcInfo>(self.RpcInfos.Values);
+            self.RpcInfos.Clear();
+            int errorCode = self.ErrorCode != 0 ? self.ErrorCode : ConnectionError.ERR_RpcFail;
+            foreach (RpcInfo pendingCall in pendingCalls)
+            {
+                try
+                {
+                    pendingCall.SetException(new RpcException(errorCode, "Session closed before the RPC completed."));
+                }
+                catch (Exception exception)
+                {
+                    Log.Error(exception);
+                }
+            }
         }
 
         public static SocketBufferRef MessageToNetStream(this Session self, MessageObject message)
@@ -68,6 +90,7 @@ namespace Bliss
         /// <param name="needException">Whether failures are surfaced as exceptions when supported by this overload.</param>
         /// <returns>The response matching the request type.</returns>
         /// <exception cref="TaskAbortedException">The RPC was canceled.</exception>
+        /// <exception cref="RpcException">The Session closed before the RPC completed and pending-call failure is enabled.</exception>
         public static async ETTask<IResponse> Call(this Session self, IRequest request, ETCancellationToken cancellation, bool needException = true)
         {
             if (cancellation?.IsCancel() == true)
@@ -114,10 +137,11 @@ namespace Bliss
         /// <param name="request">The RPC request to send.</param>
         /// <param name="timeOutMS">The maximum time to wait, or a non-positive value for no timeout.</param>
         /// <param name="cancellation">The optional cooperative cancellation source.</param>
-        /// <param name="needException">Whether timeout and cancellation are surfaced as exceptions instead of error responses.</param>
+        /// <param name="needException">Whether timeout, cancellation, and enabled disconnect failures are surfaced as exceptions instead of error responses.</param>
         /// <returns>The response matching the request type, including an error response when exceptions are disabled.</returns>
         /// <exception cref="TaskAbortedException">The RPC was canceled and exceptions are enabled.</exception>
         /// <exception cref="TaskTimeoutException">The RPC timed out and exceptions are enabled.</exception>
+        /// <exception cref="RpcException">The Session closed before the RPC completed and both pending-call failure and exceptions are enabled.</exception>
         public static async ETTask<IResponse> Call(this Session self, 
             ActorAddress actorAddress,
             IRequest request,
@@ -212,6 +236,14 @@ namespace Bliss
             {
                 cancellation?.Add(CancelAction);
                 IResponse response = await rpcInfo.Wait();
+                return response;
+            }
+            catch (RpcException exception) when (!needException)
+            {
+                IResponse response = (IResponse)ObjectPool.Instance.Fetch(responseType);
+                response.Error = exception.ErrorCode;
+                response.Message = exception.Message;
+                response.RpcId = rpcId;
                 return response;
             }
             finally

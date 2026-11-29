@@ -6,7 +6,11 @@
         "Bliss.Model",
         "Bliss.Logic",
         "Bliss.ThirdParty",
-        "Bliss.Unity"
+        "Bliss.Unity",
+        "Bliss.ViewModel",
+        "Bliss.ViewLogic",
+        "Unity.TextMeshPro",
+        "Unity.ugui"
     ],
     "includePlatforms": [],
     "optionalUnityReferences": ["TestAssemblies"],

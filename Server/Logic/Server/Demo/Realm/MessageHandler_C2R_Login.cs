@@ -17,10 +17,20 @@ public class MessageHandler_C2R_Login : SessionMessageHandler<C2R_Login, R2C_Log
         r2g_gateToken.Account = message.Account;
         
         var g2r_gateToken = (G2R_LoginTokenResponse)await session.RootScene().GetComponent<MessageSender>().Call(sceneConfig.ActorAddress, r2g_gateToken);
-        response.GateToken =  g2r_gateToken.Token;
-        response.GateAddress = sceneConfig.OuterIpOuterPort.ToString();
+        copyGateResult(g2r_gateToken, response, sceneConfig.OuterIpOuterPort.ToString());
         
         CloseSession(session).Coroutine();
+    }
+
+    private static void copyGateResult(G2R_LoginTokenResponse gateResponse, R2C_Login response, string gateAddress)
+    {
+        response.Error = gateResponse.Error;
+        response.Message = gateResponse.Message;
+        if (gateResponse.Error == ErrorCode.ERR_Success)
+        {
+            response.GateToken = gateResponse.Token;
+            response.GateAddress = gateAddress;
+        }
     }
     
     private async ETTask CloseSession(Session session)

@@ -311,7 +311,7 @@ namespace Bliss
 
         public void RemoveChild(long id)
         {
-            if (_children == null)
+            if (IsDisposed || _children == null)
             {
                 return;
             }
@@ -827,6 +827,11 @@ namespace Bliss
             if (value == this)
             {
                 throw new Exception($"cant set parent self: {GetType().FullName}");
+            }
+
+            if (value.IsDisposed || _parent?.IsDisposed == true)
+            {
+                throw new InvalidOperationException("An entity cannot be reparented to or from a disposed parent.");
             }
 
             if ((_children != null && _children.Count > 0) || (_components != null && _components.Count > 0))

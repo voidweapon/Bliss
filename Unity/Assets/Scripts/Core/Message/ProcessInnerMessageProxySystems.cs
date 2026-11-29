@@ -73,7 +73,10 @@ namespace Bliss
         public static ETTask<IResponse> Call(this ProcessInnerMessageProxy self, ActorAddress targetAddress,
             IRequest request, bool needException = true)
         {
-            ArgumentNullException.ThrowIfNull(request);
+            if (request == null)
+            {
+                throw new ArgumentNullException(nameof(request));
+            }
             return self.Call(targetAddress, request, ProcessInnerMessageProxy.TimeOutMS, needException);
         }
 
@@ -91,7 +94,10 @@ namespace Bliss
         public static async ETTask<IResponse> Call(this ProcessInnerMessageProxy self, ActorAddress targetAddress,
             IRequest request, long timeOutMs, bool needException = true)
         {
-            ArgumentNullException.ThrowIfNull(request);
+            if (request == null)
+            {
+                throw new ArgumentNullException(nameof(request));
+            }
             var root = self.LogicScene.Root;
             if (root.Process != targetAddress.Process)
             {

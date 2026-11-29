@@ -68,6 +68,16 @@ namespace Bliss
             ETCancellationToken = cancellationToken;
         }
 
+        /// <summary>创建关联取消令牌并保留原始原因的异常。</summary>
+        /// <param name="message">取消原因。</param>
+        /// <param name="innerException">原始取消异常。</param>
+        /// <param name="cancellationToken">导致取消的协作式令牌。</param>
+        public TaskAbortedException(string message, Exception innerException, ETCancellationToken cancellationToken)
+            : base(message, innerException)
+        {
+            ETCancellationToken = cancellationToken;
+        }
+
         /// <summary>导致取消的协作式令牌；未知来源时为 null。</summary>
         public ETCancellationToken ETCancellationToken { get; }
     }
