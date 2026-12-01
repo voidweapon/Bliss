@@ -33,7 +33,14 @@ namespace Bliss
         }
         private static void Destroy(this UIMapSelectComponent self)
         {
+            self.CancelEnterMap();
             self.Btn_Enter.onClick.RemoveListener(self.onClick_Enter);
+        }
+
+        private static void CancelEnterMap(this UIMapSelectComponent self)
+        {
+            self.EnterMapCancellation?.Cancel();
+            self.EnterMapCancellation = null;
         }
         
         private static void onClick_Enter(this UIMapSelectComponent self)
@@ -44,8 +51,13 @@ namespace Bliss
         private static async ETTask EnterMap(this UIMapSelectComponent self)
         {
             var scene = self.Scene();
-            await MapHelper.EnterMap(scene, 5, null);
-            scene.GetComponent<UIComponent>().Remove(UIType.MapSelect);
+            self.CancelEnterMap();
+            self.EnterMapCancellation = new ETCancellationToken();
+            bool enteredMap = await MapHelper.EnterMap(scene, 5, self.EnterMapCancellation);
+            if (enteredMap)
+            {
+                scene.GetComponent<UIComponent>().Remove(UIType.MapSelect);
+            }
             
         }
     }

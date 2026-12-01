@@ -867,6 +867,99 @@ namespace Bliss
     }
     
     
+    [MemoryPackable]
+    [MessageOpcode(InnerMessageOpcode.G2M_MapRootPreflightRequest)]
+    [MessageResponse("Bliss.G2M_MapRootPreflightResponse")]
+    public partial class G2M_MapRootPreflightRequest : MessageObject, IRequest 
+    {
+        
+        [MemoryPackOrder(1)]
+        public int RpcId { get; set; }
+        
+        [MemoryPackOrder(2)]
+        public int MapId { get; set; }
+        
+        public static G2M_MapRootPreflightRequest Create(bool isFromPool = false)
+        {
+            return ObjectPool.Instance.Fetch(typeof(G2M_MapRootPreflightRequest), isFromPool) as G2M_MapRootPreflightRequest;
+        }
+        
+        partial void CustomDispose();
+        
+        public override void Dispose()
+        {
+            if (!this.IsFromPool)
+            {
+                return;
+            }
+        
+            this.RpcId = default;
+            this.MapId = default;
+                
+            ObjectPool.Instance.Recycle(this);
+        }
+       
+        private static int _sizeHint = System.Runtime.CompilerServices.Unsafe.SizeOf<int>() + System.Runtime.CompilerServices.Unsafe.SizeOf<int>();
+        
+        partial void CustomSizeHint(ref int sizeHint);
+        
+        public override int SizeHint()
+        {
+            int sizeHint = _sizeHint;
+            CustomSizeHint(ref sizeHint);
+            return sizeHint;
+        }
+    }
+    
+    
+    [MemoryPackable]
+    [MessageOpcode(InnerMessageOpcode.G2M_MapRootPreflightResponse)]
+    public partial class G2M_MapRootPreflightResponse : MessageObject, IResponse 
+    {
+        
+        [MemoryPackOrder(1)]
+        public int RpcId { get; set; }
+        
+        [MemoryPackOrder(2)]
+        public int Error { get; set; }
+        
+        [MemoryPackOrder(3)]
+        public string Message { get; set; }
+        
+        public static G2M_MapRootPreflightResponse Create(bool isFromPool = false)
+        {
+            return ObjectPool.Instance.Fetch(typeof(G2M_MapRootPreflightResponse), isFromPool) as G2M_MapRootPreflightResponse;
+        }
+        
+        partial void CustomDispose();
+        
+        public override void Dispose()
+        {
+            if (!this.IsFromPool)
+            {
+                return;
+            }
+        
+            this.RpcId = default;
+            this.Error = default;
+            this.Message = default;
+                
+            ObjectPool.Instance.Recycle(this);
+        }
+       
+        private static int _sizeHint = System.Runtime.CompilerServices.Unsafe.SizeOf<int>() + System.Runtime.CompilerServices.Unsafe.SizeOf<int>();
+        
+        partial void CustomSizeHint(ref int sizeHint);
+        
+        public override int SizeHint()
+        {
+            int sizeHint = _sizeHint;
+            CustomSizeHint(ref sizeHint);
+            return sizeHint;
+        }
+    }
+    
+    
     public static partial  class InnerMessageOpcode
     {
         public const ushort ObjectAddRequest = 20000;
@@ -886,5 +979,7 @@ namespace Bliss
         public const ushort G2M_PlayerOfflineMessage = 20014;
         public const ushort M2M_UnitTransferRequest = 20015;
         public const ushort M2M_UnitTransferResponse = 20016;
+        public const ushort G2M_MapRootPreflightRequest = 20017;
+        public const ushort G2M_MapRootPreflightResponse = 20018;
     }
 }

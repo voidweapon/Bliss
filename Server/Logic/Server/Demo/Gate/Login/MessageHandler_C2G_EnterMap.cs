@@ -24,6 +24,27 @@ public class MessageHandler_C2G_EnterMap : SessionMessageHandler<C2G_EnterMap, G
             return;
         }
 
+        IResponse preflightResponse;
+        try
+        {
+            preflightResponse = await MapTransferHelper.PreflightMapRoot(
+                session, mapConfig.ActorAddress, requst.MapId);
+        }
+        catch (RpcException exception)
+        {
+            Log.Error(exception.ToString());
+            response.Error = ErrorCode.ERR_RPC_FAIL;
+            return;
+        }
+        if (preflightResponse is not G2M_MapRootPreflightResponse mapPreflight
+            || mapPreflight.Error != ErrorCode.ERR_Success)
+        {
+            response.Error = preflightResponse is G2M_MapRootPreflightResponse typedPreflight
+                ? typedPreflight.Error
+                : ErrorCode.ERR_ROOT_NOT_READY;
+            return;
+        }
+
         GameplayWorld world = scene.GetChild<GameplayWorld>(GameplayWorldFactory.DEFAULT_WORLD_ID)
             ?? throw new InvalidOperationException("The Gate login transit GameplayWorld is missing.");
         Unit unit = UnitHelper.CreateMinimalUnit(world,

@@ -4,6 +4,20 @@ namespace Bliss;
 
 public static  class MapTransferHelper
 {
+    private const int MAP_ROOT_PREFLIGHT_TIMEOUT_MS = 5000;
+
+    /// <summary>Checks that a destination Map Root is ready before transfer side effects begin.</summary>
+    /// <param name="entity">The Gate entity whose transfer is being prepared.</param>
+    /// <param name="targetSceneAddress">The target Map Root address.</param>
+    /// <param name="mapId">The destination Map identifier.</param>
+    /// <returns>The preflight response; RootNotReady indicates that the caller may retry.</returns>
+    public static async ETTask<IResponse> PreflightMapRoot(Entity entity, ActorAddress targetSceneAddress, int mapId)
+    {
+        G2M_MapRootPreflightRequest request = G2M_MapRootPreflightRequest.Create();
+        request.MapId = mapId;
+        return await entity.RootScene().GetComponent<MessageSender>().Call(
+            targetSceneAddress, request, MAP_ROOT_PREFLIGHT_TIMEOUT_MS, false);
+    }
     
     public static async ETTask StartTransferUnit(Entity entity, ActorAddress targetSceneAddress, bool isLogin)
     {

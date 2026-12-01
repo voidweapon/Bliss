@@ -129,3 +129,16 @@ message M2M_UnitTransferResponse : IResponse
   int32 Error = 2;
   string Message = 3;
 }
+
+message G2M_MapRootPreflightRequest : IRequest response : Bliss.G2M_MapRootPreflightResponse
+{
+  int32 RpcId = 1;
+  int32 MapId = 2;
+}
+
+message G2M_MapRootPreflightResponse : IResponse
+{
+  int32 RpcId = 1;
+  int32 Error = 2;
+  string Message = 3;
+}
