@@ -94,6 +94,34 @@ class ReviewSnapshotCliTests(unittest.TestCase):
         self.assertIn("empty", result.stderr.lower())
         self.assertFalse(output.exists())
 
+    def test_capture_provides_unfilled_round_timing_and_raw_finding_fields(self):
+        (self.repository / "tracked.txt").write_text("change\n", encoding="utf-8")
+        output = self.temp_root / "round-snapshot"
+
+        result = self.capture(output)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        record = (output / "review-record.md").read_text(encoding="utf-8")
+        for field in (
+            "- Round ID: TODO",
+            "- Review mode (full/incremental): TODO",
+            "- Started at (ISO 8601 with timezone): TODO",
+            "- Completed at (ISO 8601 with timezone): TODO",
+            "- Excluded pause seconds: TODO",
+            "- Net review seconds: TODO",
+            "| Pause ID | Started at | Resumed at | Reason |",
+            "| Axis | Reviewer | Started at | Report received at | Raw report path | Finding count |",
+            "| Occurrence ID | Reported at | Axis | Raw report item | Finding ID | Ruling |",
+            "### Raw findings",
+            "### Implementation discoveries",
+        ):
+            with self.subTest(field=field):
+                self.assertIn(field, record)
+        self.assertNotIn(
+            json.loads((output / "manifest.json").read_text(encoding="utf-8"))["created_at_utc"],
+            record,
+        )
+
     def test_capture_does_not_include_unselected_untracked_files(self):
         (self.repository / "tracked.txt").write_text("selected change\n", encoding="utf-8")
         (self.repository / "unselected.txt").write_text("outside review scope\n", encoding="utf-8")
@@ -201,6 +229,39 @@ class ReviewSnapshotCliTests(unittest.TestCase):
         record = (self.temp_root / "next-snapshot" / "review-record.md").read_text(encoding="utf-8")
         self.assertIn("F-001 — rejected: no spec evidence.", record)
         self.assertIn("## Snapshot ", record)
+
+    def test_round_evidence_survives_verify_and_next_capture(self):
+        tracked = self.repository / "tracked.txt"
+        tracked.write_text("first change\n", encoding="utf-8")
+        first = self.temp_root / "round-one"
+        self.assertEqual(self.capture(first).returncode, 0)
+        record_path = first / "review-record.md"
+        record = record_path.read_text(encoding="utf-8")
+        evidence = (
+            "\nRound R1: 2026-12-01T10:00:00+08:00 to 2026-12-01T10:05:00+08:00\n"
+            "Pause P1: 2026-12-01T10:02:00+08:00 to 2026-12-01T10:03:00+08:00; decision\n"
+            "Excluded: 60 seconds; net: 240 seconds\n"
+            "R1-S-1 | Standards | round-one/standards.txt#item-1 | F1 | valid\n"
+            "R1-P-1 | Spec | round-one/spec.txt#item-1 | F1 | duplicate\n"
+        )
+        record_path.write_text(record + evidence, encoding="utf-8")
+        (first / "standards.txt").write_text("Original Standards report\n", encoding="utf-8")
+        (first / "spec.txt").write_text("Original Spec report\n", encoding="utf-8")
+        verified = self.run_tool("verify", str(first))
+        self.assertEqual(verified.returncode, 0, verified.stderr)
+
+        tracked.write_text("second change\n", encoding="utf-8")
+        second = self.temp_root / "round-two"
+        captured = self.capture(second, "--prior-record", str(record_path))
+
+        self.assertEqual(captured.returncode, 0, captured.stderr)
+        next_record = (second / "review-record.md").read_text(encoding="utf-8")
+        self.assertTrue(next_record.startswith(record + evidence))
+        self.assertEqual(next_record.count(evidence), 1)
+        self.assertEqual(next_record.count("### Review round"), 2)
+        self.assertIn("- Started at (ISO 8601 with timezone): TODO", next_record[len(record + evidence):])
+        self.assertEqual((first / "standards.txt").read_text(encoding="utf-8"), "Original Standards report\n")
+        self.assertEqual((first / "spec.txt").read_text(encoding="utf-8"), "Original Spec report\n")
 
     def test_capture_and_verify_include_tracked_deletion_and_untracked_replacement(self):
         tracked = self.repository / "tracked.txt"
