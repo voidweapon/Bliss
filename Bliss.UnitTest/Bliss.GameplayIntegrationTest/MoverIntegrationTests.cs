@@ -251,6 +251,36 @@ public class MoverIntegrationTests
             ? Is.EqualTo("127.0.0.1:30301") : Is.Null.Or.Empty);
     }
 
+    /// <summary>Gate preflight accepts only an explicit successful Map Root response.</summary>
+    [TestCase(ErrorCode.ERR_Success, true)]
+    [TestCase(ErrorCode.ERR_ROOT_NOT_READY, false)]
+    [TestCase(ErrorCode.ERR_NOT_FOUND_MAP, false)]
+    [TestCase(ErrorCode.ERR_RPC_FAIL, false)]
+    public void MapPreflightClassificationPreservesExternalError(int preflightError, bool succeeds)
+    {
+        G2M_MapRootPreflightResponse preflight = new G2M_MapRootPreflightResponse
+        {
+            Error = preflightError,
+        };
+
+        bool success = MapTransferHelper.TryGetSuccessfulPreflight(preflight, out int error);
+
+        Assert.That(success, Is.EqualTo(succeeds));
+        Assert.That(error, Is.EqualTo(preflightError));
+    }
+
+    /// <summary>Missing or mismatched Map preflight responses are protocol failures, not retries.</summary>
+    [Test]
+    public void UnexpectedMapPreflightResponseIsNotRootNotReady()
+    {
+        IResponse unexpected = new ObjectAddResponse();
+
+        bool success = MapTransferHelper.TryGetSuccessfulPreflight(unexpected, out int error);
+
+        Assert.That(success, Is.False);
+        Assert.That(error, Is.EqualTo(ErrorCode.ERR_RPC_FAIL));
+    }
+
     /// <summary>Core's server assembly has no runtime references to Model or Logic.</summary>
     [Test]
     public void CoreAssemblyDoesNotReferenceGameplayAssemblies()

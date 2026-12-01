@@ -131,8 +131,43 @@ namespace Bliss
             bool enteredMap = false;
             try
             {
-                enteredMap = await EnterMapAttempts(
-                    clientScene, session, mapId, operation, deadline, CheckStopped);
+                try
+                {
+                    enteredMap = await EnterMapAttempts(
+                        clientScene, session, mapId, operation, deadline, CheckStopped);
+                }
+                catch (OperationCanceledException exception) when (
+                    exception is TaskAbortedException aborted && aborted.ETCancellationToken == operation)
+                {
+                    if (ctx != null && ctx.IsCancel())
+                    {
+                        throw new TaskAbortedException("Enter Map canceled.", exception, ctx);
+                    }
+                    if (deadline.IsDisposed)
+                    {
+                        throw new TaskAbortedException("Enter Map canceled because its scene was destroyed.", exception, operation);
+                    }
+                    if (deadline.TimedOut || elapsed.ElapsedMilliseconds >= ENTER_MAP_TIMEOUT_MS)
+                    {
+                        throw new TaskTimeoutException("Enter Map exceeded its 60-second budget.", exception);
+                    }
+                    throw;
+                }
+                catch (RpcException exception) when (
+                    (ctx != null && ctx.IsCancel()) ||
+                    deadline.IsDisposed ||
+                    elapsed.ElapsedMilliseconds >= ENTER_MAP_TIMEOUT_MS)
+                {
+                    if (ctx != null && ctx.IsCancel())
+                    {
+                        throw new TaskAbortedException("Enter Map canceled.", exception, ctx);
+                    }
+                    if (deadline.IsDisposed)
+                    {
+                        throw new TaskAbortedException("Enter Map canceled because its scene was destroyed.", exception, operation);
+                    }
+                    throw new TaskTimeoutException("Enter Map exceeded its 60-second budget.", exception);
+                }
             }
             catch (Exception exception)
             {

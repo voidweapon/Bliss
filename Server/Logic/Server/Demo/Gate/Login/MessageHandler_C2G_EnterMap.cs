@@ -36,12 +36,9 @@ public class MessageHandler_C2G_EnterMap : SessionMessageHandler<C2G_EnterMap, G
             response.Error = ErrorCode.ERR_RPC_FAIL;
             return;
         }
-        if (preflightResponse is not G2M_MapRootPreflightResponse mapPreflight
-            || mapPreflight.Error != ErrorCode.ERR_Success)
+        if (!MapTransferHelper.TryGetSuccessfulPreflight(preflightResponse, out int preflightError))
         {
-            response.Error = preflightResponse is G2M_MapRootPreflightResponse typedPreflight
-                ? typedPreflight.Error
-                : ErrorCode.ERR_ROOT_NOT_READY;
+            response.Error = preflightError;
             return;
         }
 
