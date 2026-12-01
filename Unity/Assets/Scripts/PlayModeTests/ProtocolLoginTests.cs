@@ -221,6 +221,76 @@ public class ProtocolLoginTests
         yield return ProtocolLoginFixture.RunOneWayRejection();
     }
 
+    /// <summary>Canceling while waiting for the Map scene transition remains cancellation.</summary>
+    [UnityTest]
+    public IEnumerator CancelingMapSceneWaitIsCancellation()
+    {
+        yield return ProtocolLoginFixture.runCancelMapSceneWait();
+    }
+
+    /// <summary>Canceling a pending Map Enter RPC stops retries and retains the Gate Session.</summary>
+    [UnityTest]
+    public IEnumerator CancelingMapRpcIsCancellation()
+    {
+        yield return ProtocolLoginFixture.runCancelMapRpc();
+    }
+
+    /// <summary>An unanswered Map Enter RPC exhausts the independent Map budget as timeout.</summary>
+    [UnityTest]
+    public IEnumerator UnansweredMapRpcTimesOut()
+    {
+        yield return ProtocolLoginFixture.runTimeoutMapRpc();
+    }
+
+    /// <summary>Canceling Map retry backoff stops further Enter Map requests.</summary>
+    [UnityTest]
+    public IEnumerator CancelingMapBackoffIsCancellation()
+    {
+        yield return ProtocolLoginFixture.runCancelMapBackoff();
+    }
+
+    /// <summary>Repeated Map RootNotReady responses exhaust the Map budget as timeout.</summary>
+    [UnityTest]
+    public IEnumerator RepeatedMapRootNotReadyTimesOut()
+    {
+        yield return ProtocolLoginFixture.runTimeoutMapBackoff();
+    }
+
+    /// <summary>The Map scene-transition wait uses timeout instead of cancellation at its budget.</summary>
+    [UnityTest]
+    public IEnumerator MapSceneWaitTimesOut()
+    {
+        yield return ProtocolLoginFixture.runTimeoutMapSceneWait();
+    }
+
+    /// <summary>An unanswered retried Map Enter RPC exhausts the Map budget as timeout.</summary>
+    [UnityTest]
+    public IEnumerator UnansweredRetryMapRpcTimesOut()
+    {
+        yield return ProtocolLoginFixture.runTimeoutRetryMapRpc();
+    }
+
+    /// <summary>Canceling an unanswered retry Map RPC remains cancellation.</summary>
+    [UnityTest]
+    public IEnumerator CancelingRetryMapRpcIsCancellation()
+    {
+        yield return ProtocolLoginFixture.runCancelRetryMapRpc();
+    }
+
+    /// <summary>A canceled Map Enter can start again on the established Gate Session.</summary>
+    [UnityTest]
+    public IEnumerator MapEnterAfterCancellationUsesExistingSession()
+    {
+        yield return ProtocolLoginFixture.runMapAfterCancellation();
+    }
+
+    /// <summary>A timed-out Map Enter can start again on the established Gate Session.</summary>
+    [UnityTest]
+    public IEnumerator MapEnterAfterTimeoutUsesExistingSession()
+    {
+        yield return ProtocolLoginFixture.runMapAfterTimeout();
+    }
+
     /// <summary>An existing World is never taken over or disposed by the fixture.</summary>
     [Test]
     public void ExistingWorldIsPreserved()

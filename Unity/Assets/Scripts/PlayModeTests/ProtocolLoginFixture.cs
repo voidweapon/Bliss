@@ -27,9 +27,33 @@ internal static class ProtocolLoginFixture
     private const string ACCOUNT = "protocol-test";
     private const string PASSWORD = "test-password";
     private const float TIMEOUT_SECONDS = 15f;
+    private const float MAP_OPERATION_TIMEOUT_SECONDS = 66f;
+    private const float MAP_CANCEL_OBSERVATION_SECONDS = 2f;
+    private const float MAP_NO_RETRY_OBSERVATION_SECONDS = 2.5f;
+    private const float MAP_BACKOFF_CANCEL_OBSERVATION_SECONDS = 0.05f;
+    private const float MAP_SCENE_CANCEL_OBSERVATION_SECONDS = 0.1f;
+    private const float NO_STAGE_OBSERVATION_SECONDS = 0f;
+    private const int MAP_ENTER_TEST_MAP_ID = 5;
+    private const int FIRST_MAP_ENTER_REQUEST = 1;
+    private const int SECOND_MAP_ENTER_REQUEST = 2;
     private static LogicScene clientScene;
     private static int loginEvents;
     private static RunResources activeRun;
+
+    private enum EMapEnterTestMode
+    {
+        None,
+        CancelRpc,
+        TimeoutRpc,
+        CancelBackoff,
+        TimeoutBackoff,
+        CancelSceneWait,
+        TimeoutSceneWait,
+        TimeoutRetryRpc,
+        CancelRetryRpc,
+        CancelThenSubsequentSuccess,
+        TimeoutThenSubsequentSuccess,
+    }
 
     internal static IEnumerator RunRejectedLogin()
     {
@@ -44,6 +68,56 @@ internal static class ProtocolLoginFixture
     internal static IEnumerator RunOneWayRejection()
     {
         return RunLogin(false, true);
+    }
+
+    internal static IEnumerator runCancelMapSceneWait()
+    {
+        return RunLogin(false, mapEnterMode: EMapEnterTestMode.CancelSceneWait);
+    }
+
+    internal static IEnumerator runCancelMapRpc()
+    {
+        return RunLogin(false, mapEnterMode: EMapEnterTestMode.CancelRpc);
+    }
+
+    internal static IEnumerator runTimeoutMapRpc()
+    {
+        return RunLogin(false, mapEnterMode: EMapEnterTestMode.TimeoutRpc);
+    }
+
+    internal static IEnumerator runCancelMapBackoff()
+    {
+        return RunLogin(false, mapEnterMode: EMapEnterTestMode.CancelBackoff);
+    }
+
+    internal static IEnumerator runTimeoutMapBackoff()
+    {
+        return RunLogin(false, mapEnterMode: EMapEnterTestMode.TimeoutBackoff);
+    }
+
+    internal static IEnumerator runTimeoutMapSceneWait()
+    {
+        return RunLogin(false, mapEnterMode: EMapEnterTestMode.TimeoutSceneWait);
+    }
+
+    internal static IEnumerator runTimeoutRetryMapRpc()
+    {
+        return RunLogin(false, mapEnterMode: EMapEnterTestMode.TimeoutRetryRpc);
+    }
+
+    internal static IEnumerator runCancelRetryMapRpc()
+    {
+        return RunLogin(false, mapEnterMode: EMapEnterTestMode.CancelRetryRpc);
+    }
+
+    internal static IEnumerator runMapAfterCancellation()
+    {
+        return RunLogin(false, mapEnterMode: EMapEnterTestMode.CancelThenSubsequentSuccess);
+    }
+
+    internal static IEnumerator runMapAfterTimeout()
+    {
+        return RunLogin(false, mapEnterMode: EMapEnterTestMode.TimeoutThenSubsequentSuccess);
     }
 
     internal static IEnumerator RunRealmNotReadyLogin()
@@ -183,7 +257,8 @@ internal static class ProtocolLoginFixture
         bool disconnectRealm = false, bool clockJump = false, bool concurrentLogin = false,
         bool clockJumpBackoff = false, bool destroyScene = false, bool destroyNetwork = false,
         bool throwContinuation = false, bool disconnectAtDeadline = false, bool sceneHasCallerToken = false,
-        bool destroyNetworkDuringBackoff = false, bool restartAfterCancellation = false)
+        bool destroyNetworkDuringBackoff = false, bool restartAfterCancellation = false,
+        EMapEnterTestMode mapEnterMode = EMapEnterTestMode.None)
     {
         FieldInfo worldField = typeof(World).GetField("instance", BindingFlags.Static | BindingFlags.NonPublic)
             ?? throw new InvalidOperationException("World instance field was not found.");
@@ -231,6 +306,7 @@ internal static class ProtocolLoginFixture
             int realmRequests = 0;
             List<float> realmRequestTimes = new List<float>();
             int gateRequests = 0;
+            int mapEnterRequests = 0;
             uint disconnectRealmId = 0;
             long lastRealmToken = 0;
             HashSet<long> issuedTokens = new HashSet<long>();
@@ -281,6 +357,51 @@ internal static class ProtocolLoginFixture
                 try
                 {
                     var (_, message) = MessageSerializer.NetStreamToMessage(buffer);
+                    if (message is C2G_EnterMap enterMapRequest)
+                    {
+                        mapEnterRequests++;
+                        if (mapEnterMode == EMapEnterTestMode.TimeoutRpc ||
+                            mapEnterMode == EMapEnterTestMode.CancelRpc ||
+                            (mapEnterMode == EMapEnterTestMode.TimeoutThenSubsequentSuccess &&
+                             mapEnterRequests == FIRST_MAP_ENTER_REQUEST))
+                        {
+                            return;
+                        }
+                        if (mapEnterMode == EMapEnterTestMode.CancelThenSubsequentSuccess &&
+                            mapEnterRequests == FIRST_MAP_ENTER_REQUEST)
+                        {
+                            return;
+                        }
+                        if (mapEnterMode == EMapEnterTestMode.TimeoutBackoff ||
+                            mapEnterMode == EMapEnterTestMode.CancelBackoff)
+                        {
+                            gateDriver.Send(connectionId, MessageSerializer.MessageToNetStream(gateDriver, new G2C_EnterMap
+                            {
+                                RpcId = enterMapRequest.RpcId,
+                                Error = ErrorCode.ERR_ROOT_NOT_READY,
+                            }), true);
+                            return;
+                        }
+                        if (mapEnterMode == EMapEnterTestMode.TimeoutRetryRpc ||
+                            mapEnterMode == EMapEnterTestMode.CancelRetryRpc)
+                        {
+                            if (mapEnterRequests == FIRST_MAP_ENTER_REQUEST)
+                            {
+                                gateDriver.Send(connectionId, MessageSerializer.MessageToNetStream(gateDriver, new G2C_EnterMap
+                                {
+                                    RpcId = enterMapRequest.RpcId,
+                                    Error = ErrorCode.ERR_ROOT_NOT_READY,
+                                }), true);
+                            }
+                            return;
+                        }
+                        gateDriver.Send(connectionId, MessageSerializer.MessageToNetStream(gateDriver, new G2C_EnterMap
+                        {
+                            RpcId = enterMapRequest.RpcId,
+                            Error = ErrorCode.ERR_Success,
+                        }), true);
+                        return;
+                    }
                     if (rejectOneWay && message is PingMessage)
                     {
                         oneWayCount++;
@@ -350,6 +471,7 @@ internal static class ProtocolLoginFixture
             create.GetResult();
             Assert.That(clientScene, Is.Not.Null);
             clientScene.AddComponent<TimerComponent>();
+            clientScene.AddComponent<ObjectWait>();
             NetworkComponent network = clientScene.AddComponent<NetworkComponent, NetworkClientParam>(new NetworkClientParam
             {
                 AddressFamily = AddressFamily.InterNetwork,
@@ -669,6 +791,194 @@ internal static class ProtocolLoginFixture
                     "Established sessions retain their existing RPC lifecycle.");
                 Assert.That(clientScene.Children.Values.OfType<Player>().Single().Account, Is.EqualTo(ACCOUNT));
                 Assert.That(loginEvents, Is.EqualTo(1));
+                if (mapEnterMode != EMapEnterTestMode.None)
+                {
+                    ETCancellationToken mapCancellation = new ETCancellationToken();
+                    ETTask<bool> mapEnter = MapHelper.EnterMap(clientScene, MAP_ENTER_TEST_MAP_ID, mapCancellation);
+                    float mapDeadline = Time.realtimeSinceStartup +
+                        (mapEnterMode == EMapEnterTestMode.TimeoutRpc ||
+                         mapEnterMode == EMapEnterTestMode.TimeoutBackoff ||
+                         mapEnterMode == EMapEnterTestMode.TimeoutSceneWait ||
+                         mapEnterMode == EMapEnterTestMode.TimeoutRetryRpc ||
+                         mapEnterMode == EMapEnterTestMode.TimeoutThenSubsequentSuccess
+                            ? MAP_OPERATION_TIMEOUT_SECONDS : MAP_CANCEL_OBSERVATION_SECONDS);
+                    float stageObservationDeadline = Time.realtimeSinceStartup +
+                        (mapEnterMode == EMapEnterTestMode.CancelBackoff
+                            ? MAP_BACKOFF_CANCEL_OBSERVATION_SECONDS :
+                         mapEnterMode == EMapEnterTestMode.CancelSceneWait
+                            ? MAP_SCENE_CANCEL_OBSERVATION_SECONDS :
+                         mapEnterMode == EMapEnterTestMode.TimeoutSceneWait
+                            ? MAP_SCENE_CANCEL_OBSERVATION_SECONDS : NO_STAGE_OBSERVATION_SECONDS);
+                    bool sceneWaitObserved = false;
+
+                    while (!mapEnter.IsCompleted && Time.realtimeSinceStartup < mapDeadline)
+                    {
+                        realm.Update();
+                        gate.Update();
+                        world.EarlyUpdate();
+                        world.Update();
+                        world.LateUpdate();
+                        if ((mapEnterMode == EMapEnterTestMode.CancelRpc ||
+                             mapEnterMode == EMapEnterTestMode.CancelThenSubsequentSuccess) &&
+                            mapEnterRequests == FIRST_MAP_ENTER_REQUEST)
+                        {
+                            mapCancellation.Cancel();
+                        }
+                        if (mapEnterMode == EMapEnterTestMode.CancelBackoff &&
+                            mapEnterRequests >= FIRST_MAP_ENTER_REQUEST &&
+                            Time.realtimeSinceStartup >= stageObservationDeadline)
+                        {
+                            mapCancellation.Cancel();
+                        }
+                        if (mapEnterMode == EMapEnterTestMode.CancelSceneWait &&
+                            mapEnterRequests == FIRST_MAP_ENTER_REQUEST &&
+                            Time.realtimeSinceStartup >= stageObservationDeadline)
+                        {
+                            world.EarlyUpdate();
+                            world.Update();
+                            world.LateUpdate();
+                            Assert.That(mapEnter.IsCompleted, Is.False);
+                            mapCancellation.Cancel();
+                        }
+                        if (mapEnterMode == EMapEnterTestMode.CancelRetryRpc &&
+                            mapEnterRequests == SECOND_MAP_ENTER_REQUEST)
+                        {
+                            mapCancellation.Cancel();
+                        }
+                        if (mapEnterMode == EMapEnterTestMode.TimeoutSceneWait &&
+                            mapEnterRequests == FIRST_MAP_ENTER_REQUEST &&
+                            Time.realtimeSinceStartup >= stageObservationDeadline &&
+                            !sceneWaitObserved)
+                        {
+                            sceneWaitObserved = true;
+                            Assert.That(mapEnter.IsCompleted, Is.False);
+                        }
+                        yield return null;
+                    }
+
+                    if (mapEnterMode == EMapEnterTestMode.CancelRpc ||
+                        mapEnterMode == EMapEnterTestMode.CancelBackoff ||
+                        mapEnterMode == EMapEnterTestMode.CancelSceneWait ||
+                        mapEnterMode == EMapEnterTestMode.CancelRetryRpc ||
+                        mapEnterMode == EMapEnterTestMode.CancelThenSubsequentSuccess)
+                    {
+                        Assert.That(mapEnter.IsCompleted, Is.True);
+                        Assert.Throws<TaskAbortedException>(() => mapEnter.GetResult());
+                    }
+                    else
+                    {
+                        Assert.Throws<TaskTimeoutException>(() => mapEnter.GetResult());
+                    }
+                    if (mapEnterMode == EMapEnterTestMode.CancelRpc ||
+                        mapEnterMode == EMapEnterTestMode.TimeoutRpc ||
+                        mapEnterMode == EMapEnterTestMode.CancelSceneWait ||
+                        mapEnterMode == EMapEnterTestMode.TimeoutSceneWait ||
+                        mapEnterMode == EMapEnterTestMode.TimeoutThenSubsequentSuccess)
+                    {
+                        Assert.That(mapEnterRequests, Is.EqualTo(FIRST_MAP_ENTER_REQUEST));
+                    }
+                    if (mapEnterMode == EMapEnterTestMode.TimeoutRetryRpc ||
+                        mapEnterMode == EMapEnterTestMode.CancelRetryRpc)
+                    {
+                        Assert.That(mapEnterRequests, Is.EqualTo(SECOND_MAP_ENTER_REQUEST));
+                    }
+                    if (mapEnterMode == EMapEnterTestMode.CancelBackoff)
+                    {
+                        Assert.That(mapEnterRequests, Is.EqualTo(FIRST_MAP_ENTER_REQUEST));
+                    }
+                    if (mapEnterMode == EMapEnterTestMode.CancelRpc ||
+                        mapEnterMode == EMapEnterTestMode.CancelBackoff ||
+                        mapEnterMode == EMapEnterTestMode.CancelSceneWait ||
+                        mapEnterMode == EMapEnterTestMode.CancelRetryRpc ||
+                        mapEnterMode == EMapEnterTestMode.TimeoutRpc ||
+                        mapEnterMode == EMapEnterTestMode.TimeoutSceneWait ||
+                        mapEnterMode == EMapEnterTestMode.TimeoutRetryRpc ||
+                        mapEnterMode == EMapEnterTestMode.TimeoutThenSubsequentSuccess)
+                    {
+                        int requestsAtCompletion = mapEnterRequests;
+                        float noRetryDeadline = Time.realtimeSinceStartup +
+                            MAP_NO_RETRY_OBSERVATION_SECONDS;
+                        while (Time.realtimeSinceStartup < noRetryDeadline)
+                        {
+                            realm.Update();
+                            gate.Update();
+                            world.EarlyUpdate();
+                            world.Update();
+                            world.LateUpdate();
+                            yield return null;
+                        }
+                        Assert.That(mapEnterRequests, Is.EqualTo(requestsAtCompletion));
+                    }
+                    if (mapEnterMode == EMapEnterTestMode.TimeoutBackoff)
+                    {
+                        Assert.That(mapEnterRequests, Is.GreaterThan(FIRST_MAP_ENTER_REQUEST));
+                        int requestsAtCompletion = mapEnterRequests;
+                        float noRetryDeadline = Time.realtimeSinceStartup +
+                            MAP_NO_RETRY_OBSERVATION_SECONDS;
+                        while (Time.realtimeSinceStartup < noRetryDeadline)
+                        {
+                            realm.Update();
+                            gate.Update();
+                            world.EarlyUpdate();
+                            world.Update();
+                            world.LateUpdate();
+                            yield return null;
+                        }
+                        Assert.That(mapEnterRequests, Is.EqualTo(requestsAtCompletion));
+                    }
+                    if (mapEnterMode == EMapEnterTestMode.TimeoutSceneWait)
+                    {
+                        Assert.That(sceneWaitObserved, Is.True);
+                    }
+
+                    Assert.That(session.IsDisposed, Is.False);
+                    Session retainedSession = (Session)clientScene.GetComponent<ClientSessionComponent>()?.Session;
+                    Assert.That(retainedSession, Is.SameAs(session));
+
+                    if (mapEnterMode == EMapEnterTestMode.CancelThenSubsequentSuccess ||
+                        mapEnterMode == EMapEnterTestMode.TimeoutThenSubsequentSuccess)
+                    {
+                        if (mapEnterMode == EMapEnterTestMode.CancelThenSubsequentSuccess)
+                        {
+                            int requestsBeforeSubsequent = mapEnterRequests;
+                            float noRetryDeadline = Time.realtimeSinceStartup +
+                                MAP_NO_RETRY_OBSERVATION_SECONDS;
+                            while (Time.realtimeSinceStartup < noRetryDeadline)
+                            {
+                                realm.Update();
+                                gate.Update();
+                                world.EarlyUpdate();
+                                world.Update();
+                                world.LateUpdate();
+                                yield return null;
+                            }
+                            Assert.That(mapEnterRequests, Is.EqualTo(requestsBeforeSubsequent));
+                        }
+                        ETCancellationToken nextCancellation = new ETCancellationToken();
+                        ETTask<bool> nextEnter = MapHelper.EnterMap(
+                            clientScene, MAP_ENTER_TEST_MAP_ID, nextCancellation);
+                        float nextDeadline = Time.realtimeSinceStartup +
+                            MAP_CANCEL_OBSERVATION_SECONDS;
+                        while (!nextEnter.IsCompleted && Time.realtimeSinceStartup < nextDeadline)
+                        {
+                            realm.Update();
+                            gate.Update();
+                            world.EarlyUpdate();
+                            world.Update();
+                            world.LateUpdate();
+                            if (mapEnterRequests >= SECOND_MAP_ENTER_REQUEST)
+                            {
+                                clientScene.GetComponent<ObjectWait>()?.Notify(
+                                    new Wait_FinishChangeLevelScene());
+                            }
+                            yield return null;
+                        }
+                        Assert.That(nextEnter.IsCompleted, Is.True);
+                        Assert.That(nextEnter.GetResult(), Is.True);
+                        Assert.That(session.IsDisposed, Is.False);
+                    }
+                    yield break;
+                }
                 if (rejectOneWay)
                 {
                     notificationObserver = (condition, _, type) =>

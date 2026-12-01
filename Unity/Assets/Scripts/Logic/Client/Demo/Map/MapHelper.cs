@@ -242,6 +242,7 @@ namespace Bliss
             //等待场景切换完成信号
             var waitChangeScene = await clientScene.GetComponent<ObjectWait>()
                 .Wait<Wait_FinishChangeLevelScene>(operation);
+            checkStopped();
             if (waitChangeScene.Error != WaitTypeError.Success)
             {
                 return false;
