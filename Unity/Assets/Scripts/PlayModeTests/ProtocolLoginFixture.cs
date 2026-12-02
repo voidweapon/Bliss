@@ -27,7 +27,9 @@ internal static class ProtocolLoginFixture
     private const string ACCOUNT = "protocol-test";
     private const string PASSWORD = "test-password";
     private const float TIMEOUT_SECONDS = 15f;
-    private const float MAP_OPERATION_TIMEOUT_SECONDS = 66f;
+    private const float MAP_OPERATION_DEADLINE_SECONDS = 60f;
+    private const float MAP_OPERATION_TIMEOUT_TOLERANCE_SECONDS = 3f;
+    private const float MAP_OPERATION_OBSERVATION_SECONDS = 66f;
     private const float MAP_CANCEL_OBSERVATION_SECONDS = 2f;
     private const float MAP_NO_RETRY_OBSERVATION_SECONDS = 2.5f;
     private const float MAP_BACKOFF_CANCEL_OBSERVATION_SECONDS = 0.05f;
@@ -794,6 +796,7 @@ internal static class ProtocolLoginFixture
                 if (mapEnterMode != EMapEnterTestMode.None)
                 {
                     ETCancellationToken mapCancellation = new ETCancellationToken();
+                    float mapStartTime = Time.realtimeSinceStartup;
                     ETTask<bool> mapEnter = MapHelper.EnterMap(clientScene, MAP_ENTER_TEST_MAP_ID, mapCancellation);
                     float mapDeadline = Time.realtimeSinceStartup +
                         (mapEnterMode == EMapEnterTestMode.TimeoutRpc ||
@@ -801,7 +804,7 @@ internal static class ProtocolLoginFixture
                          mapEnterMode == EMapEnterTestMode.TimeoutSceneWait ||
                          mapEnterMode == EMapEnterTestMode.TimeoutRetryRpc ||
                          mapEnterMode == EMapEnterTestMode.TimeoutThenSubsequentSuccess
-                            ? MAP_OPERATION_TIMEOUT_SECONDS : MAP_CANCEL_OBSERVATION_SECONDS);
+                            ? MAP_OPERATION_OBSERVATION_SECONDS : MAP_CANCEL_OBSERVATION_SECONDS);
                     float stageObservationDeadline = Time.realtimeSinceStartup +
                         (mapEnterMode == EMapEnterTestMode.CancelBackoff
                             ? MAP_BACKOFF_CANCEL_OBSERVATION_SECONDS :
@@ -868,6 +871,12 @@ internal static class ProtocolLoginFixture
                     else
                     {
                         Assert.Throws<TaskTimeoutException>(() => mapEnter.GetResult());
+                        float mapElapsed = Time.realtimeSinceStartup - mapStartTime;
+                        Assert.That(mapElapsed, Is.InRange(
+                                MAP_OPERATION_DEADLINE_SECONDS - MAP_OPERATION_TIMEOUT_TOLERANCE_SECONDS,
+                                MAP_OPERATION_DEADLINE_SECONDS + MAP_OPERATION_TIMEOUT_TOLERANCE_SECONDS),
+                            $"Map operation timed out after {mapElapsed:F2}s; expected the 60-second budget within " +
+                            $"{MAP_OPERATION_TIMEOUT_TOLERANCE_SECONDS:F0}s of frame-scheduling tolerance.");
                     }
                     if (mapEnterMode == EMapEnterTestMode.CancelRpc ||
                         mapEnterMode == EMapEnterTestMode.TimeoutRpc ||
