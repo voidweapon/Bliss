@@ -1,0 +1,61 @@
+# 新 chat session 启动流程
+
+## 1. 定位仓库与工作区
+
+终端可能从 `Server/`、`Unity/` 或其他子目录启动。先定位 Git 根目录，再执行文档中的相对路径命令；不要假定当前目录就是仓库根目录。
+
+```bash
+# macOS / Linux / Bash
+cd "$(git rev-parse --show-toplevel)" &&
+pwd &&
+git status --short --branch
+```
+
+```powershell
+# Windows PowerShell
+$root = git rev-parse --show-toplevel
+if ($LASTEXITCODE -ne 0) { throw "当前目录不在 Git 仓库内" }
+Set-Location -LiteralPath $root
+Get-Location
+git status --short --branch
+```
+
+若不在 Git 仓库内，先取得当前 checkout 的路径再继续。以实际根目录为准，不使用上一会话或其他机器的绝对路径。
+
+| 路径（相对仓库根目录） | 用途 |
+|---|---|
+| `.`（Bliss 仓库） | 根 `AGENTS.md`、`CODING_STANDARDS.md` 及工作区边界 |
+| `Server/` | 服务器工程，构建入口 `Server/Server.sln` |
+| `Unity/` | 客户端工程，Editor 版本见 `ProjectSettings/ProjectVersion.txt` |
+| `Bliss.UnitTest/` | 共享代码单元测试与 Server 进程内业务集成测试 |
+| `Unity/Tests/` | 客户端 EditMode 和协议模拟 PlayMode 命令入口 |
+| `Bliss.ProjectRule/` | 共享代码分析器及其测试 |
+
+记录分支和已有修改；保留他人的未提交内容。每次独立 shell 调用重新切换到根目录，或使用已解析的绝对路径。
+
+## 2. 加载任务上下文
+
+1. 读取根 `AGENTS.md`；涉及服务器或客户端时，再读对应 `Server/AGENTS.md`、`Unity/AGENTS.md`。共享源码修改读取两端说明及根 `CODING_STANDARDS.md`。
+2. 用户指定 issue 时获取其正文、验收标准和必要依赖；恢复会话时读取相关 checkpoint，但用当前代码、工作区和 issue 状态核对历史结论。
+3. 确认实际源码位置：Server 的 Base、Core 及共享 Model/Logic 通过 `.csproj` 链接 `Unity/Assets/Scripts/`，修改源文件而非 Unity 自动生成的工程文件。
+4. 按任务加载技能；工具未识别或依赖读取失败时，执行 [Skill 加载排错](Bliss.AgentSkillTroubleshooting.md)，完成排查后再判断能否继续。
+
+开始修改前，明确本次范围、已有修改以及需要运行的验证层级；不要为新会话无差别启动全部构建、测试或服务器进程。
+
+## 3. 选择验证入口
+
+| 变更或请求 | 入口与完成依据 |
+|---|---|
+| Server 代码或共享代码 | [Server 验证流程](Bliss.ServerValidationWorkflow.md)：构建及相关 .NET 测试 |
+| Unity 代码或共享代码 | [Unity 工作流](Bliss.UnityClientWorkflow.md)：使用项目版本 Editor 编译，并按行为选择客户端测试 |
+| 客户端独有纯逻辑 | Unity 工作流中的 EditMode 入口 |
+| 客户端登录协议路径 | Unity 工作流中的协议模拟 PlayMode 入口；不等于真实 Server 联调 |
+| Player 构建请求 | Unity 工作流中的 Player 构建分支，先确定目标与输出位置 |
+| 真实 Server 启动或端到端业务 | Server 验证流程中的真实进程边界；不以进程内测试替代 |
+| 仅文档修改 | 核对路径、命令与现有实现，不启动无关运行时 |
+
+共享源码改动须验证 Server 与 Unity 两端编译；测试按受影响行为选取，测试职责和未实施范围分别见 [Server 测试计划](Bliss.ServerTestEnvironmentPlan.md)及 [Unity 测试计划](Bliss.UnityTestEnvironmentPlan.md)。
+
+## 4. 交付
+
+记录本次实际执行的验证层级与阻碍，区分编译、测试、Player 构建、真实进程和运行时结论；历史通过记录不作为本次结果。逐项核对 issue 验收标准，部分交付不能表述为全部完成。检查最终工作区与提交范围，按根 `AGENTS.md` 展示拟提交的 Summary、Description，获得明确批准后才提交。

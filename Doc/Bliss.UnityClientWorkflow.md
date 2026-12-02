@@ -1,11 +1,13 @@
 # Unity 客户端工程处理与编译排错
 
+新会话先按 [会话启动流程](Bliss.AgentSessionStartup.md)定位仓库；下列命令从仓库根目录执行。共享源码修改同时使用 [Server 验证入口](Bliss.ServerValidationWorkflow.md)。
+
 ## 工程与源码位置
 
 - 客户端 Unity 工程位于仓库根目录的 `Unity/`；使用 `Unity/ProjectSettings/ProjectVersion.txt` 中指定的 Editor 版本。
 - 客户端与服务端共用的 Model、Logic 源码分别放在 `Unity/Assets/Scripts/Model/Shard/` 和 `Unity/Assets/Scripts/Logic/Shard/`。服务端对应的 `.csproj` 直接链接这些文件；修改共用逻辑应修改这里的实际源码，并验证两端编译，不要只修改某一端生成的工程文件。
 - 客户端专用视图逻辑位于 `Unity/Assets/Scripts/ViewLogic/`，服务端专用逻辑位于 `Server/` 对应程序集目录。处理源码时遵循程序集边界。
-- 客户端自动化测试环境的已确认建设范围与验收标准见 `Doc/Bliss.UnityTestEnvironmentPlan.md`；该计划标明实施状态，不代表测试环境已建成。
+- 客户端 EditMode 与协议模拟 PlayMode 已有命令入口，见下文；实施状态、平台记录和真实 Server 联调的后续范围见 [客户端测试计划](Bliss.UnityTestEnvironmentPlan.md)。
 
 ## 用 Unity CLI 获取编译错误
 
@@ -20,7 +22,25 @@ unity editors running --format json
 unity status --project-path "$PWD/Unity" --format json
 ```
 
-若工程已有可连接的 Editor 且安装了 Pipeline 包，可使用 `unity recompile --project-path "$PWD/Unity" --format json` 获取脚本编译诊断。该命令依赖运行中的 Editor；Editor 在 Safe Mode、Pipeline 不可用或无法连接时，不能把连接失败视为编译成功。不要为了运行批处理而关闭其他人的 Editor。
+### 已有可连接的 Editor
+
+工程已有可连接的 Editor 且安装了 Pipeline 包时，先读取控制台状态并保存返回的 cursor，再编译并检查结束状态：
+
+```bash
+unity command console status --project-path "$PWD/Unity" --caller plugin --skill unity-cli --format json
+unity recompile --project-path "$PWD/Unity" --timeout 120 --format json
+unity command console status --project-path "$PWD/Unity" --caller plugin --skill unity-cli --format json
+```
+
+有错误时，使用开始时返回的 cursor 替换下例 `<cursor>`，读取本次操作产生的错误；保留原控制台，不清空用户日志：
+
+```bash
+unity command console get --project-path "$PWD/Unity" --caller plugin --skill unity-cli --format json -- --since "<cursor>" --level error
+```
+
+`unity recompile` 依赖运行中的 Editor；Editor 在 Safe Mode、Pipeline 不可用或无法连接时，不能把连接失败视为编译成功。`unity status` 没有可连接实例也不代表没有 Editor 占用工程，应结合 `unity editors running` 判断。已有 Editor 但不可连接时，报告实际状态并保留现场；不要为了运行批处理关闭其他人的 Editor、重复启动同一工程或自动安装 Pipeline。
+
+### 没有 Editor 占用工程
 
 若工程未被其他 Editor 打开，可在仓库根目录用批处理启动项目指定版本的 Editor，日志写到仓库外：
 
@@ -30,6 +50,40 @@ unity run "$PWD/Unity" --timeout 600 \
 ```
 
 该命令会启动 Editor 并导入项目、编译脚本；检查命令结果及 Editor 日志中的编译错误，逐批修复后重新运行。`unity run` 自行管理 `-batchmode`、`-quit` 和 `-projectPath`，不要通过 `--` 重复传入。若 Editor 未安装、许可不可用或命令超时，应报告实际阻碍；不要自动安装 Editor、修改许可或提交日志。批处理编译通过不等于已验证 Player 构建、场景切换或运行时行为。
+
+上例是 macOS / Linux 的日志路径；Windows 使用仓库外的可写路径。并行会话为日志选择各自的路径。批处理退出后没有实时控制台可查询，以本次 Editor 日志为依据，不把“未读取实时控制台”表述为 CLI 不具备该能力。
+
+## 客户端测试入口
+
+使用 Python 3.8 及以上版本，显式传入与项目版本匹配的 Editor **可执行文件**，不是 `.app` 目录。以下为 macOS 示例，替换为本机安装位置；Windows 调用方式见 [客户端测试计划](Bliss.UnityTestEnvironmentPlan.md)。
+
+```bash
+# 客户端独有纯逻辑：完整 EditMode
+python3 Unity/Tests/run_editmode_tests.py --editor "/Applications/Unity/Unity-6000.3.6f1/Unity.app/Contents/MacOS/Unity"
+
+# 客户端登录协议：fake Realm/Gate 的 PlayMode
+python3 Unity/Tests/run_protocol_playmode_tests.py --editor "/Applications/Unity/Unity-6000.3.6f1/Unity.app/Contents/MacOS/Unity"
+```
+
+两个命令分别运行，按任务选择；需要两组时串行执行。运行前确认没有其他 Editor 打开同一工程；协议组还要求 Realm UDP `127.0.0.1:30300` 空闲。共享逻辑仍由 `Bliss.UnitTest/` 测试覆盖。
+
+两个入口分别覆盖 `Unity/TestResults/EditMode/` 和 `Unity/TestResults/ProtocolPlayMode/` 中的 `results.xml`、`editor.log`。它们校验退出码、报告中的实际执行结果和必需测试；缺失、失败、跳过或超时均非零退出。命令带有禁用 Burst 编译参数，因此不验证 Burst 编译行为。可以在 Editor Test Runner 中手动调试对应测试，但不能与命令入口同时占用同一工程。
+
+协议模拟不加载生产 `Init`，也不启动真实 Server；真实客户端与 Server 联调及完整自动入口仍属测试计划的后续阶段。历史测试数量和其他平台通过记录不作为本次执行结果。
+
+## Player 构建入口
+
+用户要求 Player 构建时，先确定目标平台、已有 Build Profile 或生产构建方法及输出位置；不要以 `dotnet build Unity/Unity.sln` 或脚本编译代替。通过 `unity build "$PWD/Unity" --list-profiles --format json` 查看已有 profile，使用当前 CLI 的 `unity build --help` 核对选项。
+
+确认目标后可按 CLI 的 profile 入口执行，以下占位符须替换；输出与日志选择本次专用、不会覆盖现有产物的仓库外位置：
+
+```bash
+unity build "$PWD/Unity" --profile "<已确认的 profile 名称或路径>" \
+  --output "<构建输出绝对路径>" --log-file "<构建日志绝对路径>" \
+  --timeout 900 --no-tail --format json
+```
+
+没有适用 profile 时，根据已确认目标选择 CLI 的 `--target` 或现有 `--execute-method`；不要为获得绿色结果擅自创建 profile 或改变场景、资源、平台设置。检查 CLI 构建判定、Editor 日志及本次产物；Player 构建成功仍不代表启动、场景切换或运行时行为通过。已有 Editor 时同样保留起始控制台 cursor 并检查结束状态，超时或断连后先确认构建状态再决定是否重试。
 
 ## 本次问题的处理
 
@@ -43,7 +97,7 @@ Issue #8 的客户端编译先后暴露了以下问题，已在 `60d94ea` 中修
 
 ## 生成文件与提交
 
-- 当前仓库的 `.gitignore` 忽略 `*.meta`、Unity 生成的项目文件、UnitTest `TestResults` 和 BenchmarkDotNet 结果目录；不要把这些生成结果加入本次提交。已被 Git 跟踪的文件不会仅因为添加忽略规则而自动取消跟踪，应检查 `git status` 和暂存内容。
+- Unity 资源的 `.meta` 文件需要与对应资源一起提交，以保持资源 GUID 稳定；仓库并未全局忽略 `*.meta`，但 `.gitignore` 仍针对部分生成文件及目录设置了例外。Unity 生成的项目文件、UnitTest `TestResults` 和 BenchmarkDotNet 结果目录不应提交；检查 `git status` 和暂存内容，确认提交范围。
 - Unity 编译、导入可能生成或修改本地文件；运行前后检查工作区，保留他人已有变更，不要随意删除或覆盖。
 - `Unity/Assets/CodeAnalyzer/Bliss.ProjectRule.dll` 是仓库中的分析器 DLL，不应与测试或基准结果混淆；如需随源码提交其更新，先检查变更并在提交范围中明确列出。
 - 修改完成后展示变更和拟提交的 Summary、Description，取得用户明确批准后才创建 commit；若任务关联 issue，提交信息应引用对应编号。

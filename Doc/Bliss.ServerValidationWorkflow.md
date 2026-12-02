@@ -1,0 +1,50 @@
+# Server 构建与测试验证入口
+
+## 前置条件与范围
+
+先按 [会话启动流程](Bliss.AgentSessionStartup.md)切换到仓库根目录；下列路径均相对该目录。使用 .NET 8 SDK，保留已有工作区修改。构建 `Server/Server.sln`，而不是只构建 `App`：`App` 通过运行时加载 `Logic.dll`，不直接引用 Logic 工程。
+
+Server 使用链接自 Unity 的共享源码及 Unity.Mathematics；本机包来源由工程中的 `UnityMathematicsPackagePath` 决定。缺少包或匹配版本缓存时明确报告，按 `Unity/Packages/packages-lock.json` 恢复正确版本；显式包路径可通过 `-p:UnityMathematicsPackagePath=...` 传给构建及依赖它的测试。干净 CI 如何准备包见 [现有 .NET CI](../.github/workflows/dotnet-ci.yml)，不以删减源码引用绕过缺失依赖。
+
+## 构建与定向测试
+
+```bash
+dotnet build Server/Server.sln --configuration Debug
+```
+
+构建成功仅证明编译及已接入分析器通过，不代表真实 Server 已启动。共享代码修改还需执行 [Unity Editor 编译](Bliss.UnityClientWorkflow.md)。
+
+按变更选择测试工程；迭代时可追加 `--filter`，例如 `--filter "FullyQualifiedName~MoverIntegrationTests"`：
+
+```bash
+# 共享基础代码及现有单元测试
+dotnet test Bliss.UnitTest/Bliss.UnitTest/Bliss.UnitTest.csproj --configuration Debug
+
+# Root、World 和业务组件的进程内集成测试
+dotnet test Bliss.UnitTest/Bliss.GameplayIntegrationTest/Bliss.GameplayIntegrationTest.csproj --configuration Debug
+
+# 修改分析器时
+dotnet test Bliss.ProjectRule/Bliss.ProjectRule.Test/Bliss.ProjectRule.Test.csproj --configuration Debug
+```
+
+仅在依赖已恢复且未改变时追加 `--no-restore`；不要使用 `--no-build` 验证可能过期的产物。确认测试实际被发现并执行，过滤后零测试不能作为行为通过的证据。需要保存报告时使用 `--logger "trx;LogFileName=..." --results-directory <本次专用目录>`，将结果留在 Git 忽略目录或仓库外。
+
+## 现有组合检查
+
+macOS / Linux 或具备相应工具的 Bash 环境已有组合入口；从仓库根目录执行：
+
+```bash
+bash Tools/CodeReview/check-local.sh
+```
+
+从其他目录调用时使用脚本绝对路径；脚本启动后会自行定位根目录。脚本要求 Python 3、.NET SDK，以及与 `packages-lock.json` 版本匹配且唯一的本地 Unity.Mathematics 缓存。它依次运行审查快照工具测试、Server Debug 构建、分析器测试、单元测试和 GameplayIntegration 测试；任一步失败即非零退出。它不运行 Unity Editor、真实 Server 子进程或客户端联调。Windows 可逐条运行上述 `dotnet` 命令；不要将 Bash 入口的本机结果当作 Windows 验收。
+
+组合检查已覆盖的命令无需在代码未变化时重复执行。CI 另包含 Release 构建和分析器 DLL 校验，以工作流文件为准。
+
+## 真实进程与端到端边界
+
+当前 [Server 测试计划](Bliss.ServerTestEnvironmentPlan.md)中的独立 `Bliss.ServerE2ETest` 工程尚未实施，不提供其可运行命令。GameplayIntegration 是进程内测试，不能替代真实进程启动、网络业务或进程退出码验证。
+
+任务确需真实启动时，先确认当前 Server 输出布局、`Bin/` 工作目录、`ServerRes/` 资源和配置端口，再确定启动参数与观察期限。使用本次构建产物；只管理本次启动的子进程，端口冲突明确失败，不关闭其他实例或改写开发配置。以本次实时日志中的就绪信号及对应业务断言为依据，启动失败、提前退出、超时分别记录，不能把“进程存活”当作业务就绪。
+
+完成后核对工作区，报告实际验证层级、平台和未覆盖项；不要提交测试产物或共享日志。

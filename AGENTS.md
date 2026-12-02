@@ -1,5 +1,9 @@
 # Instructions for AI Agents
 
+## 新会话启动
+
+新 chat session 或恢复上下文后，先按 `Doc/Bliss.AgentSessionStartup.md` 确认仓库根目录、工作区和任务范围。服务器构建与测试见 `Doc/Bliss.ServerValidationWorkflow.md`；Unity 编译、控制台、测试与 Player 构建见 `Doc/Bliss.UnityClientWorkflow.md`。
+
 ## 仓库结构
 ### 1. Unity 目录
  - 用途: Unity客户端工程

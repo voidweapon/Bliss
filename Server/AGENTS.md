@@ -2,6 +2,10 @@
 
 ## 项目仓库根 `Bliss`,本目录是子项目Server的说明文档, 仅包含Server相关的目录结构、构建约束和工作流说明。
 
+## 启动与验证入口
+
+从 `Server/` 开始会话时，先读取根目录 `AGENTS.md` 和 `Doc/Bliss.AgentSessionStartup.md`。服务器构建、单元测试、进程内集成测试及真实进程验证的边界见 `Doc/Bliss.ServerValidationWorkflow.md`；共享源码修改还需按 `Doc/Bliss.UnityClientWorkflow.md` 验证客户端。以上路径均相对仓库根目录。
+
 ## 仓库结构
 ### 1. Base 程序集
  - 路径: 'Base':
