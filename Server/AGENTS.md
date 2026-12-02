@@ -1,5 +1,7 @@
 # Instructions for AI Agents
 
+## 项目仓库根 `Bliss`,本目录是子项目Server的说明文档, 仅包含Server相关的目录结构、构建约束和工作流说明。
+
 ## 仓库结构
 ### 1. Base 程序集
  - 路径: 'Base':
