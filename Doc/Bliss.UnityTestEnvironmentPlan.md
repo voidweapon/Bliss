@@ -2,7 +2,7 @@
 
 ## 状态与目标
 
-本计划记录已确认的第一阶段方案，尚未实施。目标是在 `Unity/` 客户端建立可离线、无需启动服务器的自动化测试环境，先覆盖客户端独有的纯逻辑。
+本计划记录已确认的第一阶段方案。目标是在 `Unity/` 客户端建立可离线、无需启动服务器的自动化测试环境，先覆盖客户端独有的纯逻辑。
 
 - 客户端与服务器共享的代码由 `Bliss.UnitTest/` 下的独立测试工程覆盖。
 - 客户端独有功能使用 Unity Test Framework 的 EditMode 和 PlayMode 测试；第一阶段只建设 EditMode，PlayMode 留待后续阶段。
@@ -70,6 +70,28 @@ py -3 Unity/Tests/run_protocol_playmode_tests.py --editor "C:\Program Files\Unit
 本组通过 `UdpNetDriver` fake Realm/Gate 和真实客户端 `LoginHelper`、Session、UDP/KCP 网络路径执行登录成功与 Gate 拒绝，不启动生产 `Init` 或真实 Server；另验证已有 World 和端口占用保护，以及登录后 Session 和网络线程释放。测试固定串行，独占测试 World，由测试协程推进。为避开本机 Unity 6000.3.6f1 的 Burst 编译器原生崩溃，命令入口使用 `--burst-disable-compilation`；本组不验证 Burst 编译行为。
 
 **实际验证（2026-11-23）**：macOS arm64 使用 Unity 6000.3.6f1 和当前机器已有许可证，协议组及完整 PlayMode 均为 6 项通过，完整 EditMode 15 项通过；首次尝试未正确禁用 Burst 时 Editor 发生 SIGSEGV，日志定位到 Burst 编译线程，使用正确的双连字符参数后运行通过。Python 运行器测试 7 项通过。当前执行环境为 macOS，无法实际运行 Windows 命令；Windows Editor、许可证和运行结果均尚待在 Windows 机器上验证，不能将 macOS 结果视作 Windows 验收。
+
+### 离线 EditMode 本地运行方式
+
+使用 Python 3.8 或更高版本，并显式指定与 `Unity/ProjectSettings/ProjectVersion.txt` 一致的 Unity Editor 可执行文件：
+
+```bash
+# macOS
+python3 Unity/Tests/run_editmode_tests.py --editor "/Applications/Unity/Unity-6000.3.6f1/Unity.app/Contents/MacOS/Unity"
+./Unity/Tests/run_editmode_tests.sh --editor "/Applications/Unity/Unity-6000.3.6f1/Unity.app/Contents/MacOS/Unity"
+```
+
+```powershell
+# Windows
+py -3 Unity/Tests/run_editmode_tests.py --editor "C:\Program Files\Unity\Hub\Editor\6000.3.6f1\Editor\Unity.exe"
+Unity\Tests\run_editmode_tests.bat --editor "C:\Program Files\Unity\Hub\Editor\6000.3.6f1\Editor\Unity.exe"
+```
+
+入口默认运行整个 EditMode 平台，不过滤历史测试或新增比较器测试。每次运行先覆盖 `Unity/TestResults/EditMode/results.xml` 和 `editor.log`；该目录已由 Git 忽略。入口校验 Editor 版本、独占运行锁、NUnit XML、必需的新增与历史测试、退出码和日志，不自动安装 Editor、修改许可证或关闭已有 Editor。启动失败、编译失败、超时、缺失报告、失败测试或跳过测试均返回非零状态。
+
+也可以在 Unity Editor 的 Test Runner 中选择 EditMode 和 `Bliss.UnityTests` 手动运行测试。
+
+**实际验证（2026-12-02）**：macOS arm64 使用 Unity 6000.3.6f1 的已安装 CLI，完整 EditMode 套件实际运行并报告 19 项通过；新增 4 项序数比较测试和保留的历史测试均出现在 XML 中。Python 入口测试 5 项通过。Windows 入口尚未在 Windows Editor 和许可证环境中实际运行，因此不能将 macOS 验证视作 Windows 验收。
 
 ### 本地运行与进程生命周期
 
