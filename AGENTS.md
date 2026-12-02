@@ -59,16 +59,9 @@ Unity 与 Server 的新增、修改及审查代码统一遵循仓库根目录 `C
 
 审查未提交的项目改动时，按 `Doc/Bliss.WorktreeCodeReviewWorkflow.md` 固定基点、选择补丁范围并验证审查前后的补丁一致性。该项目内流程补充外部审查技能，不要求修改用户目录或第三方技能。
 
-## 技能触发
-当用户输入 `/技能名` 时：
+## 技能触发与排错
 
-1. 搜索并读取 [配置查找位置](Doc/Bliss.AgentSkillTroubleshooting.md#配置查找位置) 中的 <技能名>/SKILL.md
-2. 若其中要求加载其他技能，同样读取对应路径
-3. 严格按正文执行
-
-### Skill 加载排错
-
-读取或加载 skill 失败时，按 `Doc/Bliss.AgentSkillTroubleshooting.md` 排查。
+用户输入 `/技能名`、`/skill:技能名` 或技能的必要依赖加载失败时，按 `Doc/Bliss.AgentSkillTroubleshooting.md` 调用加载工具并处理结果。工具未识别时暂停原任务，继续查找定义与依赖；完成排查后再决定继续、请求批准或报告阻碍。
 
 ### Issue tracker
 
