@@ -58,4 +58,4 @@ git status --short --branch
 
 ## 4. 交付
 
-记录本次实际执行的验证层级与阻碍，区分编译、测试、Player 构建、真实进程和运行时结论；历史通过记录不作为本次结果。逐项核对 issue 验收标准，部分交付不能表述为全部完成。检查最终工作区与提交范围，按根 `AGENTS.md` 展示拟提交的 Summary、Description，获得明确批准后才提交。
+记录本次实际执行的验证层级与阻碍，区分编译、测试、Player 构建、真实进程和运行时结论；历史通过记录不作为本次结果。涉及 issue 时执行 [完成门槛](../docs/agents/issue-tracker.md#completion-gate)，逐项给出验收状态与证据。检查最终工作区与提交范围，按根 `AGENTS.md` 展示拟提交的 Summary、Description，获得明确批准后才提交。
