@@ -2354,6 +2354,34 @@ public class MoverIntegrationTests
         Assert.That(generatedId?.ReturnType, Is.EqualTo(typeof(ETTask<int>)));
     }
 
+    /// <summary>Dedicated top-level Root configuration is inherited by child Roots.</summary>
+    [Test]
+    public async Task DedicatedRootConfigurationIsInheritedByChildRoots()
+    {
+        RootManager rootManager = new RootManager();
+        rootManager.Init();
+        registerSingleton.Invoke(rootManager, null);
+        try
+        {
+            rootManager.ConfigureRootScheduling(ELogicSceneType.None, ERootSchedulingMode.DedicatedThread);
+            await rootManager.Create(FIRST_MANAGED_ROOT_ID, ROOT_ZONE, ELogicSceneType.None,
+                nameof(DedicatedRootConfigurationIsInheritedByChildRoots));
+            Root root = rootManager.Get(FIRST_MANAGED_ROOT_ID);
+            Root child = root.CreateChild(CHILD_ROOT_ID, ELogicSceneType.None,
+                nameof(DedicatedRootConfigurationIsInheritedByChildRoots));
+
+            Assert.That(root.SchedulingMode, Is.EqualTo(ERootSchedulingMode.DedicatedThread));
+            Assert.That(root.OwnerThreadId, Is.EqualTo(root.ActualOwnerThreadId));
+            Assert.That(child.SchedulingMode, Is.EqualTo(ERootSchedulingMode.DedicatedThread));
+            Assert.That(child.OwnerThreadId, Is.EqualTo(root.OwnerThreadId));
+            Assert.That(child.ActualOwnerThreadId, Is.EqualTo(root.ActualOwnerThreadId));
+        }
+        finally
+        {
+            rootManager.Dispose();
+        }
+    }
+
     /// <summary>A missing gate cannot open an initializing Root to updates.</summary>
     [Test]
     public void MissingInitializationGateFailsClosed()

@@ -3,6 +3,37 @@ using System.Collections.Generic;
 
 namespace Bliss
 {
+    /// <summary>Scheduling mode for a top-level Root and roots created below it.</summary>
+    public enum ERootSchedulingMode
+    {
+        /// <summary>Updates are dispatched by the World on the main thread.</summary>
+        MainThread,
+
+        /// <summary>Updates are dispatched by one long-lived dedicated thread owned by the top-level Root.</summary>
+        DedicatedThread,
+    }
+
+    /// <summary>A frame-time snapshot published to a dedicated Root update cycle.</summary>
+    public sealed class RootFrameSnapshot
+    {
+        /// <summary>Creates an immutable Root frame snapshot.</summary>
+        public RootFrameSnapshot(long frameTime, float realTimeSecondSinceStartup, long serverFrameTime)
+        {
+            FrameTime = frameTime;
+            RealTimeSecondSinceStartup = realTimeSecondSinceStartup;
+            ServerFrameTime = serverFrameTime;
+        }
+
+        /// <summary>Frame timestamp in milliseconds.</summary>
+        public long FrameTime { get; }
+
+        /// <summary>Realtime seconds elapsed since process startup.</summary>
+        public float RealTimeSecondSinceStartup { get; }
+
+        /// <summary>Server frame timestamp in milliseconds.</summary>
+        public long ServerFrameTime { get; }
+    }
+
     /// <summary>Initialization status for a Root using the Server readiness gate.</summary>
     public enum ERootInitializationState
     {
@@ -86,6 +117,42 @@ namespace Bliss
         private Queue<int> _removeQueue = new Queue<int>();
         
         public EntitySystem EntitySystem { get; private set; }
+
+        /// <summary>Immutable scheduling mode assigned when the top-level Root is created.</summary>
+        public ERootSchedulingMode SchedulingMode { get; private set; } = ERootSchedulingMode.MainThread;
+
+        /// <summary>Managed thread identifier that owns this Root and all descendant Roots.</summary>
+        public int OwnerThreadId { get; private set; } = Environment.CurrentManagedThreadId;
+
+        /// <summary>Runtime managed thread identifier, when dedicated scheduling assigns an OS worker.</summary>
+        public int ActualOwnerThreadId { get; private set; } = Environment.CurrentManagedThreadId;
+
+        /// <summary>Latest frame snapshot published to this Root.</summary>
+        public RootFrameSnapshot FrameSnapshot { get; private set; }
+
+        /// <summary>Number of frame pulses merged while this Root had one already pending.</summary>
+        public int MergedPulseCount { get; private set; }
+
+        internal void AssignScheduling(ERootSchedulingMode schedulingMode, int ownerThreadId)
+        {
+            SchedulingMode = schedulingMode;
+            OwnerThreadId = ownerThreadId;
+        }
+
+        internal void AssignActualOwnerThreadId(int ownerThreadId)
+        {
+            ActualOwnerThreadId = ownerThreadId;
+        }
+
+        internal void PublishFrameSnapshot(RootFrameSnapshot snapshot)
+        {
+            FrameSnapshot = snapshot;
+        }
+
+        internal void RecordMergedPulse()
+        {
+            MergedPulseCount++;
+        }
         
 
         internal Root(int id, int zone, ELogicSceneType sceneType, string name)
@@ -156,6 +223,8 @@ namespace Bliss
         {
             var childRoot =  new Root(id, Zone, sceneType, name);
             childRoot.RootNode = this.RootNode;
+            childRoot.AssignScheduling(RootNode.SchedulingMode, RootNode.OwnerThreadId);
+            childRoot.AssignActualOwnerThreadId(RootNode.ActualOwnerThreadId);
             _children.Add(id, childRoot);
             _addQueue.Enqueue(id);
             return childRoot;

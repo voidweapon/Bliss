@@ -50,6 +50,11 @@ namespace Bliss
         private int _fatalCancellationGraceWarningLogged;
         private int _fatalCleanupCompleted;
         private int _ownerThreadId;
+        private readonly Dictionary<ELogicSceneType, ERootSchedulingMode> _rootSchedulingModes =
+            new Dictionary<ELogicSceneType, ERootSchedulingMode>();
+        private readonly Dictionary<int, IRootScheduler> _rootSchedulers =
+            new Dictionary<int, IRootScheduler>();
+        private readonly object _schedulingLock = new object();
         
         private int idGenerator = 10000000;
         
@@ -67,6 +72,32 @@ namespace Bliss
 
         /// <summary>Whether owner-thread fatal cleanup completed.</summary>
         public bool FatalCleanupCompleted => Volatile.Read(ref _fatalCleanupCompleted) != 0;
+
+        /// <summary>Configures the scheduling mode for top-level Roots of a scene type.</summary>
+        /// <param name="sceneType">The top-level Root scene type.</param>
+        /// <param name="schedulingMode">The owner scheduling mode.</param>
+        /// <exception cref="ArgumentException">The scene type has multiple flags.</exception>
+        /// <exception cref="InvalidOperationException">Roots have already been created.</exception>
+        public void ConfigureRootScheduling(ELogicSceneType sceneType, ERootSchedulingMode schedulingMode)
+        {
+            if (((long)sceneType & ((long)sceneType - 1L)) != 0)
+            {
+                throw new ArgumentException("Root scheduling requires one explicit scene type.", nameof(sceneType));
+            }
+            if (!Enum.IsDefined(typeof(ERootSchedulingMode), schedulingMode))
+            {
+                throw new ArgumentOutOfRangeException(nameof(schedulingMode));
+            }
+            if (_children.Count != 0)
+            {
+                throw new InvalidOperationException("Root scheduling must be configured before Root creation.");
+            }
+
+            lock (_schedulingLock)
+            {
+                _rootSchedulingModes[sceneType] = schedulingMode;
+            }
+        }
 
         /// <summary>Runs a short publication action atomically with respect to fatal state transitions.</summary>
         /// <param name="action">The action to run while the manager is not stopping.</param>
@@ -152,11 +183,40 @@ namespace Bliss
 
         protected  override void Destroy()
         {
-            foreach (var kv in _children)
+            List<IRootScheduler> schedulers;
+            lock (_schedulingLock)
+            {
+                schedulers = new List<IRootScheduler>(_rootSchedulers.Values);
+                foreach (IRootScheduler scheduler in schedulers)
+                {
+                    scheduler.Stop();
+                }
+            }
+
+            foreach (IRootScheduler scheduler in schedulers)
+            {
+                if (!scheduler.Join(FATAL_CLEANUP_DEADLINE_MILLISECONDS))
+                {
+                    if (Log.Logger != null)
+                    {
+                        Log.Error($"Dedicated Root owner thread {scheduler.OwnerThreadId} did not exit before shutdown join timeout.");
+                    }
+                    foreach (Root root in new Dictionary<int, Root>(_children).Values)
+                    {
+                        if (root.SchedulingMode == ERootSchedulingMode.DedicatedThread)
+                        {
+                            return;
+                        }
+                    }
+                }
+            }
+
+            foreach (var kv in new Dictionary<int, Root>(_children))
             {
                 kv.Value.Dispose();
             }
             _children.Clear();
+            _rootSchedulers.Clear();
         }
         
         internal void EarlyUpdate()
@@ -166,12 +226,8 @@ namespace Bliss
                 return;
             }
 
-            UpdateTiming(EarlyUpdateAction);
-
-            void EarlyUpdateAction(Root root)
-            {
-                root.EarlyUpdate();
-            }
+            _currentFrameSnapshot = createFrameSnapshot();
+            UpdateTiming(ERootUpdatePhase.EarlyUpdate);
         }
         
         internal void Update()
@@ -181,12 +237,7 @@ namespace Bliss
                 return;
             }
 
-            UpdateTiming(UpdateAction);
-
-            void UpdateAction(Root root)
-            {
-                root.Update();
-            }
+            UpdateTiming(ERootUpdatePhase.Update);
         }
 
         internal void LateUpdate()
@@ -196,15 +247,19 @@ namespace Bliss
                 return;
             }
 
-            UpdateTiming(LateUpdateAction);
-
-            void LateUpdateAction(Root root)
-            {
-                root.LateUpdate();
-            }
+            UpdateTiming(ERootUpdatePhase.LateUpdate);
         }
 
-        private void UpdateTiming(Action<Root> updateAction)
+        private RootFrameSnapshot _currentFrameSnapshot;
+
+        private static RootFrameSnapshot createFrameSnapshot()
+        {
+            TimeInfo timeInfo = TimeInfo.Instance;
+            return new RootFrameSnapshot(timeInfo.FrameTime, timeInfo.RealTimeSecondSinceStartup,
+                timeInfo.ServerFrameTime());
+        }
+
+        private void UpdateTiming(ERootUpdatePhase phase)
         {
             int count = _updateQueue.Count;
             for (int i = 0; i < count; i++)
@@ -222,6 +277,15 @@ namespace Bliss
                     continue;
                 }
 
+                IRootScheduler scheduler;
+                lock (_schedulingLock)
+                {
+                    if (!_rootSchedulers.TryGetValue(rootId, out scheduler))
+                    {
+                        throw new InvalidOperationException($"Root {rootId} has no scheduler.");
+                    }
+                }
+
                 if (item.IsDisposed)
                 {
                     continue;
@@ -229,7 +293,7 @@ namespace Bliss
                 
                 try
                 {
-                    updateAction(item);
+                    scheduler.Dispatch(item, phase, _currentFrameSnapshot);
                 }
                 catch (Exception exception)
                 {
@@ -298,7 +362,29 @@ namespace Bliss
                 throw new TaskAbortedException("Root creation was rejected because the Server is stopping.");
             }
 
-            var root =  new Root(id, zone, sceneType, name);
+            ERootSchedulingMode schedulingMode = ERootSchedulingMode.MainThread;
+            lock (_schedulingLock)
+            {
+                if (_rootSchedulingModes.TryGetValue(sceneType, out ERootSchedulingMode configuredMode))
+                {
+                    schedulingMode = configuredMode;
+                }
+            }
+
+            if (schedulingMode == ERootSchedulingMode.DedicatedThread)
+            {
+                return await createDedicated(id, zone, sceneType, name, useInitializationGate);
+            }
+
+            IRootScheduler scheduler = RootSchedulerFactory.Create(schedulingMode, id, name, _ownerThreadId,
+                ReportFatal);
+            var root = new Root(id, zone, sceneType, name);
+            root.AssignScheduling(schedulingMode, scheduler.OwnerThreadId);
+            root.AssignActualOwnerThreadId(scheduler.ActualOwnerThreadId);
+            lock (_schedulingLock)
+            {
+                _rootSchedulers.Add(id, scheduler);
+            }
             _children.Add(id, root);
             _addQueue.Enqueue(id);
             RootInitializationOperation initialization = null;
@@ -430,8 +516,153 @@ namespace Bliss
             return await Create(id, zone, sceneType, name, useInitializationGate);
         }
 
+        private ETTask<int> createDedicated(int id, int zone, ELogicSceneType sceneType, string name,
+            bool useInitializationGate)
+        {
+            int callerThreadId = Environment.CurrentManagedThreadId;
+            SynchronizationContext callerContext = SynchronizationContext.Current;
+            ETTask<int> result = ETTask<int>.Create();
+            IRootScheduler rootScheduler = RootSchedulerFactory.Create(ERootSchedulingMode.DedicatedThread,
+                id, name, callerThreadId, ReportFatal);
+            if (rootScheduler is not IRootWorkerScheduler scheduler)
+            {
+                throw new InvalidOperationException("Dedicated scheduling requires a worker scheduler.");
+            }
+            lock (_schedulingLock)
+            {
+                _rootSchedulers.Add(id, scheduler);
+            }
+
+            try
+            {
+                scheduler.Start(() => initializeDedicated(scheduler, id, zone, sceneType, name,
+                    useInitializationGate, callerThreadId, callerContext, result));
+            }
+            catch
+            {
+                lock (_schedulingLock)
+                {
+                    _rootSchedulers.Remove(id);
+                }
+                throw;
+            }
+            return result;
+        }
+
+        private async void initializeDedicated(IRootWorkerScheduler scheduler, int id, int zone,
+            ELogicSceneType sceneType, string name, bool useInitializationGate, int callerThreadId,
+            SynchronizationContext callerContext, ETTask<int> result)
+        {
+            Root root = null;
+            RootInitializationOperation initialization = null;
+            try
+            {
+                root = new Root(id, zone, sceneType, name);
+                root.AssignScheduling(ERootSchedulingMode.DedicatedThread, scheduler.OwnerThreadId);
+                root.AssignActualOwnerThreadId(scheduler.ActualOwnerThreadId);
+                scheduler.SetRoot(root);
+                lock (_children)
+                {
+                    _children.Add(id, root);
+                }
+                lock (_addQueue)
+                {
+                    _addQueue.Enqueue(id);
+                }
+
+                if (useInitializationGate)
+                {
+                    initialization = new RootInitializationOperation(this, root);
+                    lock (_activeInitializations)
+                    {
+                        _activeInitializations.Add(root, initialization);
+                    }
+                    root.BeginInitialization();
+                }
+
+                await EventSystem.Instance.Invoke<Invoke_RootInit, ETTask>((long)sceneType,
+                    new Invoke_RootInit
+                    {
+                        Root = root,
+                        CancellationToken = initialization?.CancellationToken,
+                    });
+                if (initialization?.CancellationToken.IsCancel() == true)
+                {
+                    throw new TaskAbortedException("Root initialization was canceled.",
+                        initialization.CancellationToken);
+                }
+                root.CompleteInitialization();
+                initialization?.Complete();
+
+                postTaskResult(callerThreadId, callerContext, result, id, null);
+            }
+            catch (Exception exception)
+            {
+                root?.FailInitialization();
+                if (useInitializationGate)
+                {
+                    initialization?.Complete();
+                    lock (_activeInitializations)
+                    {
+                        _activeInitializations.Remove(root);
+                    }
+                    lock (_children)
+                    {
+                        _children.Remove(id);
+                    }
+                    ReportFatal(exception);
+                }
+                postTaskResult(callerThreadId, callerContext, result, id, exception);
+            }
+        }
+
+        private static void postTaskResult(int callerThreadId, SynchronizationContext callerContext,
+            ETTask<int> result, int id, Exception exception)
+        {
+            Action complete = () =>
+            {
+                if (exception == null)
+                {
+                    result.SetResult(id);
+                }
+                else
+                {
+                    result.SetException(exception);
+                }
+            };
+
+            if (Environment.CurrentManagedThreadId == callerThreadId || callerContext == null)
+            {
+                complete();
+            }
+            else
+            {
+                callerContext.Post(static state => ((Action)state)(), complete);
+            }
+        }
+
+        /// <summary>Stops and removes a Root by identifier.</summary>
+        /// <param name="id">The registered Root identifier.</param>
         public void Remove(int id)
         {
+            IRootScheduler scheduler;
+            lock (_schedulingLock)
+            {
+                _rootSchedulers.TryGetValue(id, out scheduler);
+            }
+            if (scheduler != null)
+            {
+                scheduler.Stop();
+                if (!scheduler.Join(FATAL_CLEANUP_DEADLINE_MILLISECONDS))
+                {
+                    Log.Error($"Dedicated Root {id} did not exit before shutdown join timeout.");
+                    return;
+                }
+                lock (_schedulingLock)
+                {
+                    _rootSchedulers.Remove(id);
+                }
+            }
             if (_children.Remove(id, out var root))
             {
                 root.Dispose();
