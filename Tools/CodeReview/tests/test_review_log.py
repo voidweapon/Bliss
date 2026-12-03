@@ -1,0 +1,215 @@
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
+REVIEW_LOG_TOOL = REPOSITORY_ROOT / "Tools" / "CodeReview" / "review_log.py"
+
+
+class ReviewLogCliTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary_directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary_directory.name)
+        self.session = self.root / "task"
+        self.reports = self.root / "reports"
+        self.reports.mkdir()
+
+    def tearDown(self):
+        self.temporary_directory.cleanup()
+
+    def run_tool(self, *arguments, check=True):
+        result = subprocess.run(
+            [sys.executable, str(REVIEW_LOG_TOOL), *arguments],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if check:
+            self.assertEqual(result.returncode, 0, result.stderr)
+        return result
+
+    def invoke(self, command, *arguments, check=True):
+        return self.run_tool(command, "--directory", str(self.session), *arguments, check=check)
+
+    def init_and_start(self, mode="full"):
+        self.run_tool("init", "--directory", str(self.session))
+        snapshot = self.root / "snapshot"
+        snapshot.mkdir()
+        (snapshot / "manifest.json").write_text(
+            json.dumps(
+                {
+                    "patch": {"sha256": "a" * 64},
+                    "base_commit": "base",
+                    "captured_head": "head",
+                    "tracked_paths": ["changed.cs"],
+                    "untracked_paths": [],
+                }
+            ),
+            encoding="utf-8",
+        )
+        self.invoke(
+            "start-round",
+            "--mode",
+            mode,
+            "--snapshot",
+            str(snapshot),
+            "--scope",
+            "selected change",
+        )
+        return "R1"
+
+    def add_report(self, round_id, axis, name, finding_count, text):
+        source = self.reports / name
+        source.write_text(text, encoding="utf-8")
+        result = self.invoke(
+            "add-report",
+            "--round",
+            round_id,
+            "--axis",
+            axis,
+            "--reviewer",
+            f"{axis} reviewer",
+            "--file",
+            str(source),
+            "--finding-count",
+            str(finding_count),
+        )
+        return source, result.stdout.split()[1].rstrip(":")
+
+    def test_round_records_reports_occurrences_deduplication_and_measured_time(self):
+        round_id = self.init_and_start()
+        standards_source, standards_report = self.add_report(
+            round_id,
+            "Standards",
+            "standards.md",
+            1,
+            "Standards finding: invalid owner access.\n",
+        )
+        self.invoke(
+            "add-finding",
+            "--round",
+            round_id,
+            "--report",
+            standards_report,
+            "--item",
+            "Owner access is not serialized.",
+        )
+        stable_id = "F-001"
+
+        self.invoke("pause", "--round", round_id, "--reason", "Waiting for a decision")
+        self.invoke("resume", "--round", round_id)
+        spec_source, spec_report = self.add_report(
+            round_id,
+            "Spec",
+            "spec.md",
+            1,
+            "Spec finding: same owner-access defect.\n",
+        )
+        self.invoke(
+            "add-finding",
+            "--round",
+            round_id,
+            "--report",
+            spec_report,
+            "--item",
+            "The same owner access violates the acceptance criterion.",
+            "--finding-id",
+            stable_id,
+            "--ruling",
+            "duplicate",
+        )
+        self.invoke(
+            "set-state",
+            "--finding-id",
+            stable_id,
+            "--state",
+            "fixed",
+            "--evidence",
+            "Regression test passed.",
+        )
+        self.invoke("complete-round", "--round", round_id)
+        self.invoke("verify")
+
+        session = json.loads((self.session / "review-log.json").read_text(encoding="utf-8"))
+        review = session["rounds"][0]
+        self.assertEqual(review["status"], "completed")
+        self.assertGreaterEqual(review["excluded_pause_seconds"], 0)
+        self.assertGreaterEqual(review["net_seconds"], 0)
+        self.assertEqual([item["id"] for item in review["occurrences"]], ["R1-S-001", "R1-P-001"])
+        self.assertEqual(review["occurrences"][1]["finding_id"], stable_id)
+        self.assertEqual(
+            (self.session / review["reports"][0]["path"]).read_bytes(),
+            standards_source.read_bytes(),
+        )
+        self.assertEqual(
+            review["reports"][0]["sha256"],
+            hashlib.sha256(standards_source.read_bytes()).hexdigest(),
+        )
+        self.assertEqual((self.session / review["reports"][1]["path"]).read_bytes(), spec_source.read_bytes())
+        summary = (self.session / "review-summary.md").read_text(encoding="utf-8")
+        self.assertIn("Duplicate occurrences: 1/2 (50.00%)", summary)
+        self.assertIn("Unique valid substantive findings: 1 (fixed 1", summary)
+        self.assertIn("Waiting for a decision", summary)
+        self.assertNotIn("TODO", summary)
+
+    def test_completed_round_requires_exact_report_occurrence_count(self):
+        round_id = self.init_and_start()
+        _, report = self.add_report(round_id, "Standards", "standards.md", 1, "One finding\n")
+        self.add_report(round_id, "Spec", "spec.md", 0, "No findings\n")
+
+        result = self.invoke("complete-round", "--round", round_id, check=False)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("declared 1 findings but 0 occurrences", result.stderr)
+        self.assertIn("R1-SR1", report)
+        self.invoke(
+            "set-report-count",
+            "--round",
+            round_id,
+            "--report",
+            report,
+            "--finding-count",
+            "0",
+        )
+        self.invoke("complete-round", "--round", round_id)
+        self.invoke("verify")
+
+    def test_interrupted_round_retains_n_a_instead_of_estimating_duration(self):
+        round_id = self.init_and_start("incremental")
+        self.invoke("interrupt-round", "--round", round_id, "--reason", "Review was cancelled.")
+        self.invoke("verify")
+
+        session = json.loads((self.session / "review-log.json").read_text(encoding="utf-8"))
+        review = session["rounds"][0]
+        self.assertEqual(review["status"], "interrupted")
+        self.assertIsNone(review["completed_at"])
+        self.assertIsNone(review["net_seconds"])
+        summary = (self.session / "review-summary.md").read_text(encoding="utf-8")
+        self.assertIn("Interrupted rounds and legacy records without event timestamps", summary)
+        self.assertIn("N/A", summary)
+        self.assertIn("Review was cancelled.", summary)
+
+    def test_verify_detects_raw_report_modification(self):
+        round_id = self.init_and_start()
+        source, report = self.add_report(round_id, "Standards", "standards.md", 0, "No findings\n")
+        self.assertTrue(report.startswith("R1-SR"))
+        self.add_report(round_id, "Spec", "spec.md", 0, "No findings\n")
+        self.invoke("complete-round", "--round", round_id)
+        self.invoke("verify")
+
+        raw_copy = self.session / "raw-reports" / f"{report}.md"
+        raw_copy.write_text("changed after capture\n", encoding="utf-8")
+        result = self.invoke("verify", check=False)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Raw report changed", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

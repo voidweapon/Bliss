@@ -19,10 +19,15 @@ class LocalCheckEntryTests(unittest.TestCase):
         code_review.mkdir(parents=True)
         shutil.copy2(LOCAL_CHECK, code_review / "check-local.sh")
         shutil.copy2(REPOSITORY_ROOT / "Tools" / "CodeReview" / "review_snapshot.py", code_review)
+        shutil.copy2(REPOSITORY_ROOT / "Tools" / "CodeReview" / "review_log.py", code_review)
         test_directory = code_review / "tests"
         test_directory.mkdir()
         shutil.copy2(
             REPOSITORY_ROOT / "Tools" / "CodeReview" / "tests" / "test_review_snapshot.py",
+            test_directory,
+        )
+        shutil.copy2(
+            REPOSITORY_ROOT / "Tools" / "CodeReview" / "tests" / "test_review_log.py",
             test_directory,
         )
         self.local_check = code_review / "check-local.sh"

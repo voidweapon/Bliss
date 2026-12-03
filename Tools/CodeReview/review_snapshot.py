@@ -15,7 +15,6 @@ import tempfile
 MANIFEST_VERSION = 1
 PATCH_FILE_NAME = "patch.diff"
 MANIFEST_FILE_NAME = "manifest.json"
-RECORD_FILE_NAME = "review-record.md"
 
 
 class SnapshotError(Exception):
@@ -205,69 +204,6 @@ def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def review_record(snapshot_hash, manifest, prior_record=None):
-    if prior_record is None:
-        content = (
-            "# Review adjudication log\n\n"
-            "Keep this file with the review artifacts and pass it as `--prior-record` "
-            "for the next snapshot. Reuse stable finding IDs when a finding recurs. "
-            "Record dispositions with the cited rule/spec, evidence, and state; "
-            "do not reopen a ruled finding without new evidence.\n"
-        )
-    else:
-        content = prior_record.rstrip() + "\n"
-
-    scope = manifest["tracked_paths"] + manifest["untracked_paths"]
-    content += (
-        f"\n## Snapshot {snapshot_hash[:12]}\n\n"
-        f"- Base commit: `{manifest['base_commit']}`\n"
-        f"- Captured HEAD: `{manifest['captured_head']}`\n"
-        f"- Patch SHA-256: `{manifest['patch']['sha256']}`\n"
-        f"- Status SHA-256: `{manifest['selected_status']['sha256']}`\n"
-        f"- Scope: {', '.join(f'`{path}`' for path in scope)}\n\n"
-        "### Review round\n\n"
-        "Follow Doc/Bliss.WorktreeCodeReviewWorkflow.md for timing and counting. "
-        "Fill timestamps when events occur; capture time is not review start time. "
-        "Use N/A with a reason for missing evidence, not an estimated time. "
-        "A snapshot alone does not count as a review round.\n\n"
-        "- Round ID: TODO\n"
-        "- Review mode (full/incremental): TODO\n"
-        "- Reviewed scope / prior reviewed snapshot: TODO\n"
-        "- Started at (ISO 8601 with timezone): TODO\n"
-        "- Completed at (ISO 8601 with timezone): TODO\n"
-        "- Excluded pause seconds: TODO\n"
-        "- Net review seconds: TODO\n\n"
-        "### Pauses\n\n"
-        "Record actual whole-review pauses and reasons as they occur. "
-        "Write `None` and zero excluded seconds when there were no pauses.\n\n"
-        "| Pause ID | Started at | Resumed at | Reason |\n"
-        "|---|---|---|---|\n\n"
-        "### Axis reports\n\n"
-        "Keep verbatim reports with the artifacts, including zero-finding reports. "
-        "Use paths relative to the task artifact root so prior-record copies "
-        "still locate the originals. Record direct reviews here too.\n\n"
-        "| Axis | Reviewer | Started at | Report received at | Raw report path | Finding count |\n"
-        "|---|---|---|---|---|---:|\n\n"
-        "### Raw findings\n\n"
-        "Keep one row per reported occurrence, before deduplication, including "
-        "duplicates and suggestions. Link each row to its original report item "
-        "and stable finding ID; write `None` for zero findings.\n\n"
-        "| Occurrence ID | Reported at | Axis | Raw report item | Finding ID | Ruling |\n"
-        "|---|---|---|---|---|---|\n\n"
-        "### Implementation discoveries\n\n"
-        "Record findings first discovered during implementation separately, "
-        "with time, evidence and stable finding ID; write `None` if absent. "
-        "These are not review-report occurrences.\n\n"
-        "### Findings and dispositions\n\n"
-        "For each finding record a stable ID, Standards/Spec axis, file and lines, "
-        "quoted rule or requirement, concise finding, ruling (`valid`, `duplicate`, "
-        "`not an issue`, or `deferred`), evidence/rationale, and current state "
-        "(`open`, `fixed`, `accepted`, or `deferred`). Link a recurring finding to "
-        "its earlier ID and explain any changed ruling.\n"
-    )
-    return content
-
-
 def capture(arguments):
     invocation_directory = Path.cwd().resolve()
     repository = find_repository(invocation_directory)
@@ -283,15 +219,6 @@ def capture(arguments):
 
     status = selected_status(repository, tracked_paths, untracked_paths)
     index_entries = selected_index_entries(repository, tracked_paths)
-    prior_record = None
-    if arguments.prior_record:
-        prior_path = Path(arguments.prior_record).expanduser().resolve()
-        if not prior_path.is_file():
-            raise SnapshotError(f"Prior review record does not exist: {prior_path}")
-        prior_record = prior_path.read_text(encoding="utf-8")
-        if not prior_record.startswith("# Review adjudication log"):
-            raise SnapshotError("Prior review record must begin with '# Review adjudication log'.")
-
     manifest = {
         "version": MANIFEST_VERSION,
         "created_at_utc": datetime.now(timezone.utc).isoformat(),
@@ -326,10 +253,6 @@ def capture(arguments):
             (staging / PATCH_FILE_NAME).write_bytes(patch)
             (staging / MANIFEST_FILE_NAME).write_text(
                 json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
-                encoding="utf-8",
-            )
-            (staging / RECORD_FILE_NAME).write_text(
-                review_record(manifest["patch"]["sha256"], manifest, prior_record),
                 encoding="utf-8",
             )
             os.replace(staging, output)
@@ -377,16 +300,6 @@ def verify(arguments):
         raise SnapshotError(f"Could not read snapshot patch: {error}") from error
     if sha256(stored_patch) != expected_patch_hash:
         raise SnapshotError("Snapshot patch artifact has changed since capture.")
-    record_path = snapshot / RECORD_FILE_NAME
-    if not record_path.is_file():
-        raise SnapshotError(f"Snapshot is missing its adjudication record: {RECORD_FILE_NAME}")
-    try:
-        record_content = record_path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as error:
-        raise SnapshotError(f"Could not read adjudication record: {error}") from error
-    if not record_content.startswith("# Review adjudication log"):
-        raise SnapshotError("Adjudication record is empty or has an invalid header.")
-
     repository = find_repository(Path.cwd().resolve())
     current_head = resolve_commit(repository, "HEAD")
     differences = []
@@ -423,8 +336,7 @@ def make_parser():
     capture_parser.add_argument("--base", required=True, help="fixed commit/ref for the review diff")
     capture_parser.add_argument("--tracked", action="append", default=[], metavar="PATH")
     capture_parser.add_argument("--untracked", action="append", default=[], metavar="PATH")
-    capture_parser.add_argument("--output", required=True, help="new directory for patch, manifest, and review record")
-    capture_parser.add_argument("--prior-record", help="previous review-record.md to carry forward")
+    capture_parser.add_argument("--output", required=True, help="new directory for patch and manifest")
     capture_parser.set_defaults(handler=capture)
 
     verify_parser = commands.add_parser("verify", help="verify the worktree still matches a captured snapshot")

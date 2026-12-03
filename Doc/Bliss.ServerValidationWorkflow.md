@@ -37,7 +37,7 @@ macOS / Linux 或具备相应工具的 Bash 环境已有组合入口；从仓库
 bash Tools/CodeReview/check-local.sh
 ```
 
-从其他目录调用时使用脚本绝对路径；脚本启动后会自行定位根目录。脚本要求 Python 3、.NET SDK，以及与 `packages-lock.json` 版本匹配且唯一的本地 Unity.Mathematics 缓存。它依次运行审查快照工具测试、Server Debug 构建、分析器测试、单元测试和 GameplayIntegration 测试；任一步失败即非零退出。它不运行 Unity Editor、真实 Server 子进程或客户端联调。Windows 可逐条运行上述 `dotnet` 命令；不要将 Bash 入口的本机结果当作 Windows 验收。
+从其他目录调用时使用脚本绝对路径；脚本启动后会自行定位根目录。脚本要求 Python 3、.NET SDK，以及与 `packages-lock.json` 版本匹配且唯一的本地 Unity.Mathematics 缓存。它依次运行 CodeReview Python 工具测试、Server Debug 构建、分析器测试、单元测试和 GameplayIntegration 测试；任一步失败即非零退出。它不运行 Unity Editor、真实 Server 子进程或客户端联调。Windows 可逐条运行上述 `dotnet` 命令；不要将 Bash 入口的本机结果当作 Windows 验收。
 
 组合检查已覆盖的命令无需在代码未变化时重复执行。CI 另包含 Release 构建和分析器 DLL 校验，以工作流文件为准。
 

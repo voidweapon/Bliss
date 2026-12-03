@@ -72,6 +72,8 @@ R1 原始报告共 2 条：Standards 轴报告 1 条可能的重复逻辑判断�
 
 **记录改进（2026-12-01）：** 快照记录模板新增每轮起止、暂停、各轴原始报告及逐条发现字段，按[每轮时间与原始发现](Bliss.WorktreeCodeReviewWorkflow.md#每轮时间与原始发现)当场填写并跨快照保留。此次只提供模板和流程，不含自动计时或汇总；样本 1 的历史时间缺口不据此补造，效果仍待后续样本验证。
 
+**审查记录自动化（2026-12-03）：** 已由任务级 `Tools/CodeReview/review_log.py` 取代快照内的空白手工记录模板。工具在真实命令事件发生时记录轮次、暂停和报告接收时间，归档原始报告并校验哈希，自动分配 occurrence/stable finding ID，并生成复审轮数、重复比例、缺陷状态和净耗时汇总；快照不再复制旧裁定记录。历史样本和无法证实的耗时不回填，仍保留 `N/A`。后续效果只能基于工具实际记录的新样本评估。
+
 ### 5. 待评估：提取测试与性能工程的重复逻辑
 
 **补充于 2026-11-28；状态：未实施。** #39 的最终审查指出 `Bliss.UnitTest/Bliss.GameplayIntegrationTest/MoverIntegrationTests.cs` 中多个网关场景重复 deadline、Root 更新和轮询等待。`BlissBenchMark/Benchmarks/MainInternalMessageGatewayBenchmark.cs` 与 `ExternalMessageIngressBenchmark.cs` 也存在 Root 构造、UDP 准备和更新等待等相似代码；这些相似处是否适合共享仍需逐项核实。

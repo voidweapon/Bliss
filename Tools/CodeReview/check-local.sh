@@ -38,10 +38,10 @@ print(matches[0])
 PY
 )"
 
-printf '%s\n' 'Running review snapshot tooling tests...'
+printf '%s\n' 'Running CodeReview tooling tests...'
 python3 -m unittest discover \
     -s Tools/CodeReview/tests \
-    -p 'test_review_snapshot.py' \
+    -p 'test_*.py' \
     -v
 
 printf '%s\n' 'Building the Server solution...'
