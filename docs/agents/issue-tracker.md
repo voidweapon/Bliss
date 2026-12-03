@@ -19,7 +19,7 @@ When implementing a numbered issue, include its reference (for example, `#123`) 
 
 ## Pre-work acceptance map
 
-Before changing code for an issue, re-read its current acceptance criteria, required dependencies, and agreed scope changes. Split compound criteria into independently verifiable outcomes, then prepare an acceptance map and show it to the user before the first code change. Use the same map for the final delivery checklist; do not create a separate tracking document.
+Before changing code for an issue, re-read its current acceptance criteria, required dependencies, and agreed scope changes. Split compound criteria into independently verifiable outcomes, then prepare an acceptance map and show it to the user before the first code change. Include the task budget and checkpoints below in that same map; do not create a separate tracking document. Start implementation only after the user confirms the delivery slice and its budget ceiling. This gate does not replace any required design or scope approval.
 
 For every outcome, record:
 
@@ -28,6 +28,19 @@ For every outcome, record:
 - **Expected evidence:** identify the result that will demonstrate success and any known environment limitation. Leave actual results for the delivery checklist.
 
 Keep the issue's acceptance criteria as the source of truth. If a criterion is ambiguous, a dependency changes the slice, or a proposed slice would change the agreed scope, resolve that with the user before coding; record agreed scope changes in the issue before relying on them. An unavailable verification environment must be identified up front, with the affected criterion and evidence gap explicit. It may proceed only as an explicitly partial slice; later report that criterion as unverified or blocked, not complete.
+
+## Task budget and checkpoints
+
+Before issue implementation, add a bounded delivery slice, a budget range with its uncertainty and main cost drivers, and a recommended maximum budget to the acceptance map. Ask the user to approve the slice and budget ceiling. The estimate is a planning range, not measured usage; keep the acceptance map as the single task record.
+
+Agree on these checkpoints before starting:
+
+1. **Start gate:** Confirm the accepted slice, budget ceiling, acceptance map, verification environments, and expected evidence. Do not start implementation while any of these is unresolved.
+2. **High-cost work:** Before and after a full dual-axis review or other high-cost operation, check the active budget status and report material changes. If live spend tracking is enabled, use the `spend-guard` skill, verify the current session, and mark a fresh task baseline; never reuse another session's totals.
+3. **First complete review:** Report measured usage when available, findings, remaining acceptance outcomes, verification gaps, and the proposed next slice. Wait for the user's direction before starting further substantial work.
+4. **Budget limit:** When the approved ceiling is reached, stop new substantive work and wait for the user to decide whether to raise the ceiling, narrow the remaining slice, or stop. Do not skip required verification or review to fit the budget.
+
+Use spend tracking only when the user asks to enable it. If tracking is unavailable or disabled, state that actual usage cannot be measured; do not present the planning estimate as actual spend. An existing convergence checkpoint remains in force independently of budget status.
 
 ## Completion gate
 
