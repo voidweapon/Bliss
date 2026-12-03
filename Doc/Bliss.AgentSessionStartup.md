@@ -40,7 +40,7 @@ git status --short --branch
 3. 确认实际源码位置：Server 的 Base、Core 及共享 Model/Logic 通过 `.csproj` 链接 `Unity/Assets/Scripts/`，修改源文件而非 Unity 自动生成的工程文件。
 4. 按任务加载技能；工具未识别或依赖读取失败时，执行 [Skill 加载排错](Bliss.AgentSkillTroubleshooting.md)，完成排查后再判断能否继续。
 
-开始修改前，明确本次范围、已有修改以及需要运行的验证层级；不要为新会话无差别启动全部构建、测试或服务器进程。
+开始修改前，明确本次范围、已有修改以及需要运行的验证层级；issue 实施还须按 [开工前验收映射](../docs/agents/issue-tracker.md#pre-work-acceptance-map)，逐项确定本轮切片、验证命令/断言、环境/平台、预期证据及未完成项，并在首次代码修改前展示给用户。不要为新会话无差别启动全部构建、测试或服务器进程。
 
 ## 3. 选择验证入口
 

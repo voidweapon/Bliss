@@ -17,21 +17,33 @@ Issues and specs for this repository live in GitHub Issues. Use the `gh` CLI for
 
 When implementing a numbered issue, include its reference (for example, `#123`) in the commit message so GitHub links the pushed commit to the issue. Keep the issue open unless closure is explicitly requested: do not use closing keywords such as `Fixes`, `Closes`, or `Resolves` in commit messages or pull request descriptions.
 
+## Pre-work acceptance map
+
+Before changing code for an issue, re-read its current acceptance criteria, required dependencies, and agreed scope changes. Split compound criteria into independently verifiable outcomes, then prepare an acceptance map and show it to the user before the first code change. Use the same map for the final delivery checklist; do not create a separate tracking document.
+
+For every outcome, record:
+
+- **Planned coverage:** included in this delivery slice, not included, or blocked. State the slice boundary and the remaining work for every outcome not included or blocked.
+- **Verification plan:** name the executable command or test, the behavior/assertion it must verify, and the required environment and platform. Separate build, unit/in-process test, real-process/network, Unity Editor, Player, and runtime evidence where applicable.
+- **Expected evidence:** identify the result that will demonstrate success and any known environment limitation. Leave actual results for the delivery checklist.
+
+Keep the issue's acceptance criteria as the source of truth. If a criterion is ambiguous, a dependency changes the slice, or a proposed slice would change the agreed scope, resolve that with the user before coding; record agreed scope changes in the issue before relying on them. An unavailable verification environment must be identified up front, with the affected criterion and evidence gap explicit. It may proceed only as an explicitly partial slice; later report that criterion as unverified or blocked, not complete.
+
 ## Completion gate
 
 Apply this gate before an issue-related handoff, commit approval request, or completion claim:
 
 1. Re-read the current issue acceptance criteria, required dependencies, and any explicitly agreed scope changes. If a criterion is ambiguous, obtain clarification before treating it as satisfied.
-2. Account for every criterion in a delivery checklist. Split compound criteria when their parts have different outcomes. For each item, cite the implementation location and the relevant verification evidence, including the command or test, result, and platform where applicable.
+2. Update the pre-work acceptance map as the delivery checklist, accounting for every criterion and its planned coverage. For each item, cite the implementation location and actual verification evidence, including the command or test, result, and platform where applicable; retain explicit remaining work for items not included or blocked.
 3. Use one status per item: **verified** (implemented and required verification passed), **implemented, unverified**, **not implemented**, or **blocked** (state the blocker). A code inspection may be evidence for a structural requirement; it does not prove runtime behavior. Required negative, concurrency, timeout, failure, and platform cases need their own applicable evidence.
 4. Check the final patch against the required review findings and verification results. Resolve findings that contradict acceptance criteria, or record them as remaining gaps. Evidence must apply to the delivered code; after a relevant change, repeat the affected verification and review.
 5. Claim the issue complete only when every current criterion is verified and no acceptance-blocking finding remains. Otherwise report **partial delivery** and list the remaining work, blockers, and required verification.
 
-Use this checklist shape in the handoff or PR body; do not create a separate tracking document for each issue:
+Use this checklist shape in the handoff or PR body; it extends the pre-work map with actual delivery status and evidence:
 
-| Acceptance criterion | Status | Implementation and verification evidence / remaining gap |
-|---|---|---|
-| One independently assessable requirement | One status above | Source location; verification result and platform, or the specific missing work |
+| Acceptance outcome | Planned coverage and slice boundary | Verification plan (command/test, assertion, environment/platform) | Status | Implementation, actual evidence, or remaining gap |
+|---|---|---|---|---|
+| One independently assessable requirement | Included / not included / blocked; remaining work | Exact verification and required environment | One status above | Source location and result/platform, or specific missing work |
 
 Build success, an unrelated green suite, a running process, or historical test results cannot substitute for the behavior a criterion requires. In particular, distinguish Server in-process tests from real-process/network verification, and Unity script compilation from tests, Player builds, and runtime verification. An unavailable environment leaves the affected item unverified or blocked.
 
