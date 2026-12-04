@@ -45,11 +45,29 @@ namespace Bliss
         
         public ActorAddress ActorAddress { get; private set; }
 
+        /// <summary>Gets the RootManager scheduling mode represented by this ServerScene row.</summary>
+        /// <exception cref="ArgumentOutOfRangeException">The configured scheduling mode is unsupported.</exception>
+        public ERootSchedulingMode RootOwnerSchedulingMode => RootSchedulingMode switch
+        {
+            EServerRootSchedulingMode.MainThread => ERootSchedulingMode.MainThread,
+            EServerRootSchedulingMode.DedicatedThread => ERootSchedulingMode.DedicatedThread,
+            _ => throw new ArgumentOutOfRangeException(nameof(RootSchedulingMode), RootSchedulingMode,
+                "The Server Root scheduling mode is not supported."),
+        };
+
+        /// <summary>Validates the configured Root scheduling mode and initializes derived scene data.</summary>
+        /// <exception cref="ArgumentOutOfRangeException">The configured scheduling mode is unsupported.</exception>
+        /// <exception cref="ArgumentException">The configured scene type is not defined.</exception>
         public void EndInit()
         {
+            if (!Enum.IsDefined(typeof(EServerRootSchedulingMode), RootSchedulingMode))
+            {
+                throw new ArgumentOutOfRangeException(nameof(RootSchedulingMode), RootSchedulingMode,
+                    "The Server Root scheduling mode is not supported.");
+            }
+
             ActorAddress = new ActorAddress(this.Process, Id);
             LogicSceneType = Enum.Parse<ELogicSceneType>(SceneType);
         }
     }
 }
-

@@ -73,21 +73,21 @@ namespace Bliss
         /// <summary>Whether owner-thread fatal cleanup completed.</summary>
         public bool FatalCleanupCompleted => Volatile.Read(ref _fatalCleanupCompleted) != 0;
 
-        /// <summary>Configures the scheduling mode for top-level Roots of a scene type.</summary>
-        /// <param name="sceneType">The top-level Root scene type.</param>
-        /// <param name="schedulingMode">The owner scheduling mode.</param>
-        /// <exception cref="ArgumentException">The scene type has multiple flags.</exception>
-        /// <exception cref="InvalidOperationException">Roots have already been created.</exception>
+        /// <summary>
+        /// Configures the fallback scheduling mode for Roots created without an explicit mode.
+        /// </summary>
+        /// <param name="sceneType">The single scene type whose Roots use the fallback mode.</param>
+        /// <param name="schedulingMode">The fallback owner scheduling mode.</param>
+        /// <exception cref="ArgumentException"><paramref name="sceneType"/> is not a single scene type.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="schedulingMode"/> is unsupported.</exception>
+        /// <exception cref="InvalidOperationException">A Root has already been created.</exception>
         public void ConfigureRootScheduling(ELogicSceneType sceneType, ERootSchedulingMode schedulingMode)
         {
             if (((long)sceneType & ((long)sceneType - 1L)) != 0)
             {
                 throw new ArgumentException("Root scheduling requires one explicit scene type.", nameof(sceneType));
             }
-            if (!Enum.IsDefined(typeof(ERootSchedulingMode), schedulingMode))
-            {
-                throw new ArgumentOutOfRangeException(nameof(schedulingMode));
-            }
+            validateRootSchedulingMode(schedulingMode);
             if (_children.Count != 0)
             {
                 throw new InvalidOperationException("Root scheduling must be configured before Root creation.");
@@ -343,7 +343,7 @@ namespace Bliss
         /// <returns>The identifier after initialization succeeds.</returns>
         public ETTask<int> Create(int id, int zone, ELogicSceneType sceneType, string name)
         {
-            return Create(id, zone, sceneType, name, false);
+            return Create(id, zone, sceneType, name, getRootSchedulingMode(sceneType), false);
         }
 
         /// <summary>Creates and initializes a Root, optionally gating its Server initialization.</summary>
@@ -354,21 +354,68 @@ namespace Bliss
         /// <param name="useInitializationGate">Whether to mount the initialization gate before invoking the handler.</param>
         /// <returns>The identifier after initialization succeeds.</returns>
         /// <exception cref="TaskAbortedException">The Server is stopping or initialization was canceled.</exception>
-        public async ETTask<int> Create(int id, int zone, ELogicSceneType sceneType, string name,
+        public ETTask<int> Create(int id, int zone, ELogicSceneType sceneType, string name,
             bool useInitializationGate)
+        {
+            return Create(id, zone, sceneType, name, getRootSchedulingMode(sceneType), useInitializationGate);
+        }
+
+        /// <summary>Creates and initializes a Root using the specified owner scheduling mode.</summary>
+        /// <param name="id">The Root identifier.</param>
+        /// <param name="zone">The Root zone.</param>
+        /// <param name="sceneType">The initialization handler's scene type.</param>
+        /// <param name="name">The Root name.</param>
+        /// <param name="schedulingMode">The owner scheduling mode for this Root.</param>
+        /// <returns>The identifier after initialization succeeds.</returns>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="schedulingMode"/> is unsupported.</exception>
+        public ETTask<int> Create(int id, int zone, ELogicSceneType sceneType, string name,
+            ERootSchedulingMode schedulingMode)
+        {
+            return Create(id, zone, sceneType, name, schedulingMode, false);
+        }
+
+        /// <summary>Creates and initializes a Root using the specified owner scheduling mode.</summary>
+        /// <param name="id">The Root identifier.</param>
+        /// <param name="zone">The Root zone.</param>
+        /// <param name="sceneType">The initialization handler's scene type.</param>
+        /// <param name="name">The Root name.</param>
+        /// <param name="schedulingMode">The owner scheduling mode for this Root.</param>
+        /// <param name="useInitializationGate">Whether to mount the Server initialization gate before invoking the handler.</param>
+        /// <returns>The identifier after initialization succeeds.</returns>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="schedulingMode"/> is unsupported.</exception>
+        /// <exception cref="TaskAbortedException">The Server is stopping or initialization was canceled.</exception>
+        public ETTask<int> Create(int id, int zone, ELogicSceneType sceneType, string name,
+            ERootSchedulingMode schedulingMode, bool useInitializationGate)
+        {
+            validateRootSchedulingMode(schedulingMode);
+            return createRoot(id, zone, sceneType, name, schedulingMode, useInitializationGate);
+        }
+
+        private static void validateRootSchedulingMode(ERootSchedulingMode schedulingMode)
+        {
+            if (!Enum.IsDefined(typeof(ERootSchedulingMode), schedulingMode))
+            {
+                throw new ArgumentOutOfRangeException(nameof(schedulingMode), schedulingMode,
+                    "The Root scheduling mode is not supported.");
+            }
+        }
+
+        private ERootSchedulingMode getRootSchedulingMode(ELogicSceneType sceneType)
+        {
+            lock (_schedulingLock)
+            {
+                return _rootSchedulingModes.TryGetValue(sceneType, out ERootSchedulingMode schedulingMode)
+                    ? schedulingMode
+                    : ERootSchedulingMode.MainThread;
+            }
+        }
+
+        private async ETTask<int> createRoot(int id, int zone, ELogicSceneType sceneType, string name,
+            ERootSchedulingMode schedulingMode, bool useInitializationGate)
         {
             if (IsStopping)
             {
                 throw new TaskAbortedException("Root creation was rejected because the Server is stopping.");
-            }
-
-            ERootSchedulingMode schedulingMode = ERootSchedulingMode.MainThread;
-            lock (_schedulingLock)
-            {
-                if (_rootSchedulingModes.TryGetValue(sceneType, out ERootSchedulingMode configuredMode))
-                {
-                    schedulingMode = configuredMode;
-                }
             }
 
             if (schedulingMode == ERootSchedulingMode.DedicatedThread)
@@ -499,7 +546,7 @@ namespace Bliss
         /// <returns>The identifier after initialization succeeds.</returns>
         public ETTask<int> Create(int zone, ELogicSceneType sceneType, string name)
         {
-            return Create(zone, sceneType, name, false);
+            return Create(zone, sceneType, name, getRootSchedulingMode(sceneType), false);
         }
 
         /// <summary>Creates and initializes a Root with a generated identifier.</summary>
@@ -508,12 +555,40 @@ namespace Bliss
         /// <param name="name">The Root name.</param>
         /// <param name="useInitializationGate">Whether to mount the initialization gate before invoking the handler.</param>
         /// <returns>The identifier after initialization succeeds.</returns>
-        public async ETTask<int> Create(int zone, ELogicSceneType sceneType, string name,
+        public ETTask<int> Create(int zone, ELogicSceneType sceneType, string name,
             bool useInitializationGate)
         {
+            return Create(zone, sceneType, name, getRootSchedulingMode(sceneType), useInitializationGate);
+        }
+
+        /// <summary>Creates and initializes a Root with a generated identifier and the specified scheduling mode.</summary>
+        /// <param name="zone">The Root zone.</param>
+        /// <param name="sceneType">The initialization handler's scene type.</param>
+        /// <param name="name">The Root name.</param>
+        /// <param name="schedulingMode">The owner scheduling mode for this Root.</param>
+        /// <returns>The generated identifier after initialization succeeds.</returns>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="schedulingMode"/> is unsupported.</exception>
+        public ETTask<int> Create(int zone, ELogicSceneType sceneType, string name,
+            ERootSchedulingMode schedulingMode)
+        {
+            return Create(zone, sceneType, name, schedulingMode, false);
+        }
+
+        /// <summary>Creates and initializes a Root with a generated identifier and the specified scheduling mode.</summary>
+        /// <param name="zone">The Root zone.</param>
+        /// <param name="sceneType">The initialization handler's scene type.</param>
+        /// <param name="name">The Root name.</param>
+        /// <param name="schedulingMode">The owner scheduling mode for this Root.</param>
+        /// <param name="useInitializationGate">Whether to mount the Server initialization gate before invoking the handler.</param>
+        /// <returns>The generated identifier after initialization succeeds.</returns>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="schedulingMode"/> is unsupported.</exception>
+        /// <exception cref="TaskAbortedException">The Server is stopping or initialization was canceled.</exception>
+        public ETTask<int> Create(int zone, ELogicSceneType sceneType, string name,
+            ERootSchedulingMode schedulingMode, bool useInitializationGate)
+        {
+            validateRootSchedulingMode(schedulingMode);
             int id = ++idGenerator;
-  
-            return await Create(id, zone, sceneType, name, useInitializationGate);
+            return createRoot(id, zone, sceneType, name, schedulingMode, useInitializationGate);
         }
 
         private ETTask<int> createDedicated(int id, int zone, ELogicSceneType sceneType, string name,

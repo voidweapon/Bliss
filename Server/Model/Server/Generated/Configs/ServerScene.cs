@@ -23,6 +23,7 @@ public sealed partial class ServerScene : Luban.BeanBase
         SceneType = _buf.GetProperty("SceneType").GetString();
         Name = _buf.GetProperty("Name").GetString();
         OuterPort = _buf.GetProperty("OuterPort").GetInt32();
+        RootSchedulingMode = (EServerRootSchedulingMode)_buf.GetProperty("RootSchedulingMode").GetInt32();
     }
 
     public static ServerScene DeserializeServerScene(JsonElement _buf)
@@ -54,6 +55,10 @@ public sealed partial class ServerScene : Luban.BeanBase
     /// 外网端口
     /// </summary>
     public readonly int OuterPort;
+    /// <summary>
+    /// Scheduling mode for this top-level Root.
+    /// </summary>
+    public readonly EServerRootSchedulingMode RootSchedulingMode;
    
     public const int __ID__ = 897692393;
     public override int GetTypeId() => __ID__;
@@ -71,6 +76,7 @@ public sealed partial class ServerScene : Luban.BeanBase
         + "SceneType:" + SceneType + ","
         + "Name:" + Name + ","
         + "OuterPort:" + OuterPort + ","
+        + "RootSchedulingMode:" + RootSchedulingMode + ","
         + "}";
     }
 }

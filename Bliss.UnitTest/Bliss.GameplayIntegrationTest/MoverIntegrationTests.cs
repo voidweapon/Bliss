@@ -88,6 +88,7 @@ public class MoverIntegrationTests
     private const int FIRST_MANAGED_ROOT_ID = 501;
     private const int SECOND_MANAGED_ROOT_ID = 502;
     private const int CHILD_ROOT_ID = 503;
+    private const int FIRST_GENERATED_ROOT_ID = 10000001;
     private const long HEALTHY_WORLD_ID = 504;
     private const long HEALTHY_WORLD_INSTANCE_ID = 10002;
     private const int SUPPRESS_INFO_LOG_LEVEL = 4;
@@ -2354,32 +2355,151 @@ public class MoverIntegrationTests
         Assert.That(generatedId?.ReturnType, Is.EqualTo(typeof(ETTask<int>)));
     }
 
-    /// <summary>Dedicated top-level Root configuration is inherited by child Roots.</summary>
+    /// <summary>Verifies that missing or unsupported ServerScene scheduling modes are rejected.</summary>
     [Test]
-    public async Task DedicatedRootConfigurationIsInheritedByChildRoots()
+    public void ServerSceneSchedulingModeIsRequiredAndRejectsUnknownValues()
+    {
+        const string missingSchedulingModeJson =
+            "{\"id\":1,\"Process\":1,\"Zone\":1,\"SceneType\":\"None\",\"Name\":\"Missing\",\"OuterPort\":0}";
+        using JsonDocument missingSchedulingModeDocument = JsonDocument.Parse(missingSchedulingModeJson);
+        Assert.Throws<KeyNotFoundException>(() =>
+            ServerScene.DeserializeServerScene(missingSchedulingModeDocument.RootElement));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => createServerScene(FIRST_MANAGED_ROOT_ID, 999));
+    }
+
+    /// <summary>Verifies that every production ServerScene row selects main-thread scheduling.</summary>
+    [Test]
+    public void ProductionServerSceneRowsUseMainThreadScheduling()
+    {
+        List<ServerScene> sceneConfigs = ConfigManager.Instance.Tables.TbServerScene.DataList;
+        Assert.That(sceneConfigs, Is.Not.Empty);
+        foreach (ServerScene sceneConfig in sceneConfigs)
+        {
+            Assert.That(sceneConfig.RootSchedulingMode, Is.EqualTo(EServerRootSchedulingMode.MainThread));
+        }
+    }
+
+    /// <summary>Verifies that invalid scheduling input does not consume a generated Root identifier.</summary>
+    [Test]
+    public void InvalidSchedulingModeDoesNotConsumeGeneratedRootId()
     {
         RootManager rootManager = new RootManager();
         rootManager.Init();
         registerSingleton.Invoke(rootManager, null);
+        ILogger previousLogger = Log.Logger;
         try
         {
-            rootManager.ConfigureRootScheduling(ELogicSceneType.None, ERootSchedulingMode.DedicatedThread);
-            await rootManager.Create(FIRST_MANAGED_ROOT_ID, ROOT_ZONE, ELogicSceneType.None,
-                nameof(DedicatedRootConfigurationIsInheritedByChildRoots));
-            Root root = rootManager.Get(FIRST_MANAGED_ROOT_ID);
-            Root child = root.CreateChild(CHILD_ROOT_ID, ELogicSceneType.None,
-                nameof(DedicatedRootConfigurationIsInheritedByChildRoots));
+            Log.Logger = new RecordingLogger();
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                rootManager.Create(ROOT_ZONE, ELogicSceneType.None, "invalid",
+                    (ERootSchedulingMode)999));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                rootManager.Create(ROOT_ID, ROOT_ZONE, ELogicSceneType.None, "invalid",
+                    (ERootSchedulingMode)999, true));
 
-            Assert.That(root.SchedulingMode, Is.EqualTo(ERootSchedulingMode.DedicatedThread));
-            Assert.That(root.OwnerThreadId, Is.EqualTo(root.ActualOwnerThreadId));
-            Assert.That(child.SchedulingMode, Is.EqualTo(ERootSchedulingMode.DedicatedThread));
-            Assert.That(child.OwnerThreadId, Is.EqualTo(root.OwnerThreadId));
-            Assert.That(child.ActualOwnerThreadId, Is.EqualTo(root.ActualOwnerThreadId));
+            int rootId = rootManager.Create(ROOT_ZONE, ELogicSceneType.None, "valid")
+                .GetAwaiter().GetResult();
+            Assert.That(rootId, Is.EqualTo(FIRST_GENERATED_ROOT_ID));
         }
         finally
         {
             rootManager.Dispose();
+            Log.Logger = previousLogger;
         }
+    }
+
+    /// <summary>Verifies legacy scheduling fallback, per-Root precedence, and child owner inheritance.</summary>
+    [Test]
+    public async Task LegacySchedulingConfigurationYieldsToPerRootModeAndIsInheritedByChildren()
+    {
+        RootManager rootManager = new RootManager();
+        rootManager.Init();
+        registerSingleton.Invoke(rootManager, null);
+        ILogger previousLogger = Log.Logger;
+        try
+        {
+            Log.Logger = new RecordingLogger();
+            rootManager.ConfigureRootScheduling(ELogicSceneType.None, ERootSchedulingMode.DedicatedThread);
+            await rootManager.Create(FIRST_MANAGED_ROOT_ID, ROOT_ZONE, ELogicSceneType.None,
+                nameof(LegacySchedulingConfigurationYieldsToPerRootModeAndIsInheritedByChildren));
+            await rootManager.Create(SECOND_MANAGED_ROOT_ID, ROOT_ZONE, ELogicSceneType.None,
+                nameof(LegacySchedulingConfigurationYieldsToPerRootModeAndIsInheritedByChildren),
+                ERootSchedulingMode.MainThread);
+            Root dedicatedRoot = rootManager.Get(FIRST_MANAGED_ROOT_ID);
+            Root mainThreadRoot = rootManager.Get(SECOND_MANAGED_ROOT_ID);
+            Root child = dedicatedRoot.CreateChild(CHILD_ROOT_ID, ELogicSceneType.None,
+                nameof(LegacySchedulingConfigurationYieldsToPerRootModeAndIsInheritedByChildren));
+
+            Assert.That(dedicatedRoot.SchedulingMode, Is.EqualTo(ERootSchedulingMode.DedicatedThread));
+            Assert.That(mainThreadRoot.SchedulingMode, Is.EqualTo(ERootSchedulingMode.MainThread));
+            Assert.That(dedicatedRoot.OwnerThreadId, Is.EqualTo(dedicatedRoot.ActualOwnerThreadId));
+            Assert.That(child.SchedulingMode, Is.EqualTo(ERootSchedulingMode.DedicatedThread));
+            Assert.That(child.OwnerThreadId, Is.EqualTo(dedicatedRoot.OwnerThreadId));
+            Assert.That(child.ActualOwnerThreadId, Is.EqualTo(dedicatedRoot.ActualOwnerThreadId));
+        }
+        finally
+        {
+            rootManager.Dispose();
+            Log.Logger = previousLogger;
+        }
+    }
+
+    /// <summary>Verifies per-row scheduling independence and the default for callers without an explicit mode.</summary>
+    [Test]
+    public async Task ServerSceneRowsSelectSchedulingPerRootAndDefaultCallersStayOnMainThread()
+    {
+        ServerScene mainThreadScene = createServerScene(FIRST_MANAGED_ROOT_ID,
+            (int)EServerRootSchedulingMode.MainThread);
+        ServerScene dedicatedThreadScene = createServerScene(SECOND_MANAGED_ROOT_ID,
+            (int)EServerRootSchedulingMode.DedicatedThread);
+        Assert.That(dedicatedThreadScene.LogicSceneType, Is.EqualTo(mainThreadScene.LogicSceneType));
+
+        RootManager rootManager = new RootManager();
+        rootManager.Init();
+        registerSingleton.Invoke(rootManager, null);
+        ILogger previousLogger = Log.Logger;
+        try
+        {
+            Log.Logger = new RecordingLogger();
+            await rootManager.Create(mainThreadScene.Id, mainThreadScene.Zone, mainThreadScene.LogicSceneType,
+                mainThreadScene.Name, mainThreadScene.RootOwnerSchedulingMode);
+            await rootManager.Create(dedicatedThreadScene.Id, dedicatedThreadScene.Zone,
+                dedicatedThreadScene.LogicSceneType, dedicatedThreadScene.Name,
+                dedicatedThreadScene.RootOwnerSchedulingMode);
+            await rootManager.Create(CHILD_ROOT_ID, ROOT_ZONE, ELogicSceneType.None,
+                nameof(ServerSceneRowsSelectSchedulingPerRootAndDefaultCallersStayOnMainThread));
+
+            Assert.That(rootManager.Get(FIRST_MANAGED_ROOT_ID).SchedulingMode,
+                Is.EqualTo(ERootSchedulingMode.MainThread));
+            Assert.That(rootManager.Get(SECOND_MANAGED_ROOT_ID).SchedulingMode,
+                Is.EqualTo(ERootSchedulingMode.DedicatedThread));
+            Assert.That(rootManager.Get(CHILD_ROOT_ID).SchedulingMode,
+                Is.EqualTo(ERootSchedulingMode.MainThread));
+        }
+        finally
+        {
+            rootManager.Dispose();
+            Log.Logger = previousLogger;
+        }
+    }
+
+    private static ServerScene createServerScene(int id, int schedulingMode)
+    {
+        using JsonDocument document = JsonDocument.Parse(JsonSerializer.Serialize(new
+        {
+            id,
+            Process = ROOT_ZONE,
+            Zone = ROOT_ZONE,
+            SceneType = nameof(ELogicSceneType.None),
+            Name = nameof(ServerSceneRowsSelectSchedulingPerRootAndDefaultCallersStayOnMainThread),
+            OuterPort = 0,
+            RootSchedulingMode = schedulingMode,
+        }));
+
+        ServerScene scene = ServerScene.DeserializeServerScene(document.RootElement);
+        scene.EndInit();
+        return scene;
     }
 
     /// <summary>A missing gate cannot open an initializing Root to updates.</summary>
@@ -4234,9 +4354,9 @@ public class MoverIntegrationTests
         try
         {
             using System.Text.Json.JsonDocument firstConfig = System.Text.Json.JsonDocument.Parse(
-                $"{{\"id\":{FIRST_MANAGED_ROOT_ID},\"Process\":{Options.Instance.Process},\"Zone\":{ROOT_ZONE},\"SceneType\":\"None\",\"Name\":\"first\",\"OuterPort\":0}}");
+                $"{{\"id\":{FIRST_MANAGED_ROOT_ID},\"Process\":{Options.Instance.Process},\"Zone\":{ROOT_ZONE},\"SceneType\":\"None\",\"Name\":\"first\",\"OuterPort\":0,\"RootSchedulingMode\":0}}");
             using System.Text.Json.JsonDocument secondConfig = System.Text.Json.JsonDocument.Parse(
-                $"{{\"id\":{SECOND_MANAGED_ROOT_ID},\"Process\":{Options.Instance.Process},\"Zone\":{ROOT_ZONE},\"SceneType\":\"None\",\"Name\":\"second\",\"OuterPort\":0}}");
+                $"{{\"id\":{SECOND_MANAGED_ROOT_ID},\"Process\":{Options.Instance.Process},\"Zone\":{ROOT_ZONE},\"SceneType\":\"None\",\"Name\":\"second\",\"OuterPort\":0,\"RootSchedulingMode\":0}}");
             configuredScenes.Clear();
             configuredScenes.Add(new ServerScene(firstConfig.RootElement));
             configuredScenes.Add(new ServerScene(secondConfig.RootElement));

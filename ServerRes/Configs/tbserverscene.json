@@ -5,7 +5,8 @@
     "Zone": 1,
     "SceneType": "Realm",
     "Name": "Realm",
-    "OuterPort": 30300
+    "OuterPort": 30300,
+    "RootSchedulingMode": 0
   },
   {
     "id": 2,
@@ -13,7 +14,8 @@
     "Zone": 1,
     "SceneType": "Location",
     "Name": "Location",
-    "OuterPort": 30301
+    "OuterPort": 30301,
+    "RootSchedulingMode": 0
   },
   {
     "id": 3,
@@ -21,7 +23,8 @@
     "Zone": 1,
     "SceneType": "Gate",
     "Name": "Gate1",
-    "OuterPort": 30302
+    "OuterPort": 30302,
+    "RootSchedulingMode": 0
   },
   {
     "id": 4,
@@ -29,7 +32,8 @@
     "Zone": 1,
     "SceneType": "Gate",
     "Name": "Gate2",
-    "OuterPort": 30303
+    "OuterPort": 30303,
+    "RootSchedulingMode": 0
   },
   {
     "id": 5,
@@ -37,6 +41,7 @@
     "Zone": 1,
     "SceneType": "Map",
     "Name": "Map",
-    "OuterPort": 0
+    "OuterPort": 0,
+    "RootSchedulingMode": 0
   }
 ]

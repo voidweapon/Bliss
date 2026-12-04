@@ -72,7 +72,8 @@ namespace Bliss
                 if (sceneCfg.Process == Options.Instance.Process)
                 {
                     await RootManager.Instance.Create(sceneCfg.Id, sceneCfg.Zone,
-                        Enum.Parse<ELogicSceneType>(sceneCfg.SceneType), sceneCfg.Name, useInitializationGate: true);
+                        Enum.Parse<ELogicSceneType>(sceneCfg.SceneType), sceneCfg.Name,
+                        sceneCfg.RootOwnerSchedulingMode, useInitializationGate: true);
                 }
             }
             
