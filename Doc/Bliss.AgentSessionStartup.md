@@ -37,6 +37,7 @@ git status --short --branch
 
 1. 读取根 `AGENTS.md`；涉及服务器或客户端时，再读对应 `Server/AGENTS.md`、`Unity/AGENTS.md`。共享源码修改读取两端说明及根 `CODING_STANDARDS.md`。
 2. 用户指定 issue 时获取其正文、验收标准和必要依赖；恢复会话时读取相关 checkpoint，但用当前代码、工作区和 issue 状态核对历史结论。
+   继续 #50 的 Root owner 调度工作时，先读 [#50 实施交接](Bliss.RootOwnerSchedulingHandoff.md) 和其中的设计文档，核对工作区及验收状态。
 3. 确认实际源码位置：Server 的 Base、Core 及共享 Model/Logic 通过 `.csproj` 链接 `Unity/Assets/Scripts/`，修改源文件而非 Unity 自动生成的工程文件。
 4. 按任务加载技能；工具未识别或依赖读取失败时，执行 [Skill 加载排错](Bliss.AgentSkillTroubleshooting.md)，完成排查后再判断能否继续。
 
