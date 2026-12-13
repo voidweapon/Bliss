@@ -1,0 +1,60 @@
+name: Issue Meta Audit
+
+on:
+  schedule:
+    # 每周一 01:00 UTC（北京时间 09:00）
+    - cron: "0 1 * * 1"
+  workflow_dispatch:
+    inputs:
+      comment_issue:
+        description: "把报告作为评论贴到这个 issue 编号（留空则不贴）"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  issues: read
+
+jobs:
+  audit:
+    name: Audit open issues
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check ticket meta fields
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          bash scripts/check-ticket.sh --all --format markdown --output audit.md
+
+      - name: Write job summary
+        run: cat audit.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload report
+        uses: actions/upload-artifact@v4
+        with:
+          name: issue-meta-audit
+          path: audit.md
+          retention-days: 30
+
+  comment:
+    name: Post report to issue
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.comment_issue != '' }}
+    needs: audit
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: issue-meta-audit
+
+      - name: Comment report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue comment "${{ inputs.comment_issue }}" \
+            --repo "${{ github.repository }}" \
+            --body-file audit.md
