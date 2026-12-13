@@ -65,4 +65,4 @@
 2. **逐项迁移**：盘点并迁移 Root 实体注册、SceneActor 管理、GameplayWorld 组件、物理 Timer、PhysX 资源、Unity 场景以及提交后通知和工作；明确所有权、部分失败、冲突检查、异步结束和现有 `Dispose` 的交互。
 3. **兼容与验证**：区分未提交失败与已提交但后续工作失败；验证嵌套串行、捕获内层错误、取消边界、通知重入、补偿中断和人工重试、实例复用、Root 关闭及迟到结果。验证初始化期资源和提交期操作的统一逆序清理，并确认非事务 Actor 立即注册。
 
-涉及 AOI、调度器或其他性能敏感路径的更改，执行 [性能敏感组件开发流程](Bliss.PerformanceSensitiveWorkflow.md)，使用真实生产路径建立基线、测试和基准，不能用模型基准替代。
+涉及 AOI、调度器或其他性能敏感路径的更改，执行 [性能敏感组件开发流程](../docs/agents/workflows/Bliss.PerformanceSensitiveWorkflow.md)，使用真实生产路径建立基线、测试和基准，不能用模型基准替代。

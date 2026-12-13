@@ -34,7 +34,7 @@
 - 尽量避免闭包和 lambda。回调优先使用职责明确的具名方法、System 扩展方法和方法组；需要额外状态时，优先使用现有接口的显式状态参数或已有状态对象。
 - 不为消除单个 lambda 引入无必要的通用框架或大量包装类型。确有必要保留 lambda 或捕获时，说明原因，并审查捕获状态或绑定对象的生命周期、注销及回收行为。
 - 改写回调时保持注册顺序、注销所需的委托身份、异常传播和执行时机。方法组也可能分配委托，不能以“没有 lambda”代替分配或性能验证。
-- 性能敏感路径按 [性能敏感组件开发流程](Doc/Bliss.PerformanceSensitiveWorkflow.md) 测量；是否复用委托应依据实际调用频率、生命周期和现有模式决定。
+- 性能敏感路径按 [性能敏感组件开发流程](docs/agents/workflows/Bliss.PerformanceSensitiveWorkflow.md) 测量；是否复用委托应依据实际调用频率、生命周期和现有模式决定。
 
 ### 审查重点
 
@@ -42,4 +42,4 @@
 
 ## 性能敏感改动
 
-新增、修改或优化性能敏感的组件、算法或影响复杂度的数据结构时，遵循仓库根目录 [性能敏感组件开发流程](Doc/Bliss.PerformanceSensitiveWorkflow.md)。
+新增、修改或优化性能敏感的组件、算法或影响复杂度的数据结构时，遵循仓库根目录 [性能敏感组件开发流程](docs/agents/workflows/Bliss.PerformanceSensitiveWorkflow.md)。

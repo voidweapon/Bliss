@@ -1,6 +1,6 @@
 # 会话产物：复盘 / 工作内容总结 / 交接
 
-本目录集中存放 agent 会话的产物。`Doc/` 只保留项目设计、工作流与测试计划类文档；新增会话产物先判断是否属于下面三类之一，不再散落到 `Doc/` 根目录。
+本目录集中存放 agent 会话的产物。`Doc/` 只保留项目设计文档；agent 工作流见 `docs/agents/workflows/`，测试环境计划见 `docs/plans/`。新增会话产物先判断是否属于下面三类之一，不再散落到 `Doc/` 根目录。
 
 ## 目录
 
@@ -36,6 +36,8 @@
 
 ## 相关
 
-- 开工流程：`Doc/Bliss.AgentSessionStartup.md`
-- 审查流程：`Doc/Bliss.WorktreeCodeReviewWorkflow.md`
+- 开工流程：`docs/agents/workflows/Bliss.AgentSessionStartup.md`
+- 审查流程：`docs/agents/workflows/Bliss.WorktreeCodeReviewWorkflow.md`
+- 验证入口：`docs/agents/workflows/Bliss.ServerValidationWorkflow.md`、`docs/agents/workflows/Bliss.UnityClientWorkflow.md`
+- 测试环境计划：`docs/plans/Bliss.ServerTestEnvironmentPlan.md`、`docs/plans/Bliss.UnityTestEnvironmentPlan.md`
 - 大任务工作流：`docs/agents/large-task-workflow.md`

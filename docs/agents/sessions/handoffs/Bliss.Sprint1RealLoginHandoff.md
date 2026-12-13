@@ -8,10 +8,10 @@
 
 ## 新会话开工门槛
 
-1. 按[会话启动流程](../../../../Doc/Bliss.AgentSessionStartup.md)确认根目录、分支与工作区；读取根、Server、Unity 的 `AGENTS.md`，以及共享源码适用的 `CODING_STANDARDS.md`。
+1. 按[会话启动流程](../../workflows/Bliss.AgentSessionStartup.md)确认根目录、分支与工作区；读取根、Server、Unity 的 `AGENTS.md`，以及共享源码适用的 `CODING_STANDARDS.md`。
 2. 读取 [PRD](../../../epics/27-automated-testing/PRD.md)、[大任务工作流](../../large-task-workflow.md)、[issue 工作流](../../issue-tracker.md)，用 `gh issue view 55` 和 `gh issue view 27` 重新核对验收与依赖。#55 是 #27 的子票，不以 #32 完成为前置；#34 仍依赖 #32，不要更改该依赖或把本票完成等同于 #34 完成。
 3. 从仓库根目录执行 `bash scripts/check-ticket.sh 55`。结合实际代码及资源准备情况，按 issue 工作流制作验收映射，列出本票各项的范围、验证命令与断言、平台、预期证据及延期项，并给出预算范围、建议上限和检查点。展示给用户并取得**本次实施切片与预算上限**的明确批准后，再修改代码。旧任务已结算，不沿用其预算或计费基线；仅在用户要求时开启新的消耗跟踪。
-4. 确认与项目版本匹配的 Unity Editor、许可证、开发者预备的客户端资源、Server 资源和端口；具体命令及运行边界见 [Unity 工作流](../../../../Doc/Bliss.UnityClientWorkflow.md)和 [Server 验证流程](../../../../Doc/Bliss.ServerValidationWorkflow.md)。环境不可用时报告阻碍，不把编译、进程存活或历史记录当作真实登录通过。
+4. 确认与项目版本匹配的 Unity Editor、许可证、开发者预备的客户端资源、Server 资源和端口；具体命令及运行边界见 [Unity 工作流](../../workflows/Bliss.UnityClientWorkflow.md)和 [Server 验证流程](../../workflows/Bliss.ServerValidationWorkflow.md)。环境不可用时报告阻碍，不把编译、进程存活或历史记录当作真实登录通过。
 
 ## 已确认的 Sprint 1 目标
 

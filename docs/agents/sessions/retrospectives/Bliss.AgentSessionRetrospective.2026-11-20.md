@@ -22,7 +22,7 @@
 
 **落点：** 生效的 `implement`、`code-review` 技能定义及其调用流程。技能可能位于用户目录而非仓库，修改前确认实际生效版本和修改范围。
 
-**状态（2026-11-20）：** 已将工作区审查流程写入项目文档 `Doc/Bliss.WorktreeCodeReviewWorkflow.md`，并在根 `AGENTS.md` 添加导航；用户目录中的第三方技能保持未修改。临时 Git 仓库验证覆盖暂存与未暂存改动、显式选择的未跟踪文件、重命名、删除、空范围和范围外排除。
+**状态（2026-11-20）：** 已将工作区审查流程写入项目文档 `docs/agents/workflows/Bliss.WorktreeCodeReviewWorkflow.md`，并在根 `AGENTS.md` 添加导航；用户目录中的第三方技能保持未修改。临时 Git 仓库验证覆盖暂存与未暂存改动、显式选择的未跟踪文件、重命名、删除、空范围和范围外排除。
 
 ### 2. 高：已有检查缺少自动执行入口
 
@@ -37,7 +37,7 @@
 - `Bliss.ProjectRule/Bliss.ProjectRule.Test/Bliss.ProjectRule.Test.csproj`
 - `Bliss.UnitTest/Bliss.UnitTest/Bliss.UnitTest.csproj`
 - `Bliss.UnitTest/Bliss.GameplayIntegrationTest/Bliss.GameplayIntegrationTest.csproj`
-- [Unity 客户端处理与编译流程](../../../../Doc/Bliss.UnityClientWorkflow.md)及 `Unity/Assets/Scripts/Tests/`
+- [Unity 客户端处理与编译流程](../../workflows/Bliss.UnityClientWorkflow.md)及 `Unity/Assets/Scripts/Tests/`
 
 **状态（2026-11-20）：** 已达成首阶段 CI 设计共识，采用公开仓库和必需的 .NET 状态检查；范围与取舍见 [ADR-0001](../../../adr/0001-public-repository-for-required-dotnet-ci.md)。仓库可见性和 CI 工作流尚未更改。
 
@@ -49,7 +49,7 @@
 
 **验收：** 两次实验的来源和条件可追溯；条件不匹配时拒绝直接生成性能提升结论；保留短迭代、离群值和未覆盖路径等限制。
 
-**落点：** `BlissBenchMark/` 和 [性能敏感组件开发流程](../../../../Doc/Bliss.PerformanceSensitiveWorkflow.md)。
+**落点：** `BlissBenchMark/` 和 [性能敏感组件开发流程](../../workflows/Bliss.PerformanceSensitiveWorkflow.md)。
 
 **状态（2026-11-20）：** 已达成设计共识，尚未实施。正式比较将通过 `BlissBenchMark` 统一 CLI 进行，探索性运行仍可直接使用 BenchmarkDotNet；正式和快速配置分开。入口记录代码版本、工作区差异标识、负载、参数、BenchmarkDotNet 配置及运行环境。原始结果留在忽略的本地 artifacts，正式结论写入项目文档。比较必须显式指定基线并校验条件；不匹配或没有可比基线时，不生成性能提升/回归结论。性能实验按需手动运行，不纳入常规 PR CI。
 
@@ -71,7 +71,7 @@
 
 **验收：** 工具未识别但定义存在时，能够按目录优先级读取定义并检查依赖；必要依赖不可用时停止并报告实际阻碍，不跳过步骤。
 
-**落点：** [Skill 加载排错](../../../../Doc/Bliss.AgentSkillTroubleshooting.md)、技能发现和诊断入口。
+**落点：** [Skill 加载排错](../../workflows/Bliss.AgentSkillTroubleshooting.md)、技能发现和诊断入口。
 
 **状态（2026-11-20）：** 已达成文档级补足共识，尚未实施。排错结果将明确区分工具未识别、定义不存在和依赖不可用；保留先实际加载、再按目录查找定义/索引和依赖、依赖失败则停止的流程。不修改用户目录或第三方 skill，也不新增自动诊断工具。
 

@@ -2,7 +2,7 @@
 
 ## 新会话启动
 
-新 chat session 或恢复上下文后，先按 `Doc/Bliss.AgentSessionStartup.md` 确认仓库根目录、工作区和任务范围。服务器构建与测试见 `Doc/Bliss.ServerValidationWorkflow.md`；Unity 编译、控制台、测试与 Player 构建见 `Doc/Bliss.UnityClientWorkflow.md`。
+新 chat session 或恢复上下文后，先按 `docs/agents/workflows/Bliss.AgentSessionStartup.md` 确认仓库根目录、工作区和任务范围。服务器构建与测试见 `docs/agents/workflows/Bliss.ServerValidationWorkflow.md`；Unity 编译、控制台、测试与 Player 构建见 `docs/agents/workflows/Bliss.UnityClientWorkflow.md`。
 
 ## 仓库结构
 ### 1. Unity 目录
@@ -59,11 +59,11 @@ Unity 与 Server 的新增、修改及审查代码统一遵循仓库根目录 `C
 
 ### 工作区代码审查
 
-审查未提交的项目改动时，按 `Doc/Bliss.WorktreeCodeReviewWorkflow.md` 固定基点、选择补丁范围并验证审查前后的补丁一致性。该项目内流程补充外部审查技能，不要求修改用户目录或第三方技能。
+审查未提交的项目改动时，按 `docs/agents/workflows/Bliss.WorktreeCodeReviewWorkflow.md` 固定基点、选择补丁范围并验证审查前后的补丁一致性。该项目内流程补充外部审查技能，不要求修改用户目录或第三方技能。
 
 ## 技能触发与排错
 
-用户输入 `/技能名`、`/skill:技能名` 或技能的必要依赖加载失败时，按 `Doc/Bliss.AgentSkillTroubleshooting.md` 调用加载工具并处理结果。工具未识别时暂停原任务，继续查找定义与依赖；完成排查后再决定继续、请求批准或报告阻碍。
+用户输入 `/技能名`、`/skill:技能名` 或技能的必要依赖加载失败时，按 `docs/agents/workflows/Bliss.AgentSkillTroubleshooting.md` 调用加载工具并处理结果。工具未识别时暂停原任务，继续查找定义与依赖；完成排查后再决定继续、请求批准或报告阻碍。
 
 ### Issue tracker
 

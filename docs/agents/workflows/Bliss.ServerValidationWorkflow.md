@@ -4,7 +4,7 @@
 
 先按 [会话启动流程](Bliss.AgentSessionStartup.md)切换到仓库根目录；下列路径均相对该目录。使用 .NET 8 SDK，保留已有工作区修改。构建 `Server/Server.sln`，而不是只构建 `App`：`App` 通过运行时加载 `Logic.dll`，不直接引用 Logic 工程。
 
-Server 使用链接自 Unity 的共享源码及 Unity.Mathematics；本机包来源由工程中的 `UnityMathematicsPackagePath` 决定。缺少包或匹配版本缓存时明确报告，按 `Unity/Packages/packages-lock.json` 恢复正确版本；显式包路径可通过 `-p:UnityMathematicsPackagePath=...` 传给构建及依赖它的测试。干净 CI 如何准备包见 [现有 .NET CI](../.github/workflows/dotnet-ci.yml)，不以删减源码引用绕过缺失依赖。
+Server 使用链接自 Unity 的共享源码及 Unity.Mathematics；本机包来源由工程中的 `UnityMathematicsPackagePath` 决定。缺少包或匹配版本缓存时明确报告，按 `Unity/Packages/packages-lock.json` 恢复正确版本；显式包路径可通过 `-p:UnityMathematicsPackagePath=...` 传给构建及依赖它的测试。干净 CI 如何准备包见 [现有 .NET CI](../../../.github/workflows/dotnet-ci.yml)，不以删减源码引用绕过缺失依赖。
 
 ## 构建与定向测试
 
@@ -47,7 +47,7 @@ bash Tools/CodeReview/check-local.sh
 
 ## 真实进程与端到端边界
 
-当前 [Server 测试计划](Bliss.ServerTestEnvironmentPlan.md)中的独立 `Bliss.ServerE2ETest` 工程尚未实施，不提供其可运行命令。GameplayIntegration 是进程内测试，不能替代真实进程启动、网络业务或进程退出码验证。
+当前 [Server 测试计划](../../plans/Bliss.ServerTestEnvironmentPlan.md)中的独立 `Bliss.ServerE2ETest` 工程尚未实施，不提供其可运行命令。GameplayIntegration 是进程内测试，不能替代真实进程启动、网络业务或进程退出码验证。
 
 任务确需真实启动时，先确认当前 Server 输出布局、`Bin/` 工作目录、`ServerRes/` 资源和配置端口，再确定启动参数与观察期限。使用本次构建产物；只管理本次启动的子进程，端口冲突明确失败，不关闭其他实例或改写开发配置。以本次实时日志中的就绪信号及对应业务断言为依据，启动失败、提前退出、超时分别记录，不能把“进程存活”当作业务就绪。
 

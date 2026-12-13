@@ -37,11 +37,11 @@ git status --short --branch
 
 1. 读取根 `AGENTS.md`；涉及服务器或客户端时，再读对应 `Server/AGENTS.md`、`Unity/AGENTS.md`。共享源码修改读取两端说明及根 `CODING_STANDARDS.md`。
 2. 用户指定 issue 时获取其正文、验收标准和必要依赖；恢复会话时读取相关 checkpoint，但用当前代码、工作区和 issue 状态核对历史结论。
-   继续 #50 的 Root owner 调度工作时，先读 [#50 实施交接](../docs/agents/sessions/handoffs/Bliss.RootOwnerSchedulingHandoff.md) 和其中的设计文档，核对工作区及验收状态。
+   继续 #50 的 Root owner 调度工作时，先读 [#50 实施交接](../sessions/handoffs/Bliss.RootOwnerSchedulingHandoff.md) 和其中的设计文档，核对工作区及验收状态。
 3. 确认实际源码位置：Server 的 Base、Core 及共享 Model/Logic 通过 `.csproj` 链接 `Unity/Assets/Scripts/`，修改源文件而非 Unity 自动生成的工程文件。
 4. 按任务加载技能；工具未识别或依赖读取失败时，执行 [Skill 加载排错](Bliss.AgentSkillTroubleshooting.md)，完成排查后再判断能否继续。
 
-开始修改前，明确本次范围、已有修改以及需要运行的验证层级；issue 实施还须按 [开工前验收映射](../docs/agents/issue-tracker.md#pre-work-acceptance-map)准备预算与检查点，逐项确定本轮切片、验证命令/断言、环境/平台、预期证据及未完成项，并在首次代码修改前展示给用户。获得用户对切片和预算上限的确认后再开始实施。不要为新会话无差别启动全部构建、测试或服务器进程。
+开始修改前，明确本次范围、已有修改以及需要运行的验证层级；issue 实施还须按 [开工前验收映射](../issue-tracker.md#pre-work-acceptance-map)准备预算与检查点，逐项确定本轮切片、验证命令/断言、环境/平台、预期证据及未完成项，并在首次代码修改前展示给用户。获得用户对切片和预算上限的确认后再开始实施。不要为新会话无差别启动全部构建、测试或服务器进程。
 
 ## 3. 选择验证入口
 
@@ -55,8 +55,8 @@ git status --short --branch
 | 真实 Server 启动或端到端业务 | Server 验证流程中的真实进程边界；不以进程内测试替代 |
 | 仅文档修改 | 核对路径、命令与现有实现，不启动无关运行时 |
 
-共享源码改动须验证 Server 与 Unity 两端编译；测试按受影响行为选取，测试职责和未实施范围分别见 [Server 测试计划](Bliss.ServerTestEnvironmentPlan.md)及 [Unity 测试计划](Bliss.UnityTestEnvironmentPlan.md)。
+共享源码改动须验证 Server 与 Unity 两端编译；测试按受影响行为选取，测试职责和未实施范围分别见 [Server 测试计划](../../plans/Bliss.ServerTestEnvironmentPlan.md)及 [Unity 测试计划](../../plans/Bliss.UnityTestEnvironmentPlan.md)。
 
 ## 4. 交付
 
-记录本次实际执行的验证层级与阻碍，区分编译、测试、Player 构建、真实进程和运行时结论；历史通过记录不作为本次结果。涉及 issue 时执行 [完成门槛](../docs/agents/issue-tracker.md#completion-gate)，逐项给出验收状态与证据。检查最终工作区与提交范围，按根 `AGENTS.md` 展示拟提交的 Summary、Description，获得明确批准后才提交。
+记录本次实际执行的验证层级与阻碍，区分编译、测试、Player 构建、真实进程和运行时结论；历史通过记录不作为本次结果。涉及 issue 时执行 [完成门槛](../issue-tracker.md#completion-gate)，逐项给出验收状态与证据。检查最终工作区与提交范围，按根 `AGENTS.md` 展示拟提交的 Summary、Description，获得明确批准后才提交。

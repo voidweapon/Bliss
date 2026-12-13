@@ -7,7 +7,7 @@
 - 客户端 Unity 工程位于仓库根目录的 `Unity/`；使用 `Unity/ProjectSettings/ProjectVersion.txt` 中指定的 Editor 版本。
 - 客户端与服务端共用的 Model、Logic 源码分别放在 `Unity/Assets/Scripts/Model/Shard/` 和 `Unity/Assets/Scripts/Logic/Shard/`。服务端对应的 `.csproj` 直接链接这些文件；修改共用逻辑应修改这里的实际源码，并验证两端编译，不要只修改某一端生成的工程文件。
 - 客户端专用视图逻辑位于 `Unity/Assets/Scripts/ViewLogic/`，服务端专用逻辑位于 `Server/` 对应程序集目录。处理源码时遵循程序集边界。
-- 客户端 EditMode 与协议模拟 PlayMode 已有命令入口，见下文；实施状态、平台记录和真实 Server 联调的后续范围见 [客户端测试计划](Bliss.UnityTestEnvironmentPlan.md)。
+- 客户端 EditMode 与协议模拟 PlayMode 已有命令入口，见下文；实施状态、平台记录和真实 Server 联调的后续范围见 [客户端测试计划](../../plans/Bliss.UnityTestEnvironmentPlan.md)。
 
 ## 用 Unity CLI 获取编译错误
 
@@ -55,7 +55,7 @@ unity run "$PWD/Unity" --timeout 600 \
 
 ## 客户端测试入口
 
-使用 Python 3.8 及以上版本，显式传入与项目版本匹配的 Editor **可执行文件**，不是 `.app` 目录。以下为 macOS 示例，替换为本机安装位置；Windows 调用方式见 [客户端测试计划](Bliss.UnityTestEnvironmentPlan.md)。
+使用 Python 3.8 及以上版本，显式传入与项目版本匹配的 Editor **可执行文件**，不是 `.app` 目录。以下为 macOS 示例，替换为本机安装位置；Windows 调用方式见 [客户端测试计划](../../plans/Bliss.UnityTestEnvironmentPlan.md)。
 
 ```bash
 # 客户端独有纯逻辑：完整 EditMode

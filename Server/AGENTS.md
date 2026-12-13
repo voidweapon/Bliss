@@ -4,7 +4,7 @@
 
 ## 启动与验证入口
 
-从 `Server/` 开始会话时，先读取根目录 `AGENTS.md` 和 `Doc/Bliss.AgentSessionStartup.md`。服务器构建、单元测试、进程内集成测试及真实进程验证的边界见 `Doc/Bliss.ServerValidationWorkflow.md`；共享源码修改还需按 `Doc/Bliss.UnityClientWorkflow.md` 验证客户端。以上路径均相对仓库根目录。
+从 `Server/` 开始会话时，先读取根目录 `AGENTS.md` 和 `docs/agents/workflows/Bliss.AgentSessionStartup.md`。服务器构建、单元测试、进程内集成测试及真实进程验证的边界见 `docs/agents/workflows/Bliss.ServerValidationWorkflow.md`；共享源码修改还需按 `docs/agents/workflows/Bliss.UnityClientWorkflow.md` 验证客户端。以上路径均相对仓库根目录。
 
 ## 仓库结构
 ### 1. Base 程序集

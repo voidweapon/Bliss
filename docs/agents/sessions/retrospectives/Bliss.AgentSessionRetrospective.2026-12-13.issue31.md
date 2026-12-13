@@ -30,7 +30,7 @@
 
 **验收：** 用第三轮台账样本重放，R4、R7–R10、R12–R14 被判定为 0 新增并触发停止；F-019/F-020 落在「待裁定」而非 open；停止报告仍完整给出未覆盖范围与 open 清单。
 
-**落点：** `Tools/CodeReview/review_log.py`、`Doc/Bliss.WorktreeCodeReviewWorkflow.md`。
+**落点：** `Tools/CodeReview/review_log.py`、`docs/agents/workflows/Bliss.WorktreeCodeReviewWorkflow.md`。
 
 **状态（2026-12-13）：** 未实施。
 
@@ -53,7 +53,7 @@
 
 **验收：** 用第一轮/第三轮历史差异重放，能拦下 R1/R4/R5/R7 的 XML、`F-001`、`F-002`；Luban 重新生成后 `git diff --check` 通过；Unity 验证后 `.meta` 无净变化；未装 hook 的机器上 CI 仍能拦。
 
-**落点：** `Bliss.ProjectRule`、`.githooks`、`Tools/Configs` 生成脚本、`Doc/Bliss.UnityClientWorkflow.md`。
+**落点：** `Bliss.ProjectRule`、`.githooks`、`Tools/Configs` 生成脚本、`docs/agents/workflows/Bliss.UnityClientWorkflow.md`。
 
 **状态（2026-12-13）：** 未实施。
 
@@ -114,7 +114,7 @@
 
 **验收：** 单会话定向测试占比 > 50%；同因夹具失败 ≤ 2 次；编译错误在第一次跑测前暴露。
 
-**落点：** `AGENTS.md` 验证矩阵、`Doc/Bliss.ServerValidationWorkflow.md`、`Bliss.UnitTest` 测试基类。
+**落点：** `AGENTS.md` 验证矩阵、`docs/agents/workflows/Bliss.ServerValidationWorkflow.md`、`Bliss.UnitTest` 测试基类。
 
 **状态（2026-12-13）：** 未实施。
 
@@ -133,7 +133,7 @@
 
 **验收：** 同一文件单会话整读 ≤ 3 次；复审只读摘要+增量；审查报告证据行号可直接定位。
 
-**落点：** `Doc/Bliss.WorktreeCodeReviewWorkflow.md`、`Tools/CodeReview/review_snapshot.py`、`AGENTS.md`。
+**落点：** `docs/agents/workflows/Bliss.WorktreeCodeReviewWorkflow.md`、`Tools/CodeReview/review_snapshot.py`、`AGENTS.md`。
 
 **状态（2026-12-13）：** 未实施。
 
@@ -152,7 +152,7 @@
 
 **验收：** 每个实施会话首轮能指出所用设计文档与偏差；设计文档未决问题在实施前全部有状态；事后偏离能在提交前对照发现。
 
-**落点：** 设计与交接模板、`docs/agents/large-task-workflow.md`、`Doc/Bliss.AgentSessionStartup.md`。
+**落点：** 设计与交接模板、`docs/agents/large-task-workflow.md`、`docs/agents/workflows/Bliss.AgentSessionStartup.md`。
 
 **状态（2026-12-13）：** 未实施（#50 交接文档的四段结构已是可用雏形，turn 815 实证有效）。
 
@@ -191,7 +191,7 @@
 
 **验收：** 恢复会话首轮读取 ≤ 3 个文件；AGENTS.md 行数不回升（当前 82 行，拆分后应下降）。
 
-**落点：** `Doc/Bliss.AgentSessionStartup.md`、`AGENTS.md`、交接模板。
+**落点：** `docs/agents/workflows/Bliss.AgentSessionStartup.md`、`AGENTS.md`、交接模板。
 
 **状态（2026-12-13）：** 部分（12-13 已拆分大任务工作流；「仅恢复必需项」清单未做）。
 
@@ -209,7 +209,7 @@
 
 **验收：** 磁盘存在的技能 100% 可加载；加载失败的错误信息能指出实际查找路径。
 
-**落点：** 技能加载工具、`Doc/Bliss.AgentSkillTroubleshooting.md`。
+**落点：** 技能加载工具、`docs/agents/workflows/Bliss.AgentSkillTroubleshooting.md`。
 
 **状态（2026-12-13）：** 未实施（排错流程已有，工具未改）。
 
