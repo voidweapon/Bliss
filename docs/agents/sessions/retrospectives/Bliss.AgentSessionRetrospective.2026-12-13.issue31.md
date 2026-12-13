@@ -32,7 +32,7 @@
 
 **落点：** `Tools/CodeReview/review_log.py`、`docs/agents/workflows/Bliss.WorktreeCodeReviewWorkflow.md`。
 
-**状态（2026-12-13）：** 未实施。
+**状态（2026-12-13）：** 部分（#65）。review_log 已加 origin（探针）、按轮边际收益表与连续两轮 0 新增的「建议停止」；工作流已写停止出口；自动终止与 finding 类别标签未做。
 
 ### 2. 高：机械规范仍在靠人工双轴审查兜底
 

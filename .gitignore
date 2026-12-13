@@ -116,3 +116,7 @@ Unity/Assets/StreamingAssets.meta
 bin/
 /Tools/ProtoGenerator/Generate
 /Bliss.UnitTest/Bliss.UnitTest/TestResults
+
+# Python bytecode cache
+__pycache__/
+*.py[cod]

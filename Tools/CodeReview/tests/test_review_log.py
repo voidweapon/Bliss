@@ -82,6 +82,33 @@ class ReviewLogCliTests(unittest.TestCase):
         )
         return source, result.stdout.split()[1].rstrip(":")
 
+    def next_round(self, mode="incremental"):
+        number = len(list(self.root.glob("snapshot-*"))) + 1
+        snapshot = self.root / f"snapshot-{number}"
+        snapshot.mkdir()
+        (snapshot / "manifest.json").write_text(
+            json.dumps(
+                {
+                    "patch": {"sha256": "a" * 64},
+                    "base_commit": "base",
+                    "captured_head": "head",
+                    "tracked_paths": ["changed.cs"],
+                    "untracked_paths": [],
+                }
+            ),
+            encoding="utf-8",
+        )
+        result = self.invoke(
+            "start-round",
+            "--mode",
+            mode,
+            "--snapshot",
+            str(snapshot),
+            "--scope",
+            "next change",
+        )
+        return result.stdout.split()[1]
+
     def test_round_records_reports_occurrences_deduplication_and_measured_time(self):
         round_id = self.init_and_start()
         standards_source, standards_report = self.add_report(
@@ -209,6 +236,70 @@ class ReviewLogCliTests(unittest.TestCase):
 
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Raw report changed", result.stderr)
+
+    def test_marginal_yield_counts_and_stop_hint(self):
+        round_id = self.init_and_start()
+        _, report = self.add_report(round_id, "Standards", "r1s.md", 1, "one finding\n")
+        self.invoke("add-finding", "--round", round_id, "--report", report, "--item", "new defect")
+        self.add_report(round_id, "Spec", "r1p.md", 0, "none\n")
+        self.invoke("complete-round", "--round", round_id)
+
+        second = self.next_round()
+        self.add_report(second, "Standards", "r2s.md", 0, "none\n")
+        self.add_report(second, "Spec", "r2p.md", 0, "none\n")
+        self.invoke("complete-round", "--round", second)
+
+        third = self.next_round()
+        self.add_report(third, "Standards", "r3s.md", 0, "none\n")
+        self.add_report(third, "Spec", "r3p.md", 0, "none\n")
+        self.invoke("complete-round", "--round", third)
+
+        summary = (self.session / "review-summary.md").read_text(encoding="utf-8")
+        self.assertIn("| R1 | full | 1 | 0 | 0 | 0 | 继续 |", summary)
+        self.assertIn("| R3 | incremental | 0 | 0 | 0 | 0 | 建议停止 |", summary)
+        self.assertIn("建议停止派发新审查轮", summary)
+
+    def test_probe_is_counted_separately_from_new_findings(self):
+        round_id = self.init_and_start()
+        _, report = self.add_report(round_id, "Standards", "probe.md", 2, "two findings\n")
+        self.invoke("add-finding", "--round", round_id, "--report", report, "--item", "reviewer finding")
+        self.invoke(
+            "add-finding",
+            "--round",
+            round_id,
+            "--report",
+            report,
+            "--item",
+            "implementer probe",
+            "--origin",
+            "implementer-probe",
+        )
+        self.add_report(round_id, "Spec", "probe-spec.md", 0, "none\n")
+        self.invoke("complete-round", "--round", round_id)
+
+        summary = (self.session / "review-summary.md").read_text(encoding="utf-8")
+        self.assertIn("| R1 | full | 1 | 0 | 1 | 0 | 继续 |", summary)
+
+    def test_legacy_occurrence_without_origin_defaults_to_reviewer(self):
+        round_id = self.init_and_start()
+        _, report = self.add_report(round_id, "Standards", "legacy.md", 1, "one finding\n")
+        self.invoke("add-finding", "--round", round_id, "--report", report, "--item", "legacy finding")
+        self.add_report(round_id, "Spec", "legacy-spec.md", 0, "none\n")
+        self.invoke("complete-round", "--round", round_id)
+
+        log_path = self.session / "review-log.json"
+        session = json.loads(log_path.read_text(encoding="utf-8"))
+        for review in session["rounds"]:
+            for occurrence in review["occurrences"]:
+                occurrence.pop("origin", None)
+        for finding in session["findings"].values():
+            finding.pop("origin", None)
+        log_path.write_text(json.dumps(session), encoding="utf-8")
+
+        self.invoke("render")
+        self.invoke("verify")
+        summary = (self.session / "review-summary.md").read_text(encoding="utf-8")
+        self.assertIn("| R1 | full | 1 | 0 | 0 | 0 | 继续 |", summary)
 
 
 if __name__ == "__main__":

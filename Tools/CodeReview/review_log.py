@@ -19,6 +19,7 @@ AXIS_CODES = {"Standards": "S", "Spec": "P"}
 RULINGS = {"valid", "duplicate", "not-an-issue", "deferred"}
 STATES = {"open", "fixed", "accepted", "deferred"}
 KINDS = {"substantive", "suggestion"}
+ORIGINS = {"reviewer", "implementer-probe"}
 
 
 class ReviewLogError(Exception):
@@ -102,6 +103,49 @@ def render_summary(session):
         state: sum(1 for finding in substantive if finding["state"] == state)
         for state in ("fixed", "accepted", "deferred", "open")
     }
+    first_round_by_finding = {}
+    for review in session["rounds"]:
+        for occurrence in review["occurrences"]:
+            first_round_by_finding.setdefault(occurrence["finding_id"], review["id"])
+    yield_rows = []
+    for review in completed:
+        new_count = duplicate_count_round = probe_count = known_count = 0
+        for occurrence in review["occurrences"]:
+            origin = occurrence.get("origin", "reviewer")
+            if origin == "implementer-probe":
+                probe_count += 1
+            elif occurrence["ruling"] == "duplicate":
+                duplicate_count_round += 1
+            elif (
+                first_round_by_finding.get(occurrence["finding_id"]) == review["id"]
+                and occurrence["ruling"] == "valid"
+                and occurrence["kind"] == "substantive"
+            ):
+                new_count += 1
+            else:
+                known_count += 1
+        yield_rows.append(
+            {
+                "review": review,
+                "new": new_count,
+                "duplicate": duplicate_count_round,
+                "probe": probe_count,
+                "known": known_count,
+            }
+        )
+    trailing_zero = (
+        len(yield_rows) >= 2
+        and yield_rows[-1]["new"] == 0
+        and yield_rows[-2]["new"] == 0
+    )
+    open_ids = sorted(
+        finding_id
+        for finding_id, finding in session["findings"].items()
+        if finding["kind"] == "substantive"
+        and finding["ruling"] == "valid"
+        and finding["state"] == "open"
+    )
+
     lines.extend(
         [
             f"- Completed reviews: {len(completed)} (full {mode_counts['full']}, incremental {mode_counts['incremental']})",
@@ -113,6 +157,24 @@ def render_summary(session):
             f"deferred {state_counts['deferred']}, open {state_counts['open']})",
             "",
             "Interrupted rounds and legacy records without event timestamps are excluded from measured time; no durations are inferred.",
+            "",
+            "## 边际收益",
+            "",
+            "| Round | Mode | 新增实质 | 重复 | 探针 | 已知 | 建议 |",
+            "|---|---|---:|---:|---:|---:|---|",
+            "\n".join(
+                f"| {row['review']['id']} | {row['review']['mode']} | {row['new']} | "
+                f"{row['duplicate']} | {row['probe']} | {row['known']} | "
+                f"{'建议停止' if trailing_zero and row is yield_rows[-1] else '继续'} |"
+                for row in yield_rows
+            ),
+            "",
+            (
+                "连续两轮无新增实质：建议停止派发新审查轮，先处理 open 清单。"
+                + (f" Open: {', '.join(open_ids)}。" if open_ids else "")
+                if trailing_zero
+                else "连续两轮无新增实质：未触发。"
+            ),
             "",
             "## Review rounds",
             "",
@@ -414,6 +476,7 @@ def add_occurrence(arguments):
     if sum(1 for item in review["occurrences"] if item["report_id"] == report["id"]) >= report["finding_count"]:
         raise ReviewLogError(f"All declared findings for {report['id']} have been recorded.")
 
+    origin = getattr(arguments, "origin", "reviewer")
     existing_id = arguments.finding_id
     if existing_id and existing_id not in session["findings"]:
         raise ReviewLogError(f"Unknown stable finding ID: {existing_id}")
@@ -436,6 +499,7 @@ def add_occurrence(arguments):
             ),
             "description": arguments.item,
             "evidence": arguments.evidence or "",
+            "origin": origin,
         }
     occurrence_number = 1 + sum(
         1 for item in review["occurrences"] if item["axis"] == report["axis"]
@@ -449,6 +513,7 @@ def add_occurrence(arguments):
         "finding_id": existing_id,
         "ruling": arguments.ruling,
         "kind": arguments.kind if not arguments.finding_id else session["findings"][existing_id]["kind"],
+        "origin": origin,
     }
     review["occurrences"].append(occurrence)
     save_session(root, session)
@@ -461,12 +526,14 @@ def record_discovery(arguments):
     ensure_not_paused(review)
     finding_id = f"F-{session['next_finding']:03d}"
     session["next_finding"] += 1
+    origin = getattr(arguments, "origin", "reviewer")
     session["findings"][finding_id] = {
         "kind": arguments.kind,
         "ruling": "valid",
         "state": "open",
         "description": arguments.description,
         "evidence": arguments.evidence,
+        "origin": origin,
         "discovered_at": iso_time(),
         "discovered_during": review["id"],
     }
@@ -683,6 +750,7 @@ def make_parser():
     occurrence_parser.add_argument("--ruling", choices=tuple(sorted(RULINGS)), default="valid")
     occurrence_parser.add_argument("--kind", choices=tuple(sorted(KINDS)), default="substantive")
     occurrence_parser.add_argument("--evidence")
+    occurrence_parser.add_argument("--origin", choices=tuple(sorted(ORIGINS)), default="reviewer")
     occurrence_parser.set_defaults(handler=add_occurrence)
 
     discovery_parser = commands.add_parser("discovery", help="record an implementation discovery")
@@ -691,6 +759,7 @@ def make_parser():
     discovery_parser.add_argument("--description", required=True)
     discovery_parser.add_argument("--evidence", required=True)
     discovery_parser.add_argument("--kind", choices=tuple(sorted(KINDS)), default="substantive")
+    discovery_parser.add_argument("--origin", choices=tuple(sorted(ORIGINS)), default="reviewer")
     discovery_parser.set_defaults(handler=record_discovery)
 
     state_parser = commands.add_parser("set-state", help="update one stable finding's current state")
