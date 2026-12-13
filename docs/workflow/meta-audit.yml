@@ -1,0 +1,21 @@
+# Issue Meta 审计配置
+# 由 scripts/check-ticket.sh 读取；文件缺失时脚本使用内置默认值。
+# 只支持扁平 key: value 与 [a, b] 列表，保持可被脚本简单解析。
+
+# 此日期之后创建的 issue 强制要求 Meta（YYYY-MM-DD）。
+# 早于该日期的 issue 标记为 LEGACY：仍会报告缺失字段，但不阻断。
+# 过渡期结束后把 cutoff 改成空字符串 ""，让全部 open issue 都进入强制。
+cutoff: 2026-12-15
+
+# ticket 必须包含的 Meta 字段，键名与 docs/templates/ticket.md 一致。
+required_fields: [Sprint, Part of, Acceptance, Write scope]
+
+# 命中任一标签即豁免（小写比较），连缺失都不报告。
+# epic 是 PRD/Feature，不走 ticket Meta；legacy 用于显式豁免的旧票。
+exempt_labels: [legacy, icebox, needs-triage, ready-for-human, epic]
+
+# 只审计 open 的 issue。
+only_open: true
+
+# 报告里建议的每周回填数量（仅用于文案，不影响判定）。
+backfill_batch: 5

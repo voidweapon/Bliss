@@ -1,0 +1,45 @@
+# Ticket: <动词 + 对象>
+
+<!--
+复制到 GitHub issue 正文。Meta 段是机器可读的，键名不要改。
+校验：bash scripts/check-ticket.sh <issue-number>
+-->
+
+## Meta
+
+- Sprint: <2026-W51 | backlog>
+- Part of: #<epic>
+- Blocked by: <#n | none>
+- Slice: tracer-bullet | thicken | fix
+- Write scope: <src/Health/**>
+- Acceptance: `<一条可执行命令>` → <期望结果>
+- Not now: <本票明确不做的事>
+
+## 目标
+
+<一句话：用户或调用方可观察到的行为。>
+
+## 验收标准
+
+- [ ] `<command>` → <expected>
+- [ ] <负向/边界用例>
+
+## 实现提示
+
+- 相关文件：<路径>
+- 契约：<接口签名 / 错误码 / DTO 字段>
+- 参考：<ADR / PRD 链接>
+
+## 测试计划
+
+- 单测：<...>
+- 集成 / E2E：<...>
+- 手工验证：<...>
+
+## 完成定义（DoD）
+
+- [ ] 验收命令通过
+- [ ] 变更 ≤ 300 行
+- [ ] 无静默 TODO（延期项写 `TODO(slice-N): ...`）
+- [ ] `bash scripts/check-ticket.sh <n>` 通过
+- [ ] 按 `docs/agents/issue-tracker.md` 的 completion gate 核对证据
