@@ -23,6 +23,10 @@
 3. 未完成项（含验收缺口与阻塞）
 4. 验证证据（实际跑过的层级与结果）
 
+## 进度
+
+- 环境改进建议进度总表：[retrospectives/STATUS.md](retrospectives/STATUS.md)（由 `Tools/Retro/retro_status.py --write` 生成，状态仍以各复盘为准）。
+
 ## 索引
 
 | 文档 | 类型 | 日期 |
