@@ -35,6 +35,19 @@ git status --short --branch
 
 ## 2. 加载任务上下文
 
+### 恢复会话的最小读取集
+
+上下文压缩或 resume 后，只按下列四项恢复，不要重读全部规范：
+
+1. 分支与工作区：`git status --short --branch`，确认分支与未提交改动。
+2. 当前 issue 与验收：issue 正文、验收标准，以及最近一次检查点或交接文档。
+3. 上一个交接文档：`docs/agents/sessions/handoffs/` 中与当前 issue 对应的文件（如有）。
+4. 预算与检查点：当前预算上限与最近一次检查点。
+
+`CODING_STANDARDS.md` 只在本次修改涉及共享代码、或与现有规范冲突时读取；构建/测试工作流只在需要执行验证时读取。恢复会话首轮读取不超过 3 个文件。
+
+新会话按下面的顺序加载完整上下文。
+
 1. 读取根 `AGENTS.md`；涉及服务器或客户端时，再读对应 `Server/AGENTS.md`、`Unity/AGENTS.md`。共享源码修改读取两端说明及根 `CODING_STANDARDS.md`。
 2. 用户指定 issue 时获取其正文、验收标准和必要依赖；恢复会话时读取相关 checkpoint，但用当前代码、工作区和 issue 状态核对历史结论。
    继续 #50 的 Root owner 调度工作时，先读 [#50 实施交接](../sessions/handoffs/Bliss.RootOwnerSchedulingHandoff.md) 和其中的设计文档，核对工作区及验收状态。

@@ -2,7 +2,7 @@
 
 ## 新会话启动
 
-新 chat session 或恢复上下文后，先按 `docs/agents/workflows/Bliss.AgentSessionStartup.md` 确认仓库根目录、工作区和任务范围。服务器构建与测试见 `docs/agents/workflows/Bliss.ServerValidationWorkflow.md`；Unity 编译、控制台、测试与 Player 构建见 `docs/agents/workflows/Bliss.UnityClientWorkflow.md`。
+新 chat session 或恢复上下文后，先按 `docs/agents/workflows/Bliss.AgentSessionStartup.md` 确认仓库根目录、工作区和任务范围；恢复压缩后的上下文时按该文档的「恢复会话的最小读取集」只读必需项。服务器构建与测试见 `docs/agents/workflows/Bliss.ServerValidationWorkflow.md`；Unity 编译、控制台、测试与 Player 构建见 `docs/agents/workflows/Bliss.UnityClientWorkflow.md`。
 
 ## 仓库结构
 ### 1. Unity 目录
