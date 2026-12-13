@@ -31,6 +31,16 @@ dotnet test Bliss.ProjectRule/Bliss.ProjectRule.Test/Bliss.ProjectRule.Test.cspr
 
 `MoverIntegrationTests` 保持同一 NUnit fixture，以 partial 文件按迁移、移动、物理、Root 调度/生命周期、消息和测试支持划分；共享 SetUp/TearDown 仍在主文件。集成套件共用 `IntegrationRootTestHelper`：`createManualRoot` 创建未注册调度器、由当前线程拥有的 Unmanaged MainThread Root，调用者负责同线程更新和释放；`completeRootCreation` 通过完整 World EarlyUpdate/Update/LateUpdate 帧等待已有 `RootManager.Create` 任务，超时断言失败并原样传播任务异常。观察 Initializing 或失败过程的测试仍须自行驱动异步过程，不使用该方法强制等待就绪。
 
+## 测试节奏
+
+红绿阶段只跑受影响的测试，收尾再跑全量：
+
+1. **定向**：按 fixture 过滤，例如 `--filter "FullyQualifiedName~MoverIntegrationTests"`；每次修复后重跑同一过滤，不跑整套。
+2. **全量**：提交或交接前跑一次完整套件（或 `bash Tools/CodeReview/check-local.sh`）；定向结果不能替代全量结论。
+3. **夹具**：新测试构造 Root 必须走 `IntegrationRootTestHelper.createManualRoot` 或 `RootTestHelper.createManualRoot`；直接构造未绑定 owner 的 Root 视为夹具缺陷，先修夹具。
+4. **归因**：大量测试出现同一失败时，先按根因归并夹具、环境与产品问题，再决定改哪里；不要先改产品代码迁就夹具。
+5. **证据**：过滤后 0 个测试不算通过；报告写明实际过滤条件、执行的用例数和失败根因。
+
 ## 现有组合检查
 
 单元与集成测试工程均链接 `Bliss.UnitTest/RootTestHelper.cs`。`RootTestHelper.createManualRoot` 共用手工 Root 构造、当前线程 owner 绑定及构造失败清理；不注册 RootManager/scheduler，不运行 Init，也不改变 Ready gate。单元测试直接调用该方法，集成测试经 `IntegrationRootTestHelper.createManualRoot` 转发；更新和释放仍由调用者在同一线程执行。

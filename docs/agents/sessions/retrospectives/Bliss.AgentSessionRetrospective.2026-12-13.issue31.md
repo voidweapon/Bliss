@@ -116,7 +116,7 @@
 
 **落点：** `AGENTS.md` 验证矩阵、`docs/agents/workflows/Bliss.ServerValidationWorkflow.md`、`Bliss.UnitTest` 测试基类。
 
-**状态（2026-12-13）：** 未实施。
+**状态（2026-12-13）：** 部分（#59）。已在 Server 验证流程加入「测试节奏」五条（定向/全量/夹具/归因/证据）；analyzer 强制 owner 绑定与定向脚本未做。
 
 ### 6. 中高：大文件与审查快照整读
 
