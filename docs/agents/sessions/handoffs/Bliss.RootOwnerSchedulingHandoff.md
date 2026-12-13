@@ -2,11 +2,11 @@
 
 ## 当前状态
 
-截至 2026-12-05，#50 未完成，相关实现代码未提交；设计与交接文档已在 `918fa55` 提交。当前工作区已使用请求 ID 和 RootManager owner 本地 pending 表交接初始化结果，但不代表完整生命周期与关停协议已验收。先核对 Git 工作区、#50–#53 的当前状态和 [Root 调度 ADR](../docs/adr/0001-root-thread-scheduling.md)，保留已有未提交修改。
+截至 2026-12-05，#50 未完成，相关实现代码未提交；设计与交接文档已在 `918fa55` 提交。当前工作区已使用请求 ID 和 RootManager owner 本地 pending 表交接初始化结果，但不代表完整生命周期与关停协议已验收。先核对 Git 工作区、#50–#53 的当前状态和 [Root 调度 ADR](../../../adr/0001-root-thread-scheduling.md)，保留已有未提交修改。
 
 用户已批准调整 #50 的 owner 检查验收：全构建快速失败只覆盖明确列出的 Root 生命周期和 scheduler 调度入口；Root、Scene、Entity 的可变状态依然按 owner 线程约束使用，但静态和运行时诊断不保证检测所有访问。不要保留此前在 `Entity.cs` 添加的 owner 检查作为热路径保护，也不要声称反射、字段、派生类型或已泄漏的容器受到全面保护。
 
-失败、取消和关停处理的三种候选设计及暂定建议见[方案比较文档](Bliss.RootOwnerSchedulingFailureCancellationShutdownAlternatives.md)；该文档用于讨论，不替代本交接中已确认的约束，也不表示候选方案已获实施批准。
+失败、取消和关停处理的三种候选设计及暂定建议见[方案比较文档](../../../../Doc/Bliss.RootOwnerSchedulingFailureCancellationShutdownAlternatives.md)；该文档用于讨论，不替代本交接中已确认的约束，也不表示候选方案已获实施批准。
 
 ## 已确认的修正方案
 
@@ -94,7 +94,7 @@ void OnCreateResult(CreateResult message)
 
 ### #50 完整验收
 
-以下是计划和当前缺口，不是完成声明。2026-12-05 的历史测试结果发生在后续修改之前，不能作为当前补丁通过证据。所有状态需在下一次交付前按 [issue completion gate](../docs/agents/issue-tracker.md#completion-gate) 重新核对。
+以下是计划和当前缺口，不是完成声明。2026-12-05 的历史测试结果发生在后续修改之前，不能作为当前补丁通过证据。所有状态需在下一次交付前按 [issue completion gate](../../issue-tracker.md#completion-gate) 重新核对。
 
 | #50 验收结果 | 计划与验证 | 当前状态及缺口 |
 |---|---|---|
@@ -104,7 +104,7 @@ void OnCreateResult(CreateResult message)
 | Ready 前路由和业务请求拒绝，内部单向消息遵守 allowlist | 测试 Ready 前后普通消息、RPC 和 allowlist；区分 S2 的完整消息工作 | **implemented, unverified**：需复核所有相关入口并对最终补丁重跑 |
 | 指定 Root 生命周期和 scheduler 入口全构建拒绝非 owner；MainThread 兼容 | 明确入口清单；Debug/Release 负向测试及 MainThread 兼容测试 | **implemented, unverified**：清单与最终实现待核对；不覆盖全部 Entity 访问 |
 
-验证入口见 [Server 验证流程](Bliss.ServerValidationWorkflow.md)和 [Unity 工作流](Bliss.UnityClientWorkflow.md)：运行相应 .NET 定向测试、Server Debug 构建、Release 负向测试及 Unity 指定版本 Editor 编译；按行为需要补充完整单元和 GameplayIntegration 套件。分析器修改须测试并按发布 target 核对 Unity 分析器 DLL。真实 Server 子进程、客户端运行时、Player、跨平台及 S2 的性能证据分别报告，不以进程内测试或脚本编译替代。
+验证入口见 [Server 验证流程](../../../../Doc/Bliss.ServerValidationWorkflow.md)和 [Unity 工作流](../../../../Doc/Bliss.UnityClientWorkflow.md)：运行相应 .NET 定向测试、Server Debug 构建、Release 负向测试及 Unity 指定版本 Editor 编译；按行为需要补充完整单元和 GameplayIntegration 套件。分析器修改须测试并按发布 target 核对 Unity 分析器 DLL。真实 Server 子进程、客户端运行时、Player、跨平台及 S2 的性能证据分别报告，不以进程内测试或脚本编译替代。
 
 2026-12-05 在 macOS Apple Silicon、当前未完成补丁上执行的检查：
 

@@ -1,0 +1,41 @@
+# 会话产物：复盘 / 工作内容总结 / 交接
+
+本目录集中存放 agent 会话的产物。`Doc/` 只保留项目设计、工作流与测试计划类文档；新增会话产物先判断是否属于下面三类之一，不再散落到 `Doc/` 根目录。
+
+## 目录
+
+| 目录 | 放什么 | 何时写 |
+|---|---|---|
+| `retrospectives/` | 环境改进复盘：按会话证据提出候选改进（含证据、建议、验收、落点） | 一个会话或一组会话结束、需要改环境时 |
+| `summaries/` | 工作内容总结：跨会话的交付、决策、遗留与成本 | 多个会话推进同一 issue、需要摊开全貌时 |
+| `handoffs/` | 实施交接：让新会话无歧义接手的当前状态 | 任务未完成、需要换会话继续时 |
+
+## 命名
+
+- 复盘：`Bliss.AgentSessionRetrospective.<YYYY-MM-DD>[.<主题>].md`
+- 总结：`Bliss.AgentSessionSummary.<YYYY-MM-DD>[.<主题>].md`
+- 交接：`<Issue 或主题>Handoff.md`（沿用现有 `Bliss.<主题>Handoff.md`）
+
+## 交接模板（固定四段）
+
+1. 已确认方案
+2. 与当前实现的偏差
+3. 未完成项（含验收缺口与阻塞）
+4. 验证证据（实际跑过的层级与结果）
+
+## 索引
+
+| 文档 | 类型 | 日期 |
+|---|---|---|
+| [Bliss.AgentSessionRetrospective.2026-11-20.md](retrospectives/Bliss.AgentSessionRetrospective.2026-11-20.md) | 复盘 | 2026-11-20 |
+| [Bliss.AgentSessionRetrospective.2026-11-27.md](retrospectives/Bliss.AgentSessionRetrospective.2026-11-27.md) | 复盘 | 2026-11-27 |
+| [Bliss.AgentSessionRetrospective.2026-12-13.issue31.md](retrospectives/Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 复盘 | 2026-12-13（issue#31 三轮） |
+| [Bliss.AgentSessionSummary.2026-12-13.issue31.md](summaries/Bliss.AgentSessionSummary.2026-12-13.issue31.md) | 总结 | 2026-12-13（issue#31 三轮） |
+| [Bliss.RootOwnerSchedulingHandoff.md](handoffs/Bliss.RootOwnerSchedulingHandoff.md) | 交接 | #50 Root owner 调度 |
+| [Bliss.Sprint1RealLoginHandoff.md](handoffs/Bliss.Sprint1RealLoginHandoff.md) | 交接 | Sprint 1 真实登录 / #55 |
+
+## 相关
+
+- 开工流程：`Doc/Bliss.AgentSessionStartup.md`
+- 审查流程：`Doc/Bliss.WorktreeCodeReviewWorkflow.md`
+- 大任务工作流：`docs/agents/large-task-workflow.md`

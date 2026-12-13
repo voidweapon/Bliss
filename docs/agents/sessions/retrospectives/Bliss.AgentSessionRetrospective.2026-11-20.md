@@ -4,10 +4,10 @@
 
 本次复盘关注开发代理的环境、流程和检查入口，不是新增游戏功能的规格。依据会话 `67c046cf-2e0d-4a22-8680-26e9f928efdc` 的原始记录、技能定义及当时的仓库配置形成；后续会话应重新核对现状，不把历史观察当作当前事实。
 
-- 本轮最近完成的是 #14：`8f3fff2` 实现 LevelScene 子树迁移，`f8dc5e4` 修复审查发现的生命周期和层级边界问题。行为与性能记录见 [实体更新与迁移文档](Bliss.EntityUpdateScheduling.md)。
+- 本轮最近完成的是 #14：`8f3fff2` 实现 LevelScene 子树迁移，`f8dc5e4` 修复审查发现的生命周期和层级边界问题。行为与性能记录见 [实体更新与迁移文档](../../../../Doc/Bliss.EntityUpdateScheduling.md)。
 - 真实客户端地图卸载、PhysX 回滚失败注入仍未覆盖；基准存在短迭代、样本波动及部分路径缺少可比基线的限制。
 - 复盘形成时，下列六项是候选改进；当时尚未据此创建 GitHub issues，也未实施技能改造、CI 或构建流程改造。
-- 本次仅将复盘保存为项目文档，并将用户确认的 Entity/System、闭包和 lambda 约定写入 [编码规范](../CODING_STANDARDS.md)，在根 `AGENTS.md` 添加导航。原有规范去重等工作仍待处理。
+- 本次仅将复盘保存为项目文档，并将用户确认的 Entity/System、闭包和 lambda 约定写入 [编码规范](../../../../CODING_STANDARDS.md)，在根 `AGENTS.md` 添加导航。原有规范去重等工作仍待处理。
 - 本地提交不代表已经推送、合并或关闭 #14；后续按实际 Git 和 GitHub 状态确认。
 
 ## 候选改进（按优先级）
@@ -37,9 +37,9 @@
 - `Bliss.ProjectRule/Bliss.ProjectRule.Test/Bliss.ProjectRule.Test.csproj`
 - `Bliss.UnitTest/Bliss.UnitTest/Bliss.UnitTest.csproj`
 - `Bliss.UnitTest/Bliss.GameplayIntegrationTest/Bliss.GameplayIntegrationTest.csproj`
-- [Unity 客户端处理与编译流程](Bliss.UnityClientWorkflow.md)及 `Unity/Assets/Scripts/Tests/`
+- [Unity 客户端处理与编译流程](../../../../Doc/Bliss.UnityClientWorkflow.md)及 `Unity/Assets/Scripts/Tests/`
 
-**状态（2026-11-20）：** 已达成首阶段 CI 设计共识，采用公开仓库和必需的 .NET 状态检查；范围与取舍见 [ADR-0001](../docs/adr/0001-public-repository-for-required-dotnet-ci.md)。仓库可见性和 CI 工作流尚未更改。
+**状态（2026-11-20）：** 已达成首阶段 CI 设计共识，采用公开仓库和必需的 .NET 状态检查；范围与取舍见 [ADR-0001](../../../adr/0001-public-repository-for-required-dotnet-ci.md)。仓库可见性和 CI 工作流尚未更改。
 
 ### 3. 中：性能实验记录仍依赖人工
 
@@ -49,7 +49,7 @@
 
 **验收：** 两次实验的来源和条件可追溯；条件不匹配时拒绝直接生成性能提升结论；保留短迭代、离群值和未覆盖路径等限制。
 
-**落点：** `BlissBenchMark/` 和 [性能敏感组件开发流程](Bliss.PerformanceSensitiveWorkflow.md)。
+**落点：** `BlissBenchMark/` 和 [性能敏感组件开发流程](../../../../Doc/Bliss.PerformanceSensitiveWorkflow.md)。
 
 **状态（2026-11-20）：** 已达成设计共识，尚未实施。正式比较将通过 `BlissBenchMark` 统一 CLI 进行，探索性运行仍可直接使用 BenchmarkDotNet；正式和快速配置分开。入口记录代码版本、工作区差异标识、负载、参数、BenchmarkDotNet 配置及运行环境。原始结果留在忽略的本地 artifacts，正式结论写入项目文档。比较必须显式指定基线并校验条件；不匹配或没有可比基线时，不生成性能提升/回归结论。性能实验按需手动运行，不纳入常规 PR CI。
 
@@ -71,7 +71,7 @@
 
 **验收：** 工具未识别但定义存在时，能够按目录优先级读取定义并检查依赖；必要依赖不可用时停止并报告实际阻碍，不跳过步骤。
 
-**落点：** [Skill 加载排错](Bliss.AgentSkillTroubleshooting.md)、技能发现和诊断入口。
+**落点：** [Skill 加载排错](../../../../Doc/Bliss.AgentSkillTroubleshooting.md)、技能发现和诊断入口。
 
 **状态（2026-11-20）：** 已达成文档级补足共识，尚未实施。排错结果将明确区分工具未识别、定义不存在和依赖不可用；保留先实际加载、再按目录查找定义/索引和依赖、依赖失败则停止的流程。不修改用户目录或第三方 skill，也不新增自动诊断工具。
 
