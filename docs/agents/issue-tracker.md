@@ -35,14 +35,16 @@ Before issue implementation, add a bounded delivery slice, a budget range with i
 
 Agree on these checkpoints before starting:
 
-**budget:** credits and time, the `spend-guard` skill statistics credits, time just for rough estimate.
+**Budget unit:** model requests — each model call counts as one. Session usage records are the authoritative counter. `spend-guard` credits are an auxiliary reading: when the two cannot be converted, report both at the checkpoint and label the auxiliary value; never compare mixed units or present a planning estimate as measured usage.
+
+At session start record `start_requests` (or the current available counter). Checkpoints report the delta since that baseline, not the cumulative total.
 
 1. **Start gate:** Confirm the accepted slice, budget ceiling, acceptance map, verification environments, and expected evidence. Do not start implementation while any of these is unresolved.
 2. **High-cost work:** Before and after a full dual-axis review or other high-cost operation, check the active budget status and report material changes. If live spend tracking is enabled, use the `spend-guard` skill, verify the current session, and mark a fresh task baseline; never reuse another session's totals.
 3. **First complete review:** Report measured usage when available, findings, remaining acceptance outcomes, verification gaps, and the proposed next slice. Wait for the user's direction before starting further substantial work.
-4. **Budget limit:** When the approved ceiling is reached, stop new substantive work and wait for the user to decide whether to raise the ceiling, narrow the remaining slice, or stop. Do not skip required verification or review to fit the budget.
+4. **Budget limit:** When the approved ceiling is reached, warn, finish the verification step already running, then stop new substantive work and wait for the user to decide whether to raise the ceiling, narrow the remaining slice, or stop. Do not interrupt a command or test mid-run, and do not skip required verification or review to fit the budget.
 
-Use spend tracking only when the user asks to enable it. If tracking is unavailable or disabled, state that actual usage cannot be measured; do not present the planning estimate as actual spend. An existing convergence checkpoint remains in force independently of budget status.
+Use spend tracking only when the user asks to enable it. Call `spend-guard` at most five times per session, and prefer automatic baselines and checkpoints over repeated `--status` queries. If tracking is unavailable or disabled, state that actual usage cannot be measured; do not present the planning estimate as actual spend. An existing convergence checkpoint remains in force independently of budget status.
 
 ## Completion gate
 
