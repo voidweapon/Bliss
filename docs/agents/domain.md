@@ -5,7 +5,7 @@ How engineering skills should consume this repository's domain documentation.
 ## Before exploring
 
 - Read the root `GLOSSARY.md`, if it exists.
-- Read relevant decisions in `docs/adr/`, if they exist.
+- Read relevant decisions in `docs/adr/`（先看 `docs/adr/README.md` 索引），if they exist.
 - If these files do not exist, proceed silently; do not flag their absence or suggest creating them upfront.
 
 ## Use the glossary's vocabulary

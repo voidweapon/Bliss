@@ -7,7 +7,7 @@
 - Status: draft
 - Draft review: 2026-12-13 用户确认当前草案；Sprint 2–4 的具体 Demo 仍待制定。
 - Milestone: Sprint 1 — 真实登录 tracer bullet
-- Related ADR: `docs/adr/0001-root-thread-scheduling.md`
+- Related ADR: `docs/adr/0002-root-thread-scheduling.md`
 - Created: 2026-12-13
 
 ## Problem Statement
@@ -96,7 +96,7 @@ Sprint 2–4 的目标、ticket 和 Demo 尚为计划，不是已确认的实施
 ## Links
 
 - Tickets: #55、#28–#34、#48、#50–#53
-- ADR: `docs/adr/0001-root-thread-scheduling.md`
+- ADR: `docs/adr/0002-root-thread-scheduling.md`
 - 项目工作流：`docs/agents/large-task-workflow.md`
 
 ## 原始规范（完整保留）

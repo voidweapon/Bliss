@@ -1,6 +1,10 @@
-# Root Thread Scheduling and Ownership
+---
+status: accepted
+date: 2026-11-22
+related: "#31, #50"
+---
 
-**Status:** Accepted design; implementation and acceptance evidence are pending.
+# Root Thread Scheduling and Ownership
 
 Top-level Server Roots select `MainThread` or `DedicatedThread` per `ServerScene` row through the required `RootSchedulingMode` field, typed by the Luban enum `EServerRootSchedulingMode` in `Tools/Configs/Datas/__enums__.xlsx` and generated from `ServerScene.xlsx` with `gen_code_json_server.sh`; existing rows remain `MainThread`. Per-instance selection lets Roots of the same type use different owners without code-level special cases. The Server creation path passes that choice to `RootManager`. General-purpose creation and Unity remain MainThread by default. A Root's owner is immutable, child Roots inherit it, and thread-pool scheduling or runtime migration are out of scope.
 

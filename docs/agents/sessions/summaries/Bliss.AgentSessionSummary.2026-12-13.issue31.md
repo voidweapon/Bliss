@@ -143,7 +143,7 @@
 
 ### 4.3 交付
 
-- 文档：`Doc/Bliss.RootOwnerSchedulingFailureCancellationShutdownAlternatives.md`（264 行）；`docs/adr/0001-root-thread-scheduling.md`（3 次改写）；`docs/agents/sessions/handoffs/Bliss.RootOwnerSchedulingHandoff.md`（7 次改写）；`docs/agents/large-task-workflow.md` + `AGENTS.md` 拆分；`docs/epics/27-automated-testing/PRD.md`（draft）；`docs/agents/sessions/handoffs/Bliss.Sprint1RealLoginHandoff.md`（未提交）。
+- 文档：`Doc/Bliss.RootOwnerSchedulingFailureCancellationShutdownAlternatives.md`（264 行）；`docs/adr/0002-root-thread-scheduling.md`（3 次改写）；`docs/agents/sessions/handoffs/Bliss.RootOwnerSchedulingHandoff.md`（7 次改写）；`docs/agents/large-task-workflow.md` + `AGENTS.md` 拆分；`docs/epics/27-automated-testing/PRD.md`（draft）；`docs/agents/sessions/handoffs/Bliss.Sprint1RealLoginHandoff.md`（未提交）。
 - 代码：97 次 `apply_patch` 命中 27 个文件；`MoverIntegrationTests.cs`（7362 行）拆为 8 个 partial 并抽出 `IntegrationRootTestHelper`；生产侧改 `RootManager`、`DedicatedThreadScheduler`、`MainThreadRootScheduler`、`Root`、`RootSynchronizationContext`、`ETCancellationToken`、`World`、`Entry`。
 - 提交：**会话内 0 次 git commit**。用户在此期间自行提交 `0f2d035`（12-06，Root scheduling 设计）、`903b12c`（12-13「部分提交#31」，68 文件 +9430/−6319）、`abbac3d`/`f690b01`/`77a47b2`（#27 工作流与 PRD）。
 

@@ -21,7 +21,7 @@
 
 - 使用现有 `Bliss.GameplayIntegrationTest` 工程，在 Server 进程内构造和协调 Root，以内部状态断言跨组件或跨 Root 的业务结果。
 - 测试夹具围绕 Root 管理测试生命周期和状态读取；外层测试协调器编排一个或多个 Root，并汇总断言所需的数据。
-- `RootManager` 的调度决策已确认但尚未实施，详见 [ADR 0001](../adr/0001-root-thread-scheduling.md)。此层须验证主线程和独立线程模式，并覆盖 Root 线程归属和慢 Root 隔离行为。
+- `RootManager` 的调度决策已确认但尚未实施，详见 [ADR 0002](../adr/0002-root-thread-scheduling.md)。此层须验证主线程和独立线程模式，并覆盖 Root 线程归属和慢 Root 隔离行为。
 
 ### RootManager 调度设计
 

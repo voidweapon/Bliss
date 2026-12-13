@@ -75,7 +75,7 @@ Use `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, and `won
 
 ### Domain docs
 
-Use the single-context layout: root `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.
+Use the single-context layout: root `GLOSSARY.md` and `docs/adr/`（索引见 `docs/adr/README.md`）。See `docs/agents/domain.md`.
 
 ## 大任务工作流（模板 + 切片 + 门禁）
 

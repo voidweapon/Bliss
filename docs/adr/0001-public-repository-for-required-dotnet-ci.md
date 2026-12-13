@@ -1,5 +1,7 @@
 ---
 status: accepted
+date: 2026-11-20
+related: none
 ---
 
 # Make the repository public for required .NET CI checks
