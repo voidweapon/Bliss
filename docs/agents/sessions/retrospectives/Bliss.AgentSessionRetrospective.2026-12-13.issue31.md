@@ -154,7 +154,7 @@
 
 **落点：** 设计与交接模板、`docs/agents/large-task-workflow.md`、`docs/agents/workflows/Bliss.AgentSessionStartup.md`。
 
-**状态（2026-12-13）：** 未实施（#50 交接文档的四段结构已是可用雏形，turn 815 实证有效）。
+**状态（2026-12-13）：** 部分（#61）。已加设计决策模板（推荐方案/验收断言/不做项/未决问题）与 ticket `Design` 字段，交接模板要求引用设计文档；自动校验实施首轮引用未做。
 
 ### 8. 中：提问密度过高，判断权形式上移
 

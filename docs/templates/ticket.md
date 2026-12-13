@@ -10,6 +10,7 @@
 - Sprint: <2026-W51 | backlog>
 - Part of: #<epic>
 - Blocked by: <#n | none>
+- Design: <docs/epics/.../design-<主题>.md | none>
 - Slice: tracer-bullet | thicken | fix
 - Write scope: <src/Health/**>
 - Acceptance: `<一条可执行命令>` → <期望结果>
@@ -28,6 +29,7 @@
 
 - 相关文件：<路径>
 - 契约：<接口签名 / 错误码 / DTO 字段>
+- 设计对照：实施首轮对照 `Design` 记录与已确认方案的偏差；未决问题先取状态（decided / deferred / 待环境）。
 - 参考：<ADR / PRD 链接>
 
 ## 测试计划

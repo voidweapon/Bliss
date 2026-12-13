@@ -9,11 +9,13 @@ grill 之后，满足任一条件即视为大任务：跨 >1 个 Sprint、预计
 - 必须使用 `docs/templates/PRD.md`，保存为 `docs/epics/<编号>-<slug>/PRD.md`，并作为 Epic issue 正文。
 - `Delivery Plan` 章节不得为空：至少包含切片策略、Sprint 表、依赖、门禁。
 - 切片的第一张必须是 tracer bullet（端到端的窄路径），后续按垂直切片加厚。
+- 需要多方案比较或用户裁决的设计，按 `docs/templates/design.md` 产出设计文档，保存到 `docs/epics/<编号>-<slug>/design-<主题>.md`，并在 PRD 中链接。
 
 ### 拆 ticket
 
 - 必须使用 `docs/templates/ticket.md`。
 - 每张 ticket 的 `Meta` 段必须包含且非空：`Sprint`、`Part of`、`Acceptance`、`Write scope`。
+- `Design` 指向该 ticket 依赖的设计文档（相对仓库根路径）；没有设计文档时写 `none`。
 - `Blocked by` 表达先后，不要用 sub-issue 表示顺序；sub-issue 只表达"父子组成"。
 - 一张 ticket 只允许改 `Write scope` 内的路径；越界必须先改 ticket。
 - 大任务的第一张 ticket 标记 `Slice: tracer-bullet`。
@@ -24,6 +26,11 @@ grill 之后，满足任一条件即视为大任务：跨 >1 个 Sprint、预计
 - 每个 Sprint 一个可演示目标；Demo 命令写在 PRD 的 Sprint 表里。
 - Sprint 结束前不开始下一个 Sprint 的实现；未完成项手动移到下一个 Sprint。
 - Sprint 专用验收脚本按功能和 Sprint 存放在仓库根目录的 `SpintTest/<功能>/Sprint-<编号>/`，用于调用 Server 和 Unity 测试；Server 与 Unity 测试本身保留各自的现有位置。
+
+### 实施
+
+- 首轮实施先对照 `Design` 的推荐方案与未决问题，记录「已确认方案 vs 当前实现」的偏差。
+- 未决问题必须先有状态：`decided` / `deferred` / `待环境`；不得边实现边改判据。
 
 ### 门禁
 

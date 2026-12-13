@@ -35,7 +35,7 @@ PRIORITY_ORDER = ["高", "中高", "中", "低", "待评估", "未标"]
 
 
 def normalize(text):
-    if re.search(r"已放弃|撤回|不实施|不做", text):
+    if re.search(r"已放弃|撤回", text):
         return "已放弃"
     if "部分" in text:
         return "部分"
