@@ -12,7 +12,7 @@
 
     <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
       <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-      <DefineConstants>TRACE;UNITY_DOTSPLAYER;DOTNET</DefineConstants>
+      <DefineConstants>TRACE;UNITY_DOTSPLAYER;DOTNET;BLISS_ETTASK_OWNER_DIAGNOSTICS</DefineConstants>
     </PropertyGroup>
 
     <PropertyGroup Condition=" '$(Configuration)' == 'Release' ">
@@ -32,6 +32,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Compile Include="../RootTestHelper.cs" Link="Tests/RootTestHelper.cs" />
         <Using Include="NUnit.Framework"/>
     </ItemGroup>
 

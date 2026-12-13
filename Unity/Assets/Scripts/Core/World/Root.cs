@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 
 namespace Bliss
 {
@@ -95,10 +96,12 @@ namespace Bliss
 
         internal void SetInitializationMessagePolicy(RootInitializationMessagePolicy policy)
         {
+            assertOwnerThread();
             _initializationSnapshot = new RootInitializationSnapshot(_initializationSnapshot.State, policy);
         }
 
         public Root RootNode { get; private set; }
+        internal RootSynchronizationContext RootContext { get; private set; }
 
         /// <summary>
         /// Root ID -> Child Root
@@ -122,10 +125,10 @@ namespace Bliss
         public ERootSchedulingMode SchedulingMode { get; private set; } = ERootSchedulingMode.MainThread;
 
         /// <summary>Managed thread identifier that owns this Root and all descendant Roots.</summary>
-        public int OwnerThreadId { get; private set; } = Environment.CurrentManagedThreadId;
+        public int OwnerThreadId { get; private set; }
 
         /// <summary>Runtime managed thread identifier, when dedicated scheduling assigns an OS worker.</summary>
-        public int ActualOwnerThreadId { get; private set; } = Environment.CurrentManagedThreadId;
+        public int ActualOwnerThreadId => OwnerThreadId;
 
         /// <summary>Latest frame snapshot published to this Root.</summary>
         public RootFrameSnapshot FrameSnapshot { get; private set; }
@@ -133,15 +136,29 @@ namespace Bliss
         /// <summary>Number of frame pulses merged while this Root had one already pending.</summary>
         public int MergedPulseCount { get; private set; }
 
+        private bool _schedulingAssigned;
+        private bool _ownerContextAssigned;
+
         internal void AssignScheduling(ERootSchedulingMode schedulingMode, int ownerThreadId)
         {
+            if (_schedulingAssigned)
+            {
+                throw new InvalidOperationException($"Root {Id} cannot change its owner or scheduling mode.");
+            }
+            _schedulingAssigned = true;
             SchedulingMode = schedulingMode;
             OwnerThreadId = ownerThreadId;
+            Log.Info($"[Root] Work in Thread {ownerThreadId}");
         }
 
-        internal void AssignActualOwnerThreadId(int ownerThreadId)
+        internal void AssignOwnerContext(RootSynchronizationContext context)
         {
-            ActualOwnerThreadId = ownerThreadId;
+            if (_ownerContextAssigned)
+            {
+                throw new InvalidOperationException($"Root {Id} cannot change its owner context.");
+            }
+            _ownerContextAssigned = true;
+            RootContext = context;
         }
 
         internal void PublishFrameSnapshot(RootFrameSnapshot snapshot)
@@ -155,19 +172,41 @@ namespace Bliss
         }
         
 
-        internal Root(int id, int zone, ELogicSceneType sceneType, string name)
+        internal Root(int id, 
+            int zone,
+            ELogicSceneType sceneType, 
+            string name) 
         {
             Id = id;
             Zone = zone;
             Scene = new LogicScene(this, id, ActorAddress.CFirstInstanceId, sceneType, name);
             RootNode = this;
             EntitySystem = new EntitySystem(this);
+            AssignOwnerContext(new RootSynchronizationContext());
+        }
+
+        internal Root(int id, 
+            int zone, 
+            ELogicSceneType sceneType, 
+            string name, 
+            ERootSchedulingMode schedulingMode, 
+            int ownerThreadId, 
+            RootSynchronizationContext context)
+        {
+            Id = id;
+            Zone = zone;
+            Scene = new LogicScene(this, id, ActorAddress.CFirstInstanceId, sceneType, name);
+            RootNode = this;
+            EntitySystem = new EntitySystem(this);
+            AssignScheduling(schedulingMode, ownerThreadId);
+            AssignOwnerContext(context);
         }
 
         /// <summary>Begins fail-closed initialization before registering routes or listeners.</summary>
         /// <exception cref="InvalidOperationException">The Root is disposed, already initializing, or already has a gate.</exception>
         public void BeginInitialization()
         {
+            assertOwnerThread();
             if (IsDisposed || InitializationState != ERootInitializationState.Unmanaged)
             {
                 throw new InvalidOperationException("The Root cannot begin initialization.");
@@ -185,6 +224,7 @@ namespace Bliss
 
         internal void CompleteInitialization()
         {
+            assertOwnerThread();
             if (InitializationState != ERootInitializationState.Initializing)
             {
                 return;
@@ -201,6 +241,7 @@ namespace Bliss
 
         internal void FailInitialization()
         {
+            assertOwnerThread();
             if (InitializationState == ERootInitializationState.Initializing)
             {
                 InitializationState = ERootInitializationState.Failed;
@@ -210,6 +251,7 @@ namespace Bliss
 
         internal RootInitializationGateComponent GetInitializationGate()
         {
+            assertOwnerThread();
             RootInitializationGateComponent gate = Scene.GetComponent<RootInitializationGateComponent>();
             if (InitializationState == ERootInitializationState.Initializing && gate == null)
             {
@@ -221,28 +263,40 @@ namespace Bliss
 
         public Root CreateChild(int id, ELogicSceneType sceneType, string name)
         {
-            var childRoot =  new Root(id, Zone, sceneType, name);
+            assertOwnerThread();
+            var childRoot =  new Root(id, Zone, sceneType, name, RootNode.SchedulingMode, RootNode.OwnerThreadId, RootNode.RootContext);
             childRoot.RootNode = this.RootNode;
-            childRoot.AssignScheduling(RootNode.SchedulingMode, RootNode.OwnerThreadId);
-            childRoot.AssignActualOwnerThreadId(RootNode.ActualOwnerThreadId);
             _children.Add(id, childRoot);
             _addQueue.Enqueue(id);
             return childRoot;
         }
 
+        internal void assertOwnerThread()
+        {
+            int currentThreadId = Environment.CurrentManagedThreadId;
+            if (currentThreadId != OwnerThreadId)
+            {
+                throw new InvalidOperationException(
+                    $"Root {Id} is owned by thread {OwnerThreadId}; current thread is {currentThreadId}.");
+            }
+        }
+
         public Root Get(int id)
         {
+            assertOwnerThread();
             _children.TryGetValue(id, out var child);
             return child;
         }
 
         public void RemoveLate(int id)
         {
+            assertOwnerThread();
             _removeQueue.Enqueue(id);
         }
 
         internal void EarlyUpdate()
         {
+            assertOwnerThread();
             EntitySystem.EarlyUpdate();
             
             UpdateTiming(TimingEarly);
@@ -255,6 +309,7 @@ namespace Bliss
         
         internal void Update()
         {
+            assertOwnerThread();
             EntitySystem.Update();
             
             UpdateTiming(TimingUpdate);
@@ -267,6 +322,7 @@ namespace Bliss
 
         internal void LateUpdate()
         {
+            assertOwnerThread();
             EntitySystem.LateUpdate();
             
             UpdateTiming(TimingLate);
@@ -326,6 +382,7 @@ namespace Bliss
         
         public void Dispose()
         {
+            assertOwnerThread();
             if (IsDisposed)
             {
                 return;

@@ -468,9 +468,29 @@ internal static class ProtocolLoginFixture
             world.AddSingleton<GameNetworkManager>();
             clientScene = null;
             loginEvents = 0;
-            ETTask<int> create = RootManager.Instance.Create(1, ELogicSceneType.Client, "ProtocolTest");
+            SynchronizationContext callerContext = SynchronizationContext.Current;
+            int callerThreadId = Environment.CurrentManagedThreadId;
+            SynchronizationContext completionContext = null;
+            int completionThreadId = 0;
+            ETTask<int> create = RootManager.Instance.Create(0, 1, ELogicSceneType.Client, "ProtocolTest");
+            create.UnsafeOnCompleted(() =>
+            {
+                completionContext = SynchronizationContext.Current;
+                completionThreadId = Environment.CurrentManagedThreadId;
+            });
+            float creationDeadline = Time.realtimeSinceStartup + TIMEOUT_SECONDS;
+            while (!create.IsCompleted && Time.realtimeSinceStartup < creationDeadline)
+            {
+                world.EarlyUpdate();
+                world.Update();
+                world.LateUpdate();
+                Assert.That(SynchronizationContext.Current, Is.SameAs(callerContext));
+                yield return null;
+            }
             Assert.That(create.IsCompleted, Is.True);
             create.GetResult();
+            Assert.That(completionContext, Is.SameAs(callerContext));
+            Assert.That(completionThreadId, Is.EqualTo(callerThreadId));
             Assert.That(clientScene, Is.Not.Null);
             clientScene.AddComponent<TimerComponent>();
             clientScene.AddComponent<ObjectWait>();

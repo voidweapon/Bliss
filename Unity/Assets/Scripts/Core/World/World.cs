@@ -66,6 +66,7 @@ namespace Bliss
 
         public void EarlyUpdate()
         {
+            RootManager.Instance.AssertOwnerThread();
             TimeInfo.Instance.Update();
             RootManager.Instance.EarlyUpdate();
         }

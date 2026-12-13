@@ -38,7 +38,7 @@ public class EntityBsonSerialize_Test
     [Test]
     public void SerializeSubClass()
     {
-        var root = new Root(0, 0, ELogicSceneType.Main, "Tester");
+        var root = RootTestHelper.createManualRoot(0, 0, ELogicSceneType.Main, "Tester");
         var unit = root.Scene.AddChild<Unit>();
         unit.HP = 1900;
         

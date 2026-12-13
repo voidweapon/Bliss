@@ -15,7 +15,7 @@ public static class ActorNetworkLocationProxyComponentSystems
         request.Type = type;
         request.Key = entityId;
         request.ActorId = actorAddress;
-        await self.RootScene().GetComponent<MessageSender>().Call(GetLocationSceneAddress(), request);
+        await self.RootScene().GetComponent<MessageSender>().Call(self.GetLocationSceneAddress(), request);
     }
     
     public static async ETTask Remove(this ActorNetworkLocationProxyComponent self, int type, long entityId)
@@ -27,7 +27,7 @@ public static class ActorNetworkLocationProxyComponentSystems
         ObjectRemoveRequest objectRemoveRequest = ObjectRemoveRequest.Create();
         objectRemoveRequest.Type = type;
         objectRemoveRequest.Key = entityId;
-        await self.RootScene().GetComponent<MessageSender>().Call(GetLocationSceneAddress(), objectRemoveRequest);
+        await self.RootScene().GetComponent<MessageSender>().Call(self.GetLocationSceneAddress(), objectRemoveRequest);
     }
 
     public static async ETTask<ActorAddress> Get(this ActorNetworkLocationProxyComponent self, int type, long entityId)
@@ -38,7 +38,7 @@ public static class ActorNetworkLocationProxyComponentSystems
         objectGetRequest.Type = type;
         objectGetRequest.Key = entityId;
 
-        ObjectGetResponse response = (ObjectGetResponse)await self.RootScene().GetComponent<MessageSender>() .Call(GetLocationSceneAddress(), objectGetRequest);
+        ObjectGetResponse response = (ObjectGetResponse)await self.RootScene().GetComponent<MessageSender>() .Call(self.GetLocationSceneAddress(), objectGetRequest);
         return response.ActorId;
     }
 
@@ -54,7 +54,7 @@ public static class ActorNetworkLocationProxyComponentSystems
         objectLockRequest.ActorId = actorId;
         objectLockRequest.Time = time;
         
-        await self.RootScene().GetComponent<MessageSender>().Call(GetLocationSceneAddress(), objectLockRequest);
+        await self.RootScene().GetComponent<MessageSender>().Call(self.GetLocationSceneAddress(), objectLockRequest);
 
     }
     
@@ -70,7 +70,7 @@ public static class ActorNetworkLocationProxyComponentSystems
         objectUnLockRequest.OldActorId = oldActorId;
         objectUnLockRequest.NewActorId = newActorId;
         
-        await self.RootScene().GetComponent<MessageSender>().Call(GetLocationSceneAddress(), objectUnLockRequest);
+        await self.RootScene().GetComponent<MessageSender>().Call(self.GetLocationSceneAddress(), objectUnLockRequest);
 
     }
 
@@ -88,9 +88,9 @@ public static class ActorNetworkLocationProxyComponentSystems
         return new ActorAddress(self.LogicScene.Root.RootAddress, self.InstanceId);
     }
 
-    public static ActorAddress GetLocationSceneAddress()
+    public static ActorAddress GetLocationSceneAddress(this Entity self)
     {
-        return ConfigManager.Instance.Tables.TbServerScene.LocationScene.ActorAddress;
+        return ConfigManager.Instance.Tables.TbServerScene.GetLocationScene(self.Root().Zone).ActorAddress;
     }
     
     public static async ETTask AddNetworkLocation(this Entity self, int type)

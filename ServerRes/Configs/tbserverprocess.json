@@ -2,6 +2,13 @@
   {
     "id": 1,
     "MachineId": 1,
-    "Port": 9001
+    "Port": 9001,
+    "IsTest": false
+  },
+  {
+    "id": 9999,
+    "MachineId": 1,
+    "Port": 9002,
+    "IsTest": true
   }
 ]

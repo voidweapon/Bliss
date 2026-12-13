@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -24,7 +25,10 @@ namespace Bliss
         /// <summary>
         /// Root ID -> Child Root
         /// </summary>
-        private Dictionary<int, Root> _children = new Dictionary<int, Root>();
+        private ConcurrentDictionary<int, Root> _children = new ConcurrentDictionary<int, Root>();
+
+        // IDs remain reserved until their scheduler has removed all queued references.
+        private readonly HashSet<int> _retiredRootIds = new HashSet<int>();
         
         /// <summary>
         /// Queued Root ID For Update
@@ -34,11 +38,15 @@ namespace Bliss
         /// <summary>
         /// Queued Root ID for add to child
         /// </summary>
-        private Queue<int> _addQueue = new Queue<int>();
+        private ConcurrentQueue<int> _addQueue = new ConcurrentQueue<int>();
 
         // Keys are Roots still initializing; values own their cancellation tokens and timeout timers.
         private readonly Dictionary<Root, RootInitializationOperation> _activeInitializations =
             new Dictionary<Root, RootInitializationOperation>();
+
+        // Request ID -> owner-local Root initialization completion.
+        private readonly Dictionary<long, ETTask> _pendingRootCreations = new Dictionary<long, ETTask>();
+        private long _nextRootCreationRequestId;
 
         private Action<Exception> _fatalFailureHandler;
         private Action _fatalCleanupHandler;
@@ -50,11 +58,11 @@ namespace Bliss
         private int _fatalCancellationGraceWarningLogged;
         private int _fatalCleanupCompleted;
         private int _ownerThreadId;
-        private readonly Dictionary<ELogicSceneType, ERootSchedulingMode> _rootSchedulingModes =
-            new Dictionary<ELogicSceneType, ERootSchedulingMode>();
-        private readonly Dictionary<int, IRootScheduler> _rootSchedulers =
-            new Dictionary<int, IRootScheduler>();
+        //private readonly ConcurrentQueue<Action> _ownerActions = new ConcurrentQueue<Action>();
+        private readonly Dictionary<ERootSchedulingMode, IRootScheduler> _rootSchedulers =
+            new Dictionary<ERootSchedulingMode, IRootScheduler>();
         private readonly object _schedulingLock = new object();
+        private RootSynchronizationContext _synchronizationContext = new RootSynchronizationContext();
         
         private int idGenerator = 10000000;
         
@@ -62,6 +70,10 @@ namespace Bliss
         public void Init()
         {
             _ownerThreadId = Environment.CurrentManagedThreadId;
+            _rootSchedulers.Add(ERootSchedulingMode.MainThread,
+                RootSchedulerFactory.Create(this, ERootSchedulingMode.MainThread, _ownerThreadId, ReportFatal));
+            _rootSchedulers.Add(ERootSchedulingMode.DedicatedThread,
+                RootSchedulerFactory.Create(this ,ERootSchedulingMode.DedicatedThread, _ownerThreadId, ReportFatal));
         }
 
         /// <summary>Whether the manager has irreversibly stopped normal Root work.</summary>
@@ -72,32 +84,6 @@ namespace Bliss
 
         /// <summary>Whether owner-thread fatal cleanup completed.</summary>
         public bool FatalCleanupCompleted => Volatile.Read(ref _fatalCleanupCompleted) != 0;
-
-        /// <summary>
-        /// Configures the fallback scheduling mode for Roots created without an explicit mode.
-        /// </summary>
-        /// <param name="sceneType">The single scene type whose Roots use the fallback mode.</param>
-        /// <param name="schedulingMode">The fallback owner scheduling mode.</param>
-        /// <exception cref="ArgumentException"><paramref name="sceneType"/> is not a single scene type.</exception>
-        /// <exception cref="ArgumentOutOfRangeException"><paramref name="schedulingMode"/> is unsupported.</exception>
-        /// <exception cref="InvalidOperationException">A Root has already been created.</exception>
-        public void ConfigureRootScheduling(ELogicSceneType sceneType, ERootSchedulingMode schedulingMode)
-        {
-            if (((long)sceneType & ((long)sceneType - 1L)) != 0)
-            {
-                throw new ArgumentException("Root scheduling requires one explicit scene type.", nameof(sceneType));
-            }
-            validateRootSchedulingMode(schedulingMode);
-            if (_children.Count != 0)
-            {
-                throw new InvalidOperationException("Root scheduling must be configured before Root creation.");
-            }
-
-            lock (_schedulingLock)
-            {
-                _rootSchedulingModes[sceneType] = schedulingMode;
-            }
-        }
 
         /// <summary>Runs a short publication action atomically with respect to fatal state transitions.</summary>
         /// <param name="action">The action to run while the manager is not stopping.</param>
@@ -148,7 +134,7 @@ namespace Bliss
             {
                 throw new ArgumentNullException(nameof(fatalCleanupHandler));
             }
-            if (_children.Count != 0 || _fatalFailureHandler != null)
+            if (getRootsSnapshot().Length != 0 || _fatalFailureHandler != null)
             {
                 throw new InvalidOperationException("Fatal lifecycle callbacks must be configured before Root creation.");
             }
@@ -189,38 +175,58 @@ namespace Bliss
                 schedulers = new List<IRootScheduler>(_rootSchedulers.Values);
                 foreach (IRootScheduler scheduler in schedulers)
                 {
-                    scheduler.Stop();
+                    scheduler.StopAll();
                 }
             }
 
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            bool allJoined = true;
             foreach (IRootScheduler scheduler in schedulers)
             {
-                if (!scheduler.Join(FATAL_CLEANUP_DEADLINE_MILLISECONDS))
+                int remaining = Math.Max(0, FATAL_CLEANUP_DEADLINE_MILLISECONDS - (int)Math.Min(stopwatch.ElapsedMilliseconds, int.MaxValue));
+                if (!scheduler.JoinAll(remaining))
                 {
-                    if (Log.Logger != null)
-                    {
-                        Log.Error($"Dedicated Root owner thread {scheduler.OwnerThreadId} did not exit before shutdown join timeout.");
-                    }
-                    foreach (Root root in new Dictionary<int, Root>(_children).Values)
-                    {
-                        if (root.SchedulingMode == ERootSchedulingMode.DedicatedThread)
-                        {
-                            return;
-                        }
-                    }
+                    allJoined = false;
                 }
             }
-
-            foreach (var kv in new Dictionary<int, Root>(_children))
+            if (!allJoined)
             {
-                kv.Value.Dispose();
+                Log.Error("One or more Dedicated Root owner threads did not exit before shutdown join timeout.");
+                return;
             }
-            _children.Clear();
-            _rootSchedulers.Clear();
+
+            foreach (Root root in getRootsSnapshot())
+            {
+                if (!root.IsDisposed)
+                {
+                    if (root.SchedulingMode == ERootSchedulingMode.DedicatedThread)
+                    {
+                        throw new InvalidOperationException($"Dedicated Root {root.Id} was not disposed on its owner.");
+                    }
+
+                    root.Dispose();
+                }
+            }
+            lock (_children)
+            {
+                _children.Clear();
+                _retiredRootIds.Clear();
+            }
+            lock (_schedulingLock)
+            {
+                _rootSchedulers.Clear();
+            }
         }
         
         internal void EarlyUpdate()
         {
+            AssertOwnerThread();
+            _synchronizationContext.Drain();
+            // while (_ownerActions.TryDequeue(out Action action))
+            // {
+            //     action();
+            // }
+
             if (completeFatalCleanupIfStopping())
             {
                 return;
@@ -232,6 +238,7 @@ namespace Bliss
         
         internal void Update()
         {
+            AssertOwnerThread();
             if (completeFatalCleanupIfStopping())
             {
                 return;
@@ -242,6 +249,7 @@ namespace Bliss
 
         internal void LateUpdate()
         {
+            AssertOwnerThread();
             if (completeFatalCleanupIfStopping())
             {
                 return;
@@ -252,6 +260,15 @@ namespace Bliss
 
         private RootFrameSnapshot _currentFrameSnapshot;
 
+        internal void AssertOwnerThread()
+        {
+            if (Environment.CurrentManagedThreadId != _ownerThreadId)
+            {
+                throw new InvalidOperationException(
+                    $"RootManager is owned by thread {_ownerThreadId}; current thread is {Environment.CurrentManagedThreadId}.");
+            }
+        }
+
         private static RootFrameSnapshot createFrameSnapshot()
         {
             TimeInfo timeInfo = TimeInfo.Instance;
@@ -261,65 +278,10 @@ namespace Bliss
 
         private void UpdateTiming(ERootUpdatePhase phase)
         {
-            int count = _updateQueue.Count;
-            for (int i = 0; i < count; i++)
+            foreach (var kv in _rootSchedulers)
             {
-                if (IsStopping)
-                {
-                    break;
-                }
-
-                var rootId =  _updateQueue.Dequeue();
-                var item  = Get(rootId);
-                
-                if (item == null)
-                {
-                    continue;
-                }
-
-                IRootScheduler scheduler;
-                lock (_schedulingLock)
-                {
-                    if (!_rootSchedulers.TryGetValue(rootId, out scheduler))
-                    {
-                        throw new InvalidOperationException($"Root {rootId} has no scheduler.");
-                    }
-                }
-
-                if (item.IsDisposed)
-                {
-                    continue;
-                }
-                
-                try
-                {
-                    scheduler.Dispatch(item, phase, _currentFrameSnapshot);
-                }
-                catch (Exception exception)
-                {
-                    if (item.InitializationState != ERootInitializationState.Unmanaged)
-                    {
-                        ReportFatal(exception);
-                    }
-
-                    throw;
-                }
-                finally
-                {
-                    // A propagated update failure must not silently remove a live Root from later frames.
-                    _updateQueue.Enqueue(rootId);
-                }
-            }
-
-            if (completeFatalCleanupIfStopping())
-            {
-                return;
-            }
-            
-            while (_addQueue.Count > 0)
-            {
-                var rootId =  _addQueue.Dequeue();
-                _updateQueue.Enqueue(rootId);
+                var scheduler = kv.Value;
+                scheduler.Dispatch(phase, _currentFrameSnapshot);
             }
         }
 
@@ -335,44 +297,25 @@ namespace Bliss
         }
 
 
-        /// <summary>Creates and initializes a Root without a Server initialization gate.</summary>
-        /// <param name="id">The Root identifier.</param>
-        /// <param name="zone">The Root zone.</param>
-        /// <param name="sceneType">The initialization handler's scene type.</param>
-        /// <param name="name">The Root name.</param>
-        /// <returns>The identifier after initialization succeeds.</returns>
-        public ETTask<int> Create(int id, int zone, ELogicSceneType sceneType, string name)
-        {
-            return Create(id, zone, sceneType, name, getRootSchedulingMode(sceneType), false);
-        }
-
-        /// <summary>Creates and initializes a Root, optionally gating its Server initialization.</summary>
-        /// <param name="id">The Root identifier.</param>
-        /// <param name="zone">The Root zone.</param>
-        /// <param name="sceneType">The initialization handler's scene type.</param>
-        /// <param name="name">The Root name.</param>
-        /// <param name="useInitializationGate">Whether to mount the initialization gate before invoking the handler.</param>
-        /// <returns>The identifier after initialization succeeds.</returns>
-        /// <exception cref="TaskAbortedException">The Server is stopping or initialization was canceled.</exception>
-        public ETTask<int> Create(int id, int zone, ELogicSceneType sceneType, string name,
-            bool useInitializationGate)
-        {
-            return Create(id, zone, sceneType, name, getRootSchedulingMode(sceneType), useInitializationGate);
-        }
-
-        /// <summary>Creates and initializes a Root using the specified owner scheduling mode.</summary>
-        /// <param name="id">The Root identifier.</param>
+        /// <summary>Creates and initializes a Root with a generated identifier and the specified scheduling mode.</summary>
         /// <param name="zone">The Root zone.</param>
         /// <param name="sceneType">The initialization handler's scene type.</param>
         /// <param name="name">The Root name.</param>
         /// <param name="schedulingMode">The owner scheduling mode for this Root.</param>
-        /// <returns>The identifier after initialization succeeds.</returns>
+        /// <param name="useInitializationGate">Whether to mount the Server initialization gate before invoking the handler.</param>
+        /// <returns>The generated identifier after initialization succeeds.</returns>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="schedulingMode"/> is unsupported.</exception>
-        public ETTask<int> Create(int id, int zone, ELogicSceneType sceneType, string name,
-            ERootSchedulingMode schedulingMode)
+        /// <exception cref="InvalidOperationException">Called from another thread, or the generated identifier is already registered or retiring.</exception>
+        /// <exception cref="TaskAbortedException">The Server is stopping or initialization was canceled.</exception>
+        public async ETTask<int> Create(int zone, ELogicSceneType sceneType, string name,
+            ERootSchedulingMode schedulingMode, bool useInitializationGate)
         {
-            return Create(id, zone, sceneType, name, schedulingMode, false);
+            AssertOwnerThread();
+            IRootScheduler rootScheduler = getRootScheduler(schedulingMode);
+            int id = Interlocked.Increment(ref idGenerator);
+            return await CreateRoot(id, zone, sceneType, name, rootScheduler, useInitializationGate);
         }
+
 
         /// <summary>Creates and initializes a Root using the specified owner scheduling mode.</summary>
         /// <param name="id">The Root identifier.</param>
@@ -383,104 +326,160 @@ namespace Bliss
         /// <param name="useInitializationGate">Whether to mount the Server initialization gate before invoking the handler.</param>
         /// <returns>The identifier after initialization succeeds.</returns>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="schedulingMode"/> is unsupported.</exception>
+        /// <exception cref="InvalidOperationException">Called from another thread, or <paramref name="id"/> is already registered or retiring.</exception>
         /// <exception cref="TaskAbortedException">The Server is stopping or initialization was canceled.</exception>
-        public ETTask<int> Create(int id, int zone, ELogicSceneType sceneType, string name,
-            ERootSchedulingMode schedulingMode, bool useInitializationGate)
+        public async ETTask<int> Create(int id, int zone, ELogicSceneType sceneType, string name,
+            ERootSchedulingMode schedulingMode = ERootSchedulingMode.MainThread, bool useInitializationGate = false)
         {
-            validateRootSchedulingMode(schedulingMode);
-            return createRoot(id, zone, sceneType, name, schedulingMode, useInitializationGate);
+            AssertOwnerThread();
+            IRootScheduler rootScheduler = getRootScheduler(schedulingMode);
+            return await CreateRoot(id, zone, sceneType, name, rootScheduler, useInitializationGate);
         }
 
-        private static void validateRootSchedulingMode(ERootSchedulingMode schedulingMode)
-        {
-            if (!Enum.IsDefined(typeof(ERootSchedulingMode), schedulingMode))
-            {
-                throw new ArgumentOutOfRangeException(nameof(schedulingMode), schedulingMode,
-                    "The Root scheduling mode is not supported.");
-            }
-        }
-
-        private ERootSchedulingMode getRootSchedulingMode(ELogicSceneType sceneType)
+        private IRootScheduler getRootScheduler(ERootSchedulingMode schedulingMode)
         {
             lock (_schedulingLock)
             {
-                return _rootSchedulingModes.TryGetValue(sceneType, out ERootSchedulingMode schedulingMode)
-                    ? schedulingMode
-                    : ERootSchedulingMode.MainThread;
+                if (_rootSchedulers.TryGetValue(schedulingMode, out IRootScheduler rootScheduler))
+                {
+                    return rootScheduler;
+                }
             }
+
+            if (Enum.IsDefined(typeof(ERootSchedulingMode), schedulingMode))
+            {
+                throw new InvalidOperationException("The Root scheduler is not available.");
+            }
+
+            throw new ArgumentOutOfRangeException(nameof(schedulingMode), schedulingMode, "Unsupported Root scheduling mode.");
         }
 
-        private async ETTask<int> createRoot(int id, int zone, ELogicSceneType sceneType, string name,
-            ERootSchedulingMode schedulingMode, bool useInitializationGate)
+        private async ETTask<int> CreateRoot(int id, int zone, ELogicSceneType sceneType, string name,
+            IRootScheduler rootScheduler, bool useInitializationGate)
         {
-            if (IsStopping)
-            {
-                throw new TaskAbortedException("Root creation was rejected because the Server is stopping.");
-            }
-
-            if (schedulingMode == ERootSchedulingMode.DedicatedThread)
-            {
-                return await createDedicated(id, zone, sceneType, name, useInitializationGate);
-            }
-
-            IRootScheduler scheduler = RootSchedulerFactory.Create(schedulingMode, id, name, _ownerThreadId,
-                ReportFatal);
             var root = new Root(id, zone, sceneType, name);
-            root.AssignScheduling(schedulingMode, scheduler.OwnerThreadId);
-            root.AssignActualOwnerThreadId(scheduler.ActualOwnerThreadId);
-            lock (_schedulingLock)
+            Log.Info($"======================== Start root[{root.Scene.Name}] with ID {id} ==========================");
+
+            
+            lock (_children)
             {
-                _rootSchedulers.Add(id, scheduler);
+                if (_retiredRootIds.Contains(id) || !_children.TryAdd(id, root))
+                {
+                    throw new InvalidOperationException($"Root {id} is already registered, initializing, or retiring.");
+                }
             }
-            _children.Add(id, root);
-            _addQueue.Enqueue(id);
+            
+            rootScheduler.AddRoot(id);
+            
             RootInitializationOperation initialization = null;
             if (useInitializationGate)
             {
                 initialization = new RootInitializationOperation(this, root);
-                _activeInitializations.Add(root, initialization);
+                lock (_activeInitializations)
+                {
+                    _activeInitializations.Add(root, initialization);
+                }
             }
             
+            long requestId = ++_nextRootCreationRequestId;
+            ETTask completion = ETTask.Create();
+            _pendingRootCreations.Add(requestId, completion);
             try
             {
-                if (useInitializationGate)
+                LogThreadInfo($"Step1:  Creating root[{root.Scene.Name}] with ID {id}");
+                
+                rootScheduler.Start(id, async (_) =>
                 {
-                    root.BeginInitialization();
-                }
+                    Exception failure = null;
+                    try
+                    {
+                        LogThreadInfo($"Step3:  Starting initialization for root[{root.Scene.Name}] with ID {id}");
+                        
+                        if (useInitializationGate)
+                        {
+                            root.BeginInitialization();
+                        }
+                        await EventSystem.Instance.Invoke<Invoke_RootInit, ETTask>((long)sceneType, new Invoke_RootInit()
+                        {
+                            Root = root,
+                            CancellationToken = initialization?.CancellationToken,
+                        });
 
-                Log.Info($"[{name}][{sceneType}]:Create Scene Id={id} Zone={zone}");
-                await EventSystem.Instance.Invoke<Invoke_RootInit, ETTask>((long)sceneType, new Invoke_RootInit()
-                {
-                    Root = root,
-                    CancellationToken = initialization?.CancellationToken,
-                });
+                        root.CompleteInitialization();
+                        LogThreadInfo($"Step4:  Completed initialization for root[{root.Scene.Name}] with ID {id}");
+                        
+                    }
+                    catch (Exception initException)
+                    {
+                        failure = initException;
+                        try
+                        {
+                            root.FailInitialization();
+                        }
+                        catch (Exception failureException)
+                        {
+                            failure = new AggregateException("Root initialization and failure handling both failed.",
+                                initException, failureException);
+                        }
+                    }
+
+                    _synchronizationContext.Post(_ => completeRootCreation(requestId, failure), null);
+                }, null);
+
+                LogThreadInfo($"Step2:  Awaiting initialization for root[{root.Scene.Name}] with ID {id}");
+                await completion;
+                LogThreadInfo($"Step6:  After awaiting initialization for root[{root.Scene.Name}] with ID {id}");
+                
+                
+                
                 if (initialization?.CancellationToken.IsCancel() == true)
                 {
                     throw new TaskAbortedException("Root initialization was canceled.", initialization.CancellationToken);
                 }
-
-                root.CompleteInitialization();
             }
-            catch (Exception exception)
+            catch (Exception e)
             {
-                root.FailInitialization();
                 if (useInitializationGate)
                 {
-                    ReportFatal(exception);
+                    ReportFatal(e);
                 }
 
                 throw;
             }
             finally
             {
+                _pendingRootCreations.Remove(requestId);
                 if (initialization != null)
                 {
+                    LogThreadInfo($"Step7:  completed finalization for root[{root.Scene.Name}] with ID {id}");
                     initialization.Complete();
-                    _activeInitializations.Remove(root);
+                    lock (_activeInitializations)
+                    {
+                        _activeInitializations.Remove(root);
+                    }
                 }
             }
-            
+
+            Log.Info($"======================== End root[{root.Scene.Name}] with ID {id} ==========================");
             return id;
+        }
+
+        private void completeRootCreation(long requestId, Exception failure)
+        {
+            AssertOwnerThread();
+            if (!_pendingRootCreations.Remove(requestId, out ETTask completion))
+            {
+                Log.Warning($"Discarded duplicate or late Root creation result for request {requestId}.");
+                return;
+            }
+
+            if (failure != null)
+            {
+                completion.SetException(failure);
+                return;
+            }
+
+            completion.SetResult();
         }
 
         private void CompleteFatalCleanupOnOwnerThread()
@@ -491,20 +490,40 @@ namespace Bliss
                 return;
             }
 
+            Log.Info($"[FatalCleanup]:Start Cleanup.");
+            
+            
+            Log.Info($"[FatalCleanup]:Start cancel active root initializations.");
+            
+            RootInitializationOperation[] activeInitializations;
+            lock (_activeInitializations)
+            {
+                activeInitializations = _activeInitializations.Values.ToArray();
+            }
+
             if (Interlocked.Exchange(ref _fatalCancellationRequested, 1) == 0)
             {
                 Volatile.Write(ref _fatalCancellationRequestedTimestamp, Stopwatch.GetTimestamp());
-                foreach (RootInitializationOperation initialization in _activeInitializations.Values.ToArray())
+                foreach (RootInitializationOperation initialization in activeInitializations)
                 {
-                    initialization.CancellationToken.Cancel();
+                    initialization.RequestCancellation();
                 }
+
+                // Same-owner cancellation posts initialization outcomes back to the manager.
+                _synchronizationContext.Drain();
             }
 
-            if (_activeInitializations.Count != 0)
+            lock (_activeInitializations)
             {
+                activeInitializations = _activeInitializations.Values.ToArray();
+            }
+            if (activeInitializations.Length != 0)
+            {
+                Log.Info($"[FatalCleanup]: Cancel active root initializations still incomplete.");
+                
                 if (FatalCancellationGraceExpired && Interlocked.Exchange(ref _fatalCancellationGraceWarningLogged, 1) == 0)
                 {
-                    foreach (RootInitializationOperation initialization in _activeInitializations.Values)
+                    foreach (RootInitializationOperation initialization in activeInitializations)
                     {
                         Log.Warning(
                             $"Root {initialization.Root.RootAddress} did not stop within the fatal cancellation grace period; resources remain live until process termination.");
@@ -514,12 +533,17 @@ namespace Bliss
                 return;
             }
 
+            Log.Info($"[FatalCleanup]: Cancel active root initializations completed.");
+            
+            
             if (Interlocked.CompareExchange(ref _fatalCleanupCompleted, 1, 0) != 0)
             {
+                Log.Info($"[FatalCleanup]: Cleanup Already Completed.");
                 return;
             }
 
-            foreach (Root root in new List<Root>(_children.Values))
+            Log.Info($"[FatalCleanup]: Remove Roots");
+            foreach (Root root in getRootsSnapshot())
             {
                 try
                 {
@@ -534,213 +558,65 @@ namespace Bliss
                 }
             }
 
+            Log.Info($"[FatalCleanup]: Remove Waiting Queues");
             _updateQueue.Clear();
-            _addQueue.Clear();
+            lock (_addQueue)
+            {
+                _addQueue.Clear();
+            }
+            
+            Log.Info($"[FatalCleanup]: Cleanup completed.");
             _fatalCleanupHandler?.Invoke();
         }
         
-        /// <summary>Creates and initializes a Root with a generated identifier and no Server gate.</summary>
-        /// <param name="zone">The Root zone.</param>
-        /// <param name="sceneType">The initialization handler's scene type.</param>
-        /// <param name="name">The Root name.</param>
-        /// <returns>The identifier after initialization succeeds.</returns>
-        public ETTask<int> Create(int zone, ELogicSceneType sceneType, string name)
-        {
-            return Create(zone, sceneType, name, getRootSchedulingMode(sceneType), false);
-        }
-
-        /// <summary>Creates and initializes a Root with a generated identifier.</summary>
-        /// <param name="zone">The Root zone.</param>
-        /// <param name="sceneType">The initialization handler's scene type.</param>
-        /// <param name="name">The Root name.</param>
-        /// <param name="useInitializationGate">Whether to mount the initialization gate before invoking the handler.</param>
-        /// <returns>The identifier after initialization succeeds.</returns>
-        public ETTask<int> Create(int zone, ELogicSceneType sceneType, string name,
-            bool useInitializationGate)
-        {
-            return Create(zone, sceneType, name, getRootSchedulingMode(sceneType), useInitializationGate);
-        }
-
-        /// <summary>Creates and initializes a Root with a generated identifier and the specified scheduling mode.</summary>
-        /// <param name="zone">The Root zone.</param>
-        /// <param name="sceneType">The initialization handler's scene type.</param>
-        /// <param name="name">The Root name.</param>
-        /// <param name="schedulingMode">The owner scheduling mode for this Root.</param>
-        /// <returns>The generated identifier after initialization succeeds.</returns>
-        /// <exception cref="ArgumentOutOfRangeException"><paramref name="schedulingMode"/> is unsupported.</exception>
-        public ETTask<int> Create(int zone, ELogicSceneType sceneType, string name,
-            ERootSchedulingMode schedulingMode)
-        {
-            return Create(zone, sceneType, name, schedulingMode, false);
-        }
-
-        /// <summary>Creates and initializes a Root with a generated identifier and the specified scheduling mode.</summary>
-        /// <param name="zone">The Root zone.</param>
-        /// <param name="sceneType">The initialization handler's scene type.</param>
-        /// <param name="name">The Root name.</param>
-        /// <param name="schedulingMode">The owner scheduling mode for this Root.</param>
-        /// <param name="useInitializationGate">Whether to mount the Server initialization gate before invoking the handler.</param>
-        /// <returns>The generated identifier after initialization succeeds.</returns>
-        /// <exception cref="ArgumentOutOfRangeException"><paramref name="schedulingMode"/> is unsupported.</exception>
-        /// <exception cref="TaskAbortedException">The Server is stopping or initialization was canceled.</exception>
-        public ETTask<int> Create(int zone, ELogicSceneType sceneType, string name,
-            ERootSchedulingMode schedulingMode, bool useInitializationGate)
-        {
-            validateRootSchedulingMode(schedulingMode);
-            int id = ++idGenerator;
-            return createRoot(id, zone, sceneType, name, schedulingMode, useInitializationGate);
-        }
-
-        private ETTask<int> createDedicated(int id, int zone, ELogicSceneType sceneType, string name,
-            bool useInitializationGate)
-        {
-            int callerThreadId = Environment.CurrentManagedThreadId;
-            SynchronizationContext callerContext = SynchronizationContext.Current;
-            ETTask<int> result = ETTask<int>.Create();
-            IRootScheduler rootScheduler = RootSchedulerFactory.Create(ERootSchedulingMode.DedicatedThread,
-                id, name, callerThreadId, ReportFatal);
-            if (rootScheduler is not IRootWorkerScheduler scheduler)
-            {
-                throw new InvalidOperationException("Dedicated scheduling requires a worker scheduler.");
-            }
-            lock (_schedulingLock)
-            {
-                _rootSchedulers.Add(id, scheduler);
-            }
-
-            try
-            {
-                scheduler.Start(() => initializeDedicated(scheduler, id, zone, sceneType, name,
-                    useInitializationGate, callerThreadId, callerContext, result));
-            }
-            catch
-            {
-                lock (_schedulingLock)
-                {
-                    _rootSchedulers.Remove(id);
-                }
-                throw;
-            }
-            return result;
-        }
-
-        private async void initializeDedicated(IRootWorkerScheduler scheduler, int id, int zone,
-            ELogicSceneType sceneType, string name, bool useInitializationGate, int callerThreadId,
-            SynchronizationContext callerContext, ETTask<int> result)
-        {
-            Root root = null;
-            RootInitializationOperation initialization = null;
-            try
-            {
-                root = new Root(id, zone, sceneType, name);
-                root.AssignScheduling(ERootSchedulingMode.DedicatedThread, scheduler.OwnerThreadId);
-                root.AssignActualOwnerThreadId(scheduler.ActualOwnerThreadId);
-                scheduler.SetRoot(root);
-                lock (_children)
-                {
-                    _children.Add(id, root);
-                }
-                lock (_addQueue)
-                {
-                    _addQueue.Enqueue(id);
-                }
-
-                if (useInitializationGate)
-                {
-                    initialization = new RootInitializationOperation(this, root);
-                    lock (_activeInitializations)
-                    {
-                        _activeInitializations.Add(root, initialization);
-                    }
-                    root.BeginInitialization();
-                }
-
-                await EventSystem.Instance.Invoke<Invoke_RootInit, ETTask>((long)sceneType,
-                    new Invoke_RootInit
-                    {
-                        Root = root,
-                        CancellationToken = initialization?.CancellationToken,
-                    });
-                if (initialization?.CancellationToken.IsCancel() == true)
-                {
-                    throw new TaskAbortedException("Root initialization was canceled.",
-                        initialization.CancellationToken);
-                }
-                root.CompleteInitialization();
-                initialization?.Complete();
-
-                postTaskResult(callerThreadId, callerContext, result, id, null);
-            }
-            catch (Exception exception)
-            {
-                root?.FailInitialization();
-                if (useInitializationGate)
-                {
-                    initialization?.Complete();
-                    lock (_activeInitializations)
-                    {
-                        _activeInitializations.Remove(root);
-                    }
-                    lock (_children)
-                    {
-                        _children.Remove(id);
-                    }
-                    ReportFatal(exception);
-                }
-                postTaskResult(callerThreadId, callerContext, result, id, exception);
-            }
-        }
-
-        private static void postTaskResult(int callerThreadId, SynchronizationContext callerContext,
-            ETTask<int> result, int id, Exception exception)
-        {
-            Action complete = () =>
-            {
-                if (exception == null)
-                {
-                    result.SetResult(id);
-                }
-                else
-                {
-                    result.SetException(exception);
-                }
-            };
-
-            if (Environment.CurrentManagedThreadId == callerThreadId || callerContext == null)
-            {
-                complete();
-            }
-            else
-            {
-                callerContext.Post(static state => ((Action)state)(), complete);
-            }
-        }
-
-        /// <summary>Stops and removes a Root by identifier.</summary>
+        /// <summary>Stops and removes a Root; its identifier remains reserved until scheduler cleanup.</summary>
         /// <param name="id">The registered Root identifier.</param>
         public void Remove(int id)
         {
-            IRootScheduler scheduler;
-            lock (_schedulingLock)
+            var root = Get(id);
+            if (root != null)
             {
-                _rootSchedulers.TryGetValue(id, out scheduler);
-            }
-            if (scheduler != null)
-            {
-                scheduler.Stop();
-                if (!scheduler.Join(FATAL_CLEANUP_DEADLINE_MILLISECONDS))
+                IRootScheduler scheduler;
+                lock (_schedulingLock)
+                {
+                    scheduler = _rootSchedulers[root.SchedulingMode];
+                }
+                scheduler.Stop(id);
+                if (!scheduler.Join(id, FATAL_CLEANUP_DEADLINE_MILLISECONDS))
                 {
                     Log.Error($"Dedicated Root {id} did not exit before shutdown join timeout.");
                     return;
                 }
-                lock (_schedulingLock)
+
+                if (!root.IsDisposed)
                 {
-                    _rootSchedulers.Remove(id);
+                    if (root.SchedulingMode == ERootSchedulingMode.DedicatedThread)
+                    {
+                        throw new InvalidOperationException($"Dedicated Root {id} was not disposed on its owner.");
+                    }
+
+                    root.Dispose();
+                }
+                lock (_children)
+                {
+                    if (_children.TryGetValue(id, out Root current) && ReferenceEquals(root, current))
+                    {
+                        _retiredRootIds.Add(id);
+                        _children.Remove(id, out _);
+                        scheduler.Retire(id);
+                    }
                 }
             }
-            if (_children.Remove(id, out var root))
+        }
+
+        internal void completeRootRetirement(int id)
+        {
+            lock (_children)
             {
-                root.Dispose();
+                if (!_retiredRootIds.Remove(id))
+                {
+                    throw new InvalidOperationException($"Root {id} is not awaiting scheduler retirement.");
+                }
             }
         }
 
@@ -749,14 +625,31 @@ namespace Bliss
         /// <returns>The registered Root, or null if it is absent.</returns>
         public Root Get(int id)
         {
-            _children.TryGetValue(id, out var root);
-            return root;
+            lock (_children)
+            {
+                _children.TryGetValue(id, out var root);
+                return root;
+            }
+        }
+
+        private Root[] getRootsSnapshot()
+        {
+            lock (_children)
+            {
+                return _children.Values.ToArray();
+            }
+        }
+        
+        private void LogThreadInfo(string msg)
+        {
+            Log.Info($"{msg} t={Thread.CurrentThread.ManagedThreadId} pool={Thread.CurrentThread.IsThreadPoolThread} ctx={SynchronizationContext.Current?.GetType().Name ?? "null"}");
         }
 
         private sealed class RootInitializationOperation
         {
             private readonly RootManager _manager;
             private readonly Root _root;
+            private readonly SynchronizationContext _ownerContext;
             private int _isComplete;
             // This timer reports fatal timeout independently of Root updates, which initialization may stall.
             private readonly System.Threading.Timer _timeoutTimer;
@@ -765,6 +658,7 @@ namespace Bliss
             {
                 _manager = manager;
                 _root = root;
+                _ownerContext = root.RootContext;
                 CancellationToken = new ETCancellationToken();
                 _timeoutTimer = new System.Threading.Timer(onTimeout, this, ROOT_INITIALIZATION_TIMEOUT_MILLISECONDS,
                     Timeout.Infinite);
@@ -772,6 +666,28 @@ namespace Bliss
 
             public ETCancellationToken CancellationToken { get; }
             public Root Root => _root;
+
+            public void RequestCancellation()
+            {
+                if (_ownerContext == null)
+                {
+                    throw new InvalidOperationException($"Root {_root.Id} has no owner context for cancellation.");
+                }
+
+                if (Environment.CurrentManagedThreadId == _root.OwnerThreadId)
+                {
+                    RootOwnerSynchronizationContext.Run(_ownerContext, CancellationToken.Cancel);
+                    return;
+                }
+
+                if (_manager.getRootScheduler(_root.SchedulingMode) is DedicatedThreadScheduler dedicatedScheduler)
+                {
+                    dedicatedScheduler.requestInitializationCancellation(_root.Id, CancellationToken);
+                    return;
+                }
+
+                _ownerContext.Post(_ => CancellationToken.Cancel(), null);
+            }
 
             public void Complete()
             {

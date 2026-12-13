@@ -25,7 +25,8 @@ namespace Bliss
                 Log.Logger = new NLogger(Options.Instance.AppName, Options.Instance.Process, 0);
                 Log.LogLevel = Options.Instance.LogLevel;
                 ETTask.ExceptionHandler += Log.Error;
-                Log.Debug($"Use Logger:{Log.Logger.GetType()}"); 
+                Log.Info($"Use Logger:{Log.Logger.GetType()}"); 
+                Log.Info($"Process:{Options.Instance.Process}"); 
 
                 TimeInfo.Instance.Init();
                 rootManager = World.Instance.AddSingleton<RootManager>();

@@ -38,16 +38,16 @@ namespace ET
         {
             HashSet<Action> runActions = this.actions;
             this.actions = null;
-            try
+            foreach (Action action in runActions)
             {
-                foreach (Action action in runActions)
+                try
                 {
                     action.Invoke();
                 }
-            }
-            catch (Exception e)
-            {
-                ETTask.ExceptionHandler.Invoke(e);
+                catch (Exception e)
+                {
+                    ETTask.ExceptionHandler.Invoke(e);
+                }
             }
         }
     }

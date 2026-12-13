@@ -108,11 +108,6 @@ namespace Bliss
         {
             foreach (SystemGroup systemGroup in _frameGroups)
             {
-                if (root != null && (gate == null || gate.IsDisposed))
-                {
-                    gate = root.GetInitializationGate();
-                }
-
                 if (root?.InitializationState == ERootInitializationState.Failed
                     && (gate == null || !gate.AllowsSystemAfterFailure(systemGroup.SystemType)))
                 {

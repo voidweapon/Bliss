@@ -29,7 +29,11 @@ dotnet test Bliss.ProjectRule/Bliss.ProjectRule.Test/Bliss.ProjectRule.Test.cspr
 
 仅在依赖已恢复且未改变时追加 `--no-restore`；不要使用 `--no-build` 验证可能过期的产物。确认测试实际被发现并执行，过滤后零测试不能作为行为通过的证据。需要保存报告时使用 `--logger "trx;LogFileName=..." --results-directory <本次专用目录>`，将结果留在 Git 忽略目录或仓库外。
 
+`MoverIntegrationTests` 保持同一 NUnit fixture，以 partial 文件按迁移、移动、物理、Root 调度/生命周期、消息和测试支持划分；共享 SetUp/TearDown 仍在主文件。集成套件共用 `IntegrationRootTestHelper`：`createManualRoot` 创建未注册调度器、由当前线程拥有的 Unmanaged MainThread Root，调用者负责同线程更新和释放；`completeRootCreation` 通过完整 World EarlyUpdate/Update/LateUpdate 帧等待已有 `RootManager.Create` 任务，超时断言失败并原样传播任务异常。观察 Initializing 或失败过程的测试仍须自行驱动异步过程，不使用该方法强制等待就绪。
+
 ## 现有组合检查
+
+单元与集成测试工程均链接 `Bliss.UnitTest/RootTestHelper.cs`。`RootTestHelper.createManualRoot` 共用手工 Root 构造、当前线程 owner 绑定及构造失败清理；不注册 RootManager/scheduler，不运行 Init，也不改变 Ready gate。单元测试直接调用该方法，集成测试经 `IntegrationRootTestHelper.createManualRoot` 转发；更新和释放仍由调用者在同一线程执行。
 
 macOS / Linux 或具备相应工具的 Bash 环境已有组合入口；从仓库根目录执行：
 

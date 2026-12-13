@@ -93,4 +93,15 @@ namespace Bliss.ProjectRule.Analyzer
                 true,
                 DESCRIPTION);
     }
+
+    public static class ETTaskThreadPoolAnalyzerRule
+    {
+        public static readonly DiagnosticDescriptor Rule =
+            new DiagnosticDescriptor(DiagnosticIds.ETTASK_THREAD_POOL_RULE_ID,
+                "ETTask owner thread",
+                "Do not complete an owner-bound ETTask from a thread-pool callback",
+                DiagnosticCategories.Project,
+                DiagnosticSeverity.Error,
+                true);
+    }
 }

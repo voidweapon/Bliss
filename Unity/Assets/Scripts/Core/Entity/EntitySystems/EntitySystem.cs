@@ -153,12 +153,11 @@ namespace Bliss
 
         public void EarlyUpdate()
         {
-            RootInitializationGateComponent gate = _root?.GetInitializationGate();
             _updateScheduler.BeginFrame();
             _updateScheduler.Update(
                 (ESystemUpdateGroup)SystemUpdateGroupRange.FIRST_EARLY_UPDATE,
                 ESystemUpdateGroup.EarlyUpdate,
-                _root, gate);
+                _root, _root?.GetInitializationGate());
         }
 
         public void Update()

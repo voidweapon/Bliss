@@ -20,6 +20,7 @@ public sealed partial class ServerProcess : Luban.BeanBase
         Id = _buf.GetProperty("id").GetInt32();
         MachineId = _buf.GetProperty("MachineId").GetInt32();
         Port = _buf.GetProperty("Port").GetInt32();
+        IsTest = _buf.GetProperty("IsTest").GetBoolean();
     }
 
     public static ServerProcess DeserializeServerProcess(JsonElement _buf)
@@ -28,7 +29,7 @@ public sealed partial class ServerProcess : Luban.BeanBase
     }
 
     /// <summary>
-    /// 这是id
+    /// 这是id(进程ID)
     /// </summary>
     public readonly int Id;
     public readonly int MachineId;
@@ -36,6 +37,10 @@ public sealed partial class ServerProcess : Luban.BeanBase
     /// 端口
     /// </summary>
     public readonly int Port;
+    /// <summary>
+    /// 是否测试用
+    /// </summary>
+    public readonly bool IsTest;
    
     public const int __ID__ = 1464767884;
     public override int GetTypeId() => __ID__;
@@ -50,6 +55,7 @@ public sealed partial class ServerProcess : Luban.BeanBase
         + "id:" + Id + ","
         + "MachineId:" + MachineId + ","
         + "Port:" + Port + ","
+        + "IsTest:" + IsTest + ","
         + "}";
     }
 }

@@ -6,7 +6,8 @@
     "SceneType": "Realm",
     "Name": "Realm",
     "OuterPort": 30300,
-    "RootSchedulingMode": 0
+    "RootSchedulingMode": 0,
+    "IsTest": false
   },
   {
     "id": 2,
@@ -15,7 +16,8 @@
     "SceneType": "Location",
     "Name": "Location",
     "OuterPort": 30301,
-    "RootSchedulingMode": 0
+    "RootSchedulingMode": 0,
+    "IsTest": false
   },
   {
     "id": 3,
@@ -24,7 +26,8 @@
     "SceneType": "Gate",
     "Name": "Gate1",
     "OuterPort": 30302,
-    "RootSchedulingMode": 0
+    "RootSchedulingMode": 0,
+    "IsTest": false
   },
   {
     "id": 4,
@@ -33,7 +36,8 @@
     "SceneType": "Gate",
     "Name": "Gate2",
     "OuterPort": 30303,
-    "RootSchedulingMode": 0
+    "RootSchedulingMode": 0,
+    "IsTest": false
   },
   {
     "id": 5,
@@ -42,6 +46,57 @@
     "SceneType": "Map",
     "Name": "Map",
     "OuterPort": 0,
-    "RootSchedulingMode": 0
+    "RootSchedulingMode": 0,
+    "IsTest": false
+  },
+  {
+    "id": 6,
+    "Process": 9999,
+    "Zone": 9999,
+    "SceneType": "Realm",
+    "Name": "Realm_Test",
+    "OuterPort": 40300,
+    "RootSchedulingMode": 1,
+    "IsTest": true
+  },
+  {
+    "id": 7,
+    "Process": 9999,
+    "Zone": 9999,
+    "SceneType": "Location",
+    "Name": "Location_Test",
+    "OuterPort": 40301,
+    "RootSchedulingMode": 1,
+    "IsTest": true
+  },
+  {
+    "id": 8,
+    "Process": 9999,
+    "Zone": 9999,
+    "SceneType": "Gate",
+    "Name": "Gate1_Test",
+    "OuterPort": 40302,
+    "RootSchedulingMode": 1,
+    "IsTest": true
+  },
+  {
+    "id": 9,
+    "Process": 9999,
+    "Zone": 9999,
+    "SceneType": "Gate",
+    "Name": "Gate2_Test",
+    "OuterPort": 40303,
+    "RootSchedulingMode": 1,
+    "IsTest": true
+  },
+  {
+    "id": 10,
+    "Process": 9999,
+    "Zone": 9999,
+    "SceneType": "Map",
+    "Name": "Map_Test",
+    "OuterPort": 0,
+    "RootSchedulingMode": 1,
+    "IsTest": true
   }
 ]

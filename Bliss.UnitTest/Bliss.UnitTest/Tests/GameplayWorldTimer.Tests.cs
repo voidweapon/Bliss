@@ -71,7 +71,7 @@ public class GameplayWorldTimerTests
         _entitySystemManager = new EntitySystemManager();
         _entitySystemManager.Init();
         _entitySystemManager.Register();
-        _root = new Root(ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(GameplayWorldTimerTests));
+        _root = RootTestHelper.createManualRoot(ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(GameplayWorldTimerTests));
         _eventSystem = new EventSystem();
         _eventSystem.Init();
         _eventSystem.Register();
