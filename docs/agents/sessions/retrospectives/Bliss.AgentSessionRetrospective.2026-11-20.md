@@ -24,6 +24,8 @@
 
 **状态（2026-11-20）：** 已将工作区审查流程写入项目文档 `docs/agents/workflows/Bliss.WorktreeCodeReviewWorkflow.md`，并在根 `AGENTS.md` 添加导航；用户目录中的第三方技能保持未修改。临时 Git 仓库验证覆盖暂存与未暂存改动、显式选择的未跟踪文件、重命名、删除、空范围和范围外排除。
 
+**状态（2026-12-13）：** 已实施。2026-12-13 复核：工作区审查流程仍在 `docs/agents/workflows/Bliss.WorktreeCodeReviewWorkflow.md`，第三方技能未修改。
+
 ### 2. 高：已有检查缺少自动执行入口
 
 **证据：** 仓库已有分析器、服务端单元与 gameplay 集成测试，以及客户端和服务端的 Core 程序集依赖边界测试。复盘时未发现仓库内的 CI 工作流；本地 Git hooks 只有示例文件，且没有配置 `core.hooksPath`。该观察不代表已核实组织级或外部 CI 配置。
@@ -41,6 +43,8 @@
 
 **状态（2026-11-20）：** 已达成首阶段 CI 设计共识，采用公开仓库和必需的 .NET 状态检查；范围与取舍见 [ADR-0001](../../../adr/0001-public-repository-for-required-dotnet-ci.md)。仓库可见性和 CI 工作流尚未更改。
 
+**状态（2026-12-13）：** 已实施。2026-12-13 复核：仓库已 PUBLIC；ruleset `Main Branch Merge Rule`（id 27744209）作用于默认分支并要求 `.NET build and test` 状态检查，`.NET CI` 在 PR/push 上运行成功。
+
 ### 3. 中：性能实验记录仍依赖人工
 
 **证据：** 已有性能敏感工作流程，但本轮部分路径没有修改前的可比基线，运行配置或准备阶段也发生变化，无法据此判断性能变化。
@@ -53,6 +57,8 @@
 
 **状态（2026-11-20）：** 已达成设计共识，尚未实施。正式比较将通过 `BlissBenchMark` 统一 CLI 进行，探索性运行仍可直接使用 BenchmarkDotNet；正式和快速配置分开。入口记录代码版本、工作区差异标识、负载、参数、BenchmarkDotNet 配置及运行环境。原始结果留在忽略的本地 artifacts，正式结论写入项目文档。比较必须显式指定基线并校验条件；不匹配或没有可比基线时，不生成性能提升/回归结论。性能实验按需手动运行，不纳入常规 PR CI。
 
+**状态（2026-12-13）：** 已实施。2026-12-13 复核：`BlissBenchMark` 提供 explore/run 两个 CLI 入口，正式运行强制固定配置并写 manifest 与环境信息。
+
 ### 4. 中：普通 Release 构建会修改被跟踪的分析器 DLL
 
 **证据：** `Bliss.ProjectRule/Bliss.ProjectRule/Bliss.ProjectRule.csproj` 的 `CustomAfterBuild` 在 Release 构建后自动复制 DLL 到 `Unity/Assets/CodeAnalyzer/Bliss.ProjectRule.dll`。本轮基准构建多次触发该副作用，需要人工比对产物再恢复。
@@ -62,6 +68,8 @@
 **验收：** 普通验证不修改被跟踪的 Unity 分析器 DLL；显式发布仍能生成并更新正确产物。检查运行前后的工作区差异，保留用户原有修改。
 
 **状态（2026-11-20）：** 已通过 #16 将 DLL 发布改为显式目标；#21 在 `.github/workflows/dotnet-ci.yml` 增加分析器源码及其链接输入的变更检测。只有相关输入变更时，CI 才以 Release 配置构建引用分析器源码的 Server，并显式发布 DLL，与检出时的 Unity DLL 精确比较；不一致即失败，不提交或推送生成内容。Unity Editor 编译仍不在此流程内。
+
+**状态（2026-12-13）：** 已实施。2026-12-13 复核：`PublishUnityAnalyzer` 为显式目标且要求 Release；CI 比对发布 DLL 的版本一致性。
 
 ### 5. 中：技能加载失败被过早解释为未安装
 
@@ -75,6 +83,8 @@
 
 **状态（2026-11-20）：** 已达成文档级补足共识，尚未实施。排错结果将明确区分工具未识别、定义不存在和依赖不可用；保留先实际加载、再按目录查找定义/索引和依赖、依赖失败则停止的流程。不修改用户目录或第三方 skill，也不新增自动诊断工具。
 
+**状态（2026-12-13）：** 已实施。2026-12-13 复核：`docs/agents/workflows/Bliss.AgentSkillTroubleshooting.md` 已区分工具未识别、定义不存在、读取/加载失败。
+
 ### 6. 中：规范重复，已有指南缺少明确入口
 
 **证据：** 根目录、Server、Unity 的 `AGENTS.md` 重复维护通用规范，部分命名例外不一致。客户端处理指南已存在，但这些入口文件中缺少明确的触发式导航。用户在会话中补充了 Entity/System 分工及避免闭包、lambda 的偏好。
@@ -86,6 +96,8 @@
 **当前部分完成：** Entity/System 与回调约定已写入根 `CODING_STANDARDS.md`，并有根 `AGENTS.md` 导航；未统一其余历史规范或新增分析器规则。
 
 **后续共识（2026-11-20）：** 通用代码规范统一归入根 `CODING_STANDARDS.md`；根、Server、Unity 的 `AGENTS.md` 保留目录信息、导航及代理工作流规则。保留 `_lowerCamelCase` 私有字段和框架事件/调用处理器命名两项例外。规范适用于新增和修改的代码，不借此批量清理历史代码；本项先做文档归并，不扩展 analyzer。尚未实施。
+
+**状态（2026-12-13）：** 部分。2026-12-13 复核：根 `CODING_STANDARDS.md` 已是共享规范唯一来源，Server/Unity `AGENTS.md` 只保留结构与工作流；但三条 `AGENTS.md` 仍重复同一条检查要求，历史规范未逐条核对。
 
 ## 新会话接续方式
 

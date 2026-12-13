@@ -6,7 +6,7 @@
 
 ## 总览
 
-- 候选 21 条：未实施 13、部分 1、未标注 5、已实施 2；需复核 11 条。
+- 候选 21 条：未实施 11、部分 5、已实施 5；需复核 0 条。
 
 ## 明细
 
@@ -16,23 +16,23 @@
 | [ENV-2026-12-13-02](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 高：机械规范仍在靠人工双轴审查兜底 | 高 | 未实施 | 2026-12-13 |  | 未实施。 |
 | [ENV-2026-12-13-03](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 高：成本不可见，预算口径分裂并打断任务 | 高 | 未实施 | 2026-12-13 |  | 未实施。 |
 | [ENV-2026-12-13-04](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 高：审批密度过高，同一路径重复授权 | 高 | 未实施 | 2026-12-13 |  | 未实施。 |
-| [ENV-2026-11-20-02](Bliss.AgentSessionRetrospective.2026-11-20.md) | 高：已有检查缺少自动执行入口 | 高 | 未实施 | 2026-11-20 | 需复核 | 已达成首阶段 CI 设计共识，采用公开仓库和必需的 .NET 状态检查；范围与取舍见 ADR-0001。仓库可见性和 CI 工作流尚未更改。 |
+| [ENV-2026-11-27-02](Bliss.AgentSessionRetrospective.2026-11-27.md) | 高：处理构建中的依赖安全公告 | 高 | 未实施 | 2026-12-13 |  | 未实施。2026-12-13 复核：Bliss.ProjectRule 与 Tools/ProtoGenerator 仍引用 Scriban 6.2.1，NU… |
 | [ENV-2026-12-13-05](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 中高：测试默认全量，夹具缺陷反复拖时间 | 中高 | 未实施 | 2026-12-13 |  | 未实施。 |
 | [ENV-2026-12-13-06](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 中高：大文件与审查快照整读 | 中高 | 未实施 | 2026-12-13 |  | 未实施。 |
 | [ENV-2026-12-13-07](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 中高：设计到实施缺判据文件 | 中高 | 未实施 | 2026-12-13 |  | 未实施（#50 交接文档的四段结构已是可用雏形，turn 815 实证有效）。 |
 | [ENV-2026-12-13-08](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 中：提问密度过高，判断权形式上移 | 中 | 未实施 | 2026-12-13 |  | 未实施。 |
 | [ENV-2026-12-13-10](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 中：技能与工具索引不一致 | 中 | 未实施 | 2026-12-13 |  | 未实施（排错流程已有，工具未改）。 |
-| [ENV-2026-11-20-03](Bliss.AgentSessionRetrospective.2026-11-20.md) | 中：性能实验记录仍依赖人工 | 中 | 未实施 | 2026-11-20 | 需复核 | 已达成设计共识，尚未实施。正式比较将通过 BlissBenchMark 统一 CLI 进行，探索性运行仍可直接使用 BenchmarkDotNet；正式和快速… |
-| [ENV-2026-11-20-05](Bliss.AgentSessionRetrospective.2026-11-20.md) | 中：技能加载失败被过早解释为未安装 | 中 | 未实施 | 2026-11-20 | 需复核 | 已达成文档级补足共识，尚未实施。排错结果将明确区分工具未识别、定义不存在和依赖不可用；保留先实际加载、再按目录查找定义/索引和依赖、依赖失败则停止的流程。不修… |
-| [ENV-2026-11-27-05](Bliss.AgentSessionRetrospective.2026-11-27.md) | 待评估：提取测试与性能工程的重复逻辑 | 待评估 | 未实施 | 2026-11-27 | 需复核 | 未实施 |
+| [ENV-2026-11-27-03](Bliss.AgentSessionRetrospective.2026-11-27.md) | 中：保护不可热更新程序集的二进制接口 | 中 | 未实施 | 2026-12-13 |  | 未实施。2026-12-13 复核：未发现 ApiCompat 或公共接口基线的自动化兼容性检查；#37 期间的签名测试未形成通用机制。 |
+| [ENV-2026-11-27-01](Bliss.AgentSessionRetrospective.2026-11-27.md) | 高：验证启动窗口的消息和失败行为 | 高 | 部分 | 2026-12-13 |  | 部分。#38/#39/#40 已关闭；仓库仍无 Server E2E 工程，真实进程退出码与 watchdog 证据未实现。 |
 | [ENV-2026-12-13-09](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 中：启动/恢复重读，AGENTS.md 承载过多流程 | 中 | 部分 | 2026-12-13 |  | 部分（12-13 已拆分大任务工作流；「仅恢复必需项」清单未做）。 |
-| [ENV-2026-11-27-01](Bliss.AgentSessionRetrospective.2026-11-27.md) | 高：验证启动窗口的消息和失败行为 | 高 | 未标注 | - | 需复核 |  |
-| [ENV-2026-11-27-02](Bliss.AgentSessionRetrospective.2026-11-27.md) | 高：处理构建中的依赖安全公告 | 高 | 未标注 | - | 需复核 |  |
-| [ENV-2026-11-27-03](Bliss.AgentSessionRetrospective.2026-11-27.md) | 中：保护不可热更新程序集的二进制接口 | 中 | 未标注 | - | 需复核 |  |
-| [ENV-2026-11-27-04](Bliss.AgentSessionRetrospective.2026-11-27.md) | 中：降低工作区审查和边界验证的重复成本 | 中 | 未标注 | - | 需复核 |  |
-| [ENV-2026-11-20-06](Bliss.AgentSessionRetrospective.2026-11-20.md) | 中：规范重复，已有指南缺少明确入口 | 中 | 未标注 | - | 需复核 |  |
-| [ENV-2026-11-20-01](Bliss.AgentSessionRetrospective.2026-11-20.md) | 高：审查流程与提交审批不匹配 | 高 | 已实施 | 2026-11-20 | 需复核 | 已将工作区审查流程写入项目文档 docs/agents/workflows/Bliss.WorktreeCodeReviewWorkflow.md，并在根 A… |
-| [ENV-2026-11-20-04](Bliss.AgentSessionRetrospective.2026-11-20.md) | 中：普通 Release 构建会修改被跟踪的分析器 DLL | 中 | 已实施 | 2026-11-20 | 需复核 | 已通过 #16 将 DLL 发布改为显式目标；#21 在 .github/workflows/dotnet-ci.yml 增加分析器源码及其链接输入的变更检测… |
+| [ENV-2026-11-27-04](Bliss.AgentSessionRetrospective.2026-11-27.md) | 中：降低工作区审查和边界验证的重复成本 | 中 | 部分 | 2026-12-13 |  | 部分。Tools/CodeReview/ 已有 review_snapshot.py、review_log.py、check-local.sh；按审查流程的三… |
+| [ENV-2026-11-20-06](Bliss.AgentSessionRetrospective.2026-11-20.md) | 中：规范重复，已有指南缺少明确入口 | 中 | 部分 | 2026-12-13 |  | 部分。2026-12-13 复核：根 CODING_STANDARDS.md 已是共享规范唯一来源，Server/Unity AGENTS.md 只保留结构与… |
+| [ENV-2026-11-27-05](Bliss.AgentSessionRetrospective.2026-11-27.md) | 待评估：提取测试与性能工程的重复逻辑 | 待评估 | 部分 | 2026-12-13 |  | 部分。2026-12-12 抽出 IntegrationRootTestHelper 与 RootTestHelper，测试侧重复减少；基准侧重复未核实、未处… |
+| [ENV-2026-11-20-01](Bliss.AgentSessionRetrospective.2026-11-20.md) | 高：审查流程与提交审批不匹配 | 高 | 已实施 | 2026-12-13 |  | 已实施。2026-12-13 复核：工作区审查流程仍在 docs/agents/workflows/Bliss.WorktreeCodeReviewWorkf… |
+| [ENV-2026-11-20-02](Bliss.AgentSessionRetrospective.2026-11-20.md) | 高：已有检查缺少自动执行入口 | 高 | 已实施 | 2026-12-13 |  | 已实施。2026-12-13 复核：仓库已 PUBLIC；ruleset Main Branch Merge Rule（id 27744209）作用于默认分支… |
+| [ENV-2026-11-20-03](Bliss.AgentSessionRetrospective.2026-11-20.md) | 中：性能实验记录仍依赖人工 | 中 | 已实施 | 2026-12-13 |  | 已实施。2026-12-13 复核：BlissBenchMark 提供 explore/run 两个 CLI 入口，正式运行强制固定配置并写 manifest… |
+| [ENV-2026-11-20-04](Bliss.AgentSessionRetrospective.2026-11-20.md) | 中：普通 Release 构建会修改被跟踪的分析器 DLL | 中 | 已实施 | 2026-12-13 |  | 已实施。2026-12-13 复核：PublishUnityAnalyzer 为显式目标且要求 Release；CI 比对发布 DLL 的版本一致性。 |
+| [ENV-2026-11-20-05](Bliss.AgentSessionRetrospective.2026-11-20.md) | 中：技能加载失败被过早解释为未安装 | 中 | 已实施 | 2026-12-13 |  | 已实施。2026-12-13 复核：docs/agents/workflows/Bliss.AgentSkillTroubleshooting.md 已区分工… |
 
 ## 维护
 
