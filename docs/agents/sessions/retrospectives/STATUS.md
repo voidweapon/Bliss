@@ -38,7 +38,7 @@
 | [ENV-2026-11-27-03](Bliss.AgentSessionRetrospective.2026-11-27.md) | 中：保护不可热更新程序集的二进制接口 | 未实施 | 2026-12-13 | 未实施。2026-12-13 复核：未发现 ApiCompat 或公共接口基线的自动化兼容性检查；#37 期间的签名测试未形成通用机制。 |
 | [ENV-2026-12-13-09](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 中：启动/恢复重读，AGENTS.md 承载过多流程 | 部分 | 2026-12-13 | 部分（12-13 已拆分大任务工作流；「仅恢复必需项」清单未做）。 |
 | [ENV-2026-11-27-04](Bliss.AgentSessionRetrospective.2026-11-27.md) | 中：降低工作区审查和边界验证的重复成本 | 部分 | 2026-12-13 | 部分。Tools/CodeReview/ 已有 review_snapshot.py、review_log.py、check-local.sh；按审查流程的三… |
-| [ENV-2026-11-20-06](Bliss.AgentSessionRetrospective.2026-11-20.md) | 中：规范重复，已有指南缺少明确入口 | 部分 | 2026-12-13 | 部分（转为周期性任务 #56）。根 CODING_STANDARDS.md 已是共享规范唯一来源；三条 AGENTS.md 仍重复同一条检查要求。每轮按 #5… |
+| [ENV-2026-11-20-06](Bliss.AgentSessionRetrospective.2026-11-20.md) | 中：规范重复，已有指南缺少明确入口 | 部分 | 2026-12-13 | 部分（周期性任务 #56）。第一轮审计：已移除 Server/Unity AGENTS.md 中与根重复的规则段落，37 个文档 0 死链，新增目录均有入口；… |
 
 ### 待评估
 
