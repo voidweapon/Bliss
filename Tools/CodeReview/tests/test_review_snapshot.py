@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -273,6 +274,75 @@ class ReviewSnapshotCliTests(unittest.TestCase):
         output = self.temp_root / "record-snapshot"
         captured = self.capture(output)
         self.assertEqual(captured.returncode, 0, captured.stderr)
+
+        result = self.run_tool("verify", str(output))
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_capture_writes_summary_with_declarations_and_hash(self):
+        (self.repository / "Sample.cs").write_text(
+            "namespace Sample\n{\n    public class Sample\n    {\n        public void Run()\n        {\n        }\n    }\n}\n",
+            encoding="utf-8",
+        )
+        output = self.temp_root / "summary-snapshot"
+
+        result = self.run_tool(
+            "capture",
+            "--base",
+            self.base,
+            "--untracked",
+            "Sample.cs",
+            "--output",
+            str(output),
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        summary = (output / "summary.md").read_text(encoding="utf-8")
+        self.assertIn("Sample.cs", summary)
+        self.assertIn("public class Sample", summary)
+        self.assertIn("public void Run()", summary)
+        manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(
+            manifest["summary"]["sha256"],
+            hashlib.sha256((output / "summary.md").read_bytes()).hexdigest(),
+        )
+
+    def test_summary_counts_match_patch(self):
+        (self.repository / "tracked.txt").write_text(
+            "baseline\nplus one\nplus two\n",
+            encoding="utf-8",
+        )
+        output = self.temp_root / "count-snapshot"
+
+        captured = self.capture(output)
+
+        self.assertEqual(captured.returncode, 0, captured.stderr)
+        summary = (output / "summary.md").read_text(encoding="utf-8")
+        self.assertIn("| tracked.txt | M | 2 | 0 | 1 |", summary)
+
+    def test_verify_detects_summary_tamper(self):
+        (self.repository / "tracked.txt").write_text("reviewed change\n", encoding="utf-8")
+        output = self.temp_root / "tamper-snapshot"
+        captured = self.capture(output)
+        self.assertEqual(captured.returncode, 0, captured.stderr)
+
+        (output / "summary.md").write_text("tampered\n", encoding="utf-8")
+        result = self.run_tool("verify", str(output))
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("summary", result.stderr)
+
+    def test_verify_accepts_legacy_snapshot_without_summary(self):
+        (self.repository / "tracked.txt").write_text("reviewed change\n", encoding="utf-8")
+        output = self.temp_root / "legacy-snapshot"
+        captured = self.capture(output)
+        self.assertEqual(captured.returncode, 0, captured.stderr)
+
+        manifest_path = output / "manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest.pop("summary", None)
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        (output / "summary.md").unlink()
 
         result = self.run_tool("verify", str(output))
 

@@ -24,6 +24,8 @@ bash Tools/CodeReview/check-local.sh
 
 将快照提供给审查者。`verify` 在开始审查前和发布结论前各运行一次，确认 HEAD、所选文件 Git 状态、暂存区条目/内容及补丁摘要均未变化；文件状态即使补丁内容未变，只要暂存状态变化，也视为快照过期。若过期，基于当前状态重新 capture，并让结论对应新快照。审查期间发现源码需要修复时，先完成本轮修复，再建立新的最终快照。
 
+`capture` 同时生成 `summary.md`：文件列表与状态、每个文件的增删行数与 hunk 数、变更声明（启发式）。审查者先读摘要定位范围，再看 `patch.diff` 中相关 hunk；摘要只用于导航，发现与结论必须基于 `patch.diff`。复审时对比新旧摘要与相关 hunk，不整读历史补丁。超过 1000 行的源码文件先用 `rg -n` 定位符号，再按行区间读取。
+
 `check-local.sh` 根据 `Unity/Packages/packages-lock.json` 解析 Unity Mathematics 版本，并要求本地缓存中恰好有一个版本匹配且包含运行时程序集的包。随后先运行 CodeReview Python 工具测试，再按 `.github/workflows/dotnet-ci.yml` 的顺序运行 Server 构建、Analyzer 单测、单元测试和 GameplayIntegration 测试；需要该依赖的命令显式使用锁定版本，任何步骤失败立即停止。它需要 Python 3、Git、.NET 8、还原所需的 NuGet 包及锁定版本的本地 Unity.Mathematics 包缓存；依赖缺失或环境失败应报告为未通过，不得跳过并宣称通过。
 
 ## 问题裁定记录

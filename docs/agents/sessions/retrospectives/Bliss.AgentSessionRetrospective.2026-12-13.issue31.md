@@ -135,7 +135,7 @@
 
 **落点：** `docs/agents/workflows/Bliss.WorktreeCodeReviewWorkflow.md`、`Tools/CodeReview/review_snapshot.py`、`AGENTS.md`。
 
-**状态（2026-12-13）：** 未实施。
+**状态（2026-12-13）：** 部分（#60）。快照 capture 已生成 `summary.md`（文件/状态/增删/hunk/声明）并纳入 verify；工作流已加「先摘要、后相关 hunk、大文件行区间」规则；子代理只收摘要与读取次数统计未做。
 
 ### 7. 中高：设计到实施缺判据文件
 
