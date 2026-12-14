@@ -119,6 +119,18 @@ jobs:
           MATHEMATICS_VERSION: ${{ steps.unity-mathematics.outputs.version }}
         run: dotnet test Bliss.UnitTest/Bliss.GameplayIntegrationTest/Bliss.GameplayIntegrationTest.csproj --configuration Debug -p:UnityMathematicsPackagePath="${RUNNER_TEMP}/unity-mathematics/${MATHEMATICS_VERSION}" --logger "trx;LogFileName=gameplay-integration.trx" --results-directory "${{ runner.temp }}/test-results/gameplay-integration"
 
+      - name: Build benchmarks
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          MATHEMATICS_VERSION: ${{ steps.unity-mathematics.outputs.version }}
+        run: dotnet build BlissBenchMark/BlissBenchmark.csproj --configuration Debug -p:UnityMathematicsPackagePath="${RUNNER_TEMP}/unity-mathematics/${MATHEMATICS_VERSION}"
+
+      - name: Test benchmark harness
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          MATHEMATICS_VERSION: ${{ steps.unity-mathematics.outputs.version }}
+        run: dotnet test BlissBenchMark.Test/BlissBenchMark.Test.csproj --configuration Debug -p:UnityMathematicsPackagePath="${RUNNER_TEMP}/unity-mathematics/${MATHEMATICS_VERSION}" --logger "trx;LogFileName=benchmark-harness.trx" --results-directory "${{ runner.temp }}/test-results/benchmark-harness"
+
       - name: Check for analyzer input changes
         id: analyzer-inputs
         env:

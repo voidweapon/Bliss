@@ -1,0 +1,51 @@
+# 测试与基准约定
+
+本文是测试工程（`Bliss.UnitTest`、`Bliss.UnitTest/Bliss.GameplayIntegrationTest`）与基准工程（`BlissBenchMark`、`BlissBenchMark.Test`）的操作约定。规则正文见根 [编码规范](../../../CODING_STANDARDS.md) 的「测试与基准」一节；本文只说明入口、边界与判定标准。
+
+## 夹具唯一入口
+
+| 需求 | 入口 |
+|---|---|
+| 测试用 Root（手工、不注册调度器） | `RootTestHelper.createManualRoot` 或 `IntegrationRootTestHelper.createManualRoot` |
+| 通过 World 帧完成 Root 创建 | `IntegrationRootTestHelper.completeRootCreation` |
+| 泵整帧直到条件成立 | `IntegrationRootTestHelper.pumpUntil` |
+| 基准用 Root | `BenchmarkRootAccess.createRoot` |
+| 基准 Root 阶段调用 | `BenchmarkRootAccess.earlyUpdate` / `BenchmarkRootAccess.update` |
+| 可用 UDP 端口 | `BenchmarkRootAccess.getAvailableUdpPorts` |
+| Server 目录定位 | `BenchmarkRootAccess.changeToServerDirectory` |
+
+禁止在测试或基准方法内直接 `new Root(...)`，或用 `GetConstructor` / `GetMethod("AssignScheduling")` 绕过入口；`Support/` 目录与上表 helper 是唯一例外。
+
+## 等待、超时与确定性
+
+- 有界等待使用 `pumpUntil` / `completeRootCreation`；不在 `[Test]` 方法内 `Thread.Sleep` 或裸 `SpinWait.SpinUntil`。
+- 超时使用命名常量（如 `MESSAGE_TEST_TIMEOUT_SECONDS`），不写 `TimeSpan.FromSeconds(3)` 这类字面量。
+- 网络端口使用 `getAvailableUdpPorts`；不硬编码端口。
+- 不依赖未播种的随机源与 `DateTime.Now`；需要时间语义时使用 `TimeInfo`。
+- 失败断言写明等待条件或超时原因，使失败能定位到夹具、环境或产品。
+
+## 基准边界
+
+- Root、World、网络驱动与配置的准备只在 `[GlobalSetup]`、`[IterationSetup]` 及对应清理方法中完成。
+- `[Benchmark]` 方法只执行被测工作，不构造或释放 Root、World、网络对象。
+- 准备阶段的行为变更（例如绑定 owner、安装日志器）不进入计时，但必须在 `BlissBenchMark/README.md` 记录。
+- 正式对比按 [性能敏感组件开发流程](Bliss.PerformanceSensitiveWorkflow.md) 执行；不可比时明确写「未验证」，不生成性能结论。
+
+## 测试节奏
+
+定向过滤 → 修复后重跑同一过滤 → 收尾跑一次全量；过滤后 0 个测试不算通过，报告需给出过滤条件与用例数。细则见 [Server 验证流程](Bliss.ServerValidationWorkflow.md) 的「测试节奏」。
+
+## 清理与隔离
+
+- 清理按创建的反序执行；Root、World、端口、临时目录在 `finally` 或 `Dispose` 中释放。
+- 测试之间不共享可变状态；静态状态（`Log.Logger`、`Log.LogLevel`、`TimeInfo` 等）在 `finally` 中恢复。
+
+## 反例
+
+- 13 个基准各自反射构造 Root，全部未绑定 owner，导致基准长期无法运行（#73）。
+- 27 处泵帧循环各写一遍，超时与诊断各不相同（#72）。
+- 手写反射定位私有成员：成员改名后失败点远离原因，应先补 helper 再复用。
+
+## 机器检查
+
+上述新增违规计划由 diff 检查拦截（见 #74），只作用于新增行；存量代码不由该检查批量改写。

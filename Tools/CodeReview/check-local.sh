@@ -67,3 +67,13 @@ printf '%s\n' 'Running GameplayIntegration tests...'
 dotnet test Bliss.UnitTest/Bliss.GameplayIntegrationTest/Bliss.GameplayIntegrationTest.csproj \
     --configuration Debug \
     "-p:UnityMathematicsPackagePath=$unity_mathematics_path"
+
+printf '%s\n' 'Building benchmarks...'
+dotnet build BlissBenchMark/BlissBenchmark.csproj \
+    --configuration Debug \
+    "-p:UnityMathematicsPackagePath=$unity_mathematics_path"
+
+printf '%s\n' 'Running benchmark harness tests...'
+dotnet test BlissBenchMark.Test/BlissBenchMark.Test.csproj \
+    --configuration Debug \
+    "-p:UnityMathematicsPackagePath=$unity_mathematics_path"

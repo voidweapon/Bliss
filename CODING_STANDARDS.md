@@ -45,3 +45,12 @@
 ## 性能敏感改动
 
 新增、修改或优化性能敏感的组件、算法或影响复杂度的数据结构时，遵循仓库根目录 [性能敏感组件开发流程](docs/agents/workflows/Bliss.PerformanceSensitiveWorkflow.md)。
+
+## 测试与基准
+
+测试工程（`Bliss.UnitTest`、`Bliss.GameplayIntegrationTest`）与基准工程（`BlissBenchMark`、`BlissBenchMark.Test`）同样适用本规范，并额外遵守 [测试与基准约定](docs/agents/workflows/Bliss.TestAndBenchmarkConventions.md)：
+
+1. Root、World、网络与配置的准备只通过该文档列出的具名入口完成；不在测试或基准方法内直接构造或反射构造 Root。
+2. 有界等待使用具名 helper，超时使用命名常量；不在 `[Test]` 方法内 `Thread.Sleep` 或裸 `SpinWait.SpinUntil`。
+3. 基准的 `[Benchmark]` 方法只执行被测工作；准备与清理留在 `[GlobalSetup]`、`[IterationSetup]` 及清理方法。
+4. 清理按创建的反序执行，测试之间不共享可变状态。
