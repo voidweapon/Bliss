@@ -30,6 +30,8 @@ For every outcome, record:
 
 Keep the issue's acceptance criteria as the source of truth. If a criterion is ambiguous, a dependency changes the slice, or a proposed slice would change the agreed scope, resolve that with the user before coding; record agreed scope changes in the issue before relying on them. An unavailable verification environment must be identified up front, with the affected criterion and evidence gap explicit. It may proceed only as an explicitly partial slice; later report that criterion as unverified or blocked, not complete.
 
+A reviewer checklist derived from this gate (for issue/DoR or implementation-plan review) is in [Bliss.IssueDoRReview.md](workflows/Bliss.IssueDoRReview.md); it adds no acceptance criteria.
+
 ## Task budget and checkpoints
 
 Before issue implementation, add a bounded delivery slice, a budget range with its uncertainty and main cost drivers, and a recommended maximum budget to the acceptance map. Ask the user to approve the slice and budget ceiling. The estimate is a planning range, not measured usage; keep the acceptance map as the single task record.
