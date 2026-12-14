@@ -32,6 +32,15 @@ jobs:
           fi
           python3 Tools/ProjectChecks/check_commit.py --base "$base"
 
+      - name: Check public API XML docs
+        run: |
+          base="${{ github.event.pull_request.base.sha || github.event.before }}"
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            echo "No base commit; skipping XML doc check."
+            exit 0
+          fi
+          python3 Tools/ProjectChecks/check_public_docs.py --base "$base"
+
       - name: Read Unity.Mathematics version
         id: unity-mathematics
         run: |
