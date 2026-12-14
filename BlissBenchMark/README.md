@@ -63,3 +63,8 @@ Environment: macOS Darwin 25.6.0, Apple M1 Pro (10 processors), .NET SDK 8.0.413
 | 16-message admission batch and drain | 39.68 ns | 39.73 ns | +0.13% | 0 B | 0 B |
 
 Both confidence intervals overlap (single-message baseline 44.13–45.61 ns, candidate 43.98–44.35 ns; batch baseline 39.58–39.77 ns, candidate 39.62–39.84 ns). The measurements do not show a clear timing change or managed allocation from the admission lock. This benchmark includes queue draining and does not isolate concurrent stop transitions or network dispatch.
+
+## Root ownership in benchmark preparation
+
+Root benchmarks create their Roots through `BenchmarkRootAccess.createRoot`, which binds each Root to the creating thread with `AssignScheduling(MainThread, current thread)` during setup, matching the unmanaged test fixtures. The ownership binding belongs to preparation: measured methods, parameters, and the timing boundary are unchanged. When no logger is installed, the helper installs a silent logger so setup logging does not fail with a null reference.
+

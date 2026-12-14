@@ -92,7 +92,7 @@ public class MainInternalMessageGatewayBenchmark
         this.peer.OnConnectionReceive += this.onPeerReceive;
         ConfigManager.Instance.Tables.TbServerProcess.DataMap.Add(REMOTE_PROCESS_ID,
             new ServerProcess(JsonDocument.Parse(
-                $$"""{"id":{{REMOTE_PROCESS_ID}},"MachineId":1,"Port":{{ports[0]}}}""").RootElement));
+                $$"""{"id":{{REMOTE_PROCESS_ID}},"MachineId":1,"Port":{{ports[0]}},"IsTest":true}""").RootElement));
 
         this.mainRoot = BenchmarkRootAccess.createRoot(
             MAIN_ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(MainInternalMessageGatewayBenchmark));

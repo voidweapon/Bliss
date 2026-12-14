@@ -24,9 +24,24 @@ internal static class BenchmarkRootAccess
             ?? throw new InvalidOperationException("Root.Update was not found."))
         .CreateDelegate<Action<Root>>();
 
-    /// <summary>Creates an uninitialized Root through its production constructor.</summary>
-    internal static Root createRoot(int id, int zone, ELogicSceneType sceneType, string name) =>
-        (Root)rootConstructor.Invoke(new object[] { id, zone, sceneType, name });
+    private static readonly Action<Root, ERootSchedulingMode, int> assignRootScheduling =
+        (typeof(Root).GetMethod("AssignScheduling", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("Root.AssignScheduling was not found."))
+        .CreateDelegate<Action<Root, ERootSchedulingMode, int>>();
+
+    private static readonly BenchmarkLogger logger = new();
+
+    /// <summary>
+    /// Creates an uninitialized Root through its production constructor and binds it to the calling thread,
+    /// matching the unmanaged fixtures that own a Root without registering a scheduler.
+    /// </summary>
+    internal static Root createRoot(int id, int zone, ELogicSceneType sceneType, string name)
+    {
+        Log.Logger ??= logger;
+        Root root = (Root)rootConstructor.Invoke(new object[] { id, zone, sceneType, name });
+        assignRootScheduling(root, ERootSchedulingMode.MainThread, Environment.CurrentManagedThreadId);
+        return root;
+    }
 
     /// <summary>Runs the Root early-update phase.</summary>
     internal static void earlyUpdate(Root root) => earlyUpdateAction(root);
@@ -75,5 +90,33 @@ internal static class BenchmarkRootAccess
         }
 
         Directory.SetCurrentDirectory(Path.Combine(directory.FullName, "Server"));
+    }
+
+    /// <summary>Keeps benchmark setup logs from failing when no logger is installed; only errors surface.</summary>
+    private sealed class BenchmarkLogger : ILogger
+    {
+        /// <inheritdoc />
+        public void Trace(string message) { }
+        /// <inheritdoc />
+        public void Warning(string message) { }
+        /// <inheritdoc />
+        public void Info(string message) { }
+        /// <inheritdoc />
+        public void Debug(string message) { }
+        /// <inheritdoc />
+        public void Error(string message) => Console.Error.WriteLine(message);
+        /// <inheritdoc />
+        public void Error(Exception exception) => Console.Error.WriteLine(exception);
+        /// <inheritdoc />
+        public void Trace(ref System.Runtime.CompilerServices.DefaultInterpolatedStringHandler message) { }
+        /// <inheritdoc />
+        public void Warning(ref System.Runtime.CompilerServices.DefaultInterpolatedStringHandler message) { }
+        /// <inheritdoc />
+        public void Info(ref System.Runtime.CompilerServices.DefaultInterpolatedStringHandler message) { }
+        /// <inheritdoc />
+        public void Debug(ref System.Runtime.CompilerServices.DefaultInterpolatedStringHandler message) { }
+        /// <inheritdoc />
+        public void Error(ref System.Runtime.CompilerServices.DefaultInterpolatedStringHandler message) =>
+            Console.Error.WriteLine(message.ToStringAndClear());
     }
 }
