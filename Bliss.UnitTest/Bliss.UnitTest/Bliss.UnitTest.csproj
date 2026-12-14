@@ -32,7 +32,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <Compile Include="../RootTestHelper.cs" Link="Tests/RootTestHelper.cs" />
+        <Compile Include="../Support/RootTestHelper.cs" Link="Tests/RootTestHelper.cs" />
         <Using Include="NUnit.Framework"/>
     </ItemGroup>
 
