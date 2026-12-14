@@ -1,0 +1,178 @@
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
+CHECKER = REPOSITORY_ROOT / "Tools" / "ProjectChecks" / "check_commit.py"
+
+
+class CheckCommitTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary_directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary_directory.name)
+
+    def tearDown(self):
+        self.temporary_directory.cleanup()
+
+    def run_check(self, patch, *arguments):
+        path = self.root / "change.patch"
+        path.write_text(patch, encoding="utf-8")
+        return subprocess.run(
+            [sys.executable, str(CHECKER), "--diff", str(path), *arguments],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_clean_modified_file_passes(self):
+        patch = (
+            "diff --git a/src/App.cs b/src/App.cs\n"
+            "index 1111111..2222222 100644\n"
+            "--- a/src/App.cs\n"
+            "+++ b/src/App.cs\n"
+            "@@ -1 +1,2 @@\n"
+            " class App {}\n"
+            "+class More {}\n"
+        )
+        result = self.run_check(patch)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_trailing_whitespace_fails(self):
+        patch = (
+            "diff --git a/src/App.cs b/src/App.cs\n"
+            "index 1111111..2222222 100644\n"
+            "--- a/src/App.cs\n"
+            "+++ b/src/App.cs\n"
+            "@@ -1 +1,2 @@\n"
+            " class App {}\n"
+            "+int value;   \n"
+        )
+        result = self.run_check(patch)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("trailing whitespace", result.stdout)
+
+    def test_conflict_marker_fails(self):
+        patch = (
+            "diff --git a/src/App.cs b/src/App.cs\n"
+            "index 1111111..2222222 100644\n"
+            "--- a/src/App.cs\n"
+            "+++ b/src/App.cs\n"
+            "@@ -1 +1,2 @@\n"
+            " class App {}\n"
+            "+<<<<<<< HEAD\n"
+        )
+        result = self.run_check(patch)
+        self.assertEqual(result.returncode, 1)
+
+    def test_deleted_meta_without_asset_fails(self):
+        patch = (
+            "diff --git a/Assets/Foo.cs.meta b/Assets/Foo.cs.meta\n"
+            "deleted file mode 100644\n"
+            "index 1111111..0000000\n"
+            "--- a/Assets/Foo.cs.meta\n"
+            "+++ /dev/null\n"
+            "@@ -1 +0,0 @@\n"
+            "-fileFormatVersion: 2\n"
+        )
+        result = self.run_check(patch)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("meta deleted but asset remains", result.stdout)
+
+    def test_deleted_asset_and_meta_passes(self):
+        patch = (
+            "diff --git a/Assets/Foo.cs b/Assets/Foo.cs\n"
+            "deleted file mode 100644\n"
+            "index 1111111..0000000\n"
+            "--- a/Assets/Foo.cs\n"
+            "+++ /dev/null\n"
+            "@@ -1 +0,0 @@\n"
+            "-class Foo {}\n"
+            "diff --git a/Assets/Foo.cs.meta b/Assets/Foo.cs.meta\n"
+            "deleted file mode 100644\n"
+            "index 1111111..0000000\n"
+            "--- a/Assets/Foo.cs.meta\n"
+            "+++ /dev/null\n"
+            "@@ -1 +0,0 @@\n"
+            "-fileFormatVersion: 2\n"
+        )
+        result = self.run_check(patch)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_added_asset_without_meta_warns(self):
+        patch = (
+            "diff --git a/Assets/Bar.cs b/Assets/Bar.cs\n"
+            "new file mode 100644\n"
+            "index 0000000..1111111\n"
+            "--- /dev/null\n"
+            "+++ b/Assets/Bar.cs\n"
+            "@@ -0,0 +1 @@\n"
+            "+class Bar {}\n"
+        )
+        result = self.run_check(patch)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("new file has no .meta", result.stdout)
+        strict = self.run_check(patch, "--strict")
+        self.assertEqual(strict.returncode, 1)
+
+    def test_added_asset_with_meta_passes(self):
+        patch = (
+            "diff --git a/Assets/Bar.cs b/Assets/Bar.cs\n"
+            "new file mode 100644\n"
+            "index 0000000..1111111\n"
+            "--- /dev/null\n"
+            "+++ b/Assets/Bar.cs\n"
+            "@@ -0,0 +1 @@\n"
+            "+class Bar {}\n"
+            "diff --git a/Assets/Bar.cs.meta b/Assets/Bar.cs.meta\n"
+            "new file mode 100644\n"
+            "index 0000000..1111111\n"
+            "--- /dev/null\n"
+            "+++ b/Assets/Bar.cs.meta\n"
+            "@@ -0,0 +1 @@\n"
+            "+fileFormatVersion: 2\n"
+        )
+        result = self.run_check(patch)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("WARN", result.stdout)
+
+    def test_asset_rename_without_meta_warns(self):
+        patch = (
+            "diff --git a/Assets/Old.cs b/Assets/New.cs\n"
+            "similarity index 100%\n"
+            "rename from Assets/Old.cs\n"
+            "rename to Assets/New.cs\n"
+        )
+        result = self.run_check(patch)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("asset renamed without renaming its .meta", result.stdout)
+
+    def test_rename_crossing_meta_boundary_fails(self):
+        patch = (
+            "diff --git a/Assets/Foo.cs b/Assets/Foo.cs.meta\n"
+            "similarity index 100%\n"
+            "rename from Assets/Foo.cs\n"
+            "rename to Assets/Foo.cs.meta\n"
+        )
+        result = self.run_check(patch)
+        self.assertEqual(result.returncode, 1)
+
+    def test_json_output(self):
+        patch = (
+            "diff --git a/src/App.cs b/src/App.cs\n"
+            "index 1111111..2222222 100644\n"
+            "--- a/src/App.cs\n"
+            "+++ b/src/App.cs\n"
+            "@@ -1 +1,2 @@\n"
+            " class App {}\n"
+            "+int value;   \n"
+        )
+        result = self.run_check(patch, "--json")
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload[0]["message"], "trailing whitespace")
+
+
+if __name__ == "__main__":
+    unittest.main()

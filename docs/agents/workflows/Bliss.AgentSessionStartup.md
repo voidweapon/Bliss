@@ -33,6 +33,8 @@ git status --short --branch
 
 记录分支和已有修改；保留他人的未提交内容。每次独立 shell 调用重新切换到根目录，或使用已解析的绝对路径。
 
+本地可选：`git config core.hooksPath .githooks` 启用提交守卫（whitespace 与 `.meta` 配对；CI 仍为权威）。
+
 ## 2. 加载任务上下文
 
 ### 恢复会话的最小读取集

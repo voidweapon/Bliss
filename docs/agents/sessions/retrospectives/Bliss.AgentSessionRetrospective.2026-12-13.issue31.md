@@ -55,7 +55,7 @@
 
 **落点：** `Bliss.ProjectRule`、`.githooks`、`Tools/Configs` 生成脚本、`docs/agents/workflows/Bliss.UnityClientWorkflow.md`。
 
-**状态（2026-12-13）：** 未实施。
+**状态（2026-12-13）：** 部分（#58 A 完成，B 待做）。check_commit.py 已落地 whitespace/.meta 检查，pre-commit 与 CI 已接入、10 项测试通过；XML 注释检查（B）未做。
 
 ### 3. 高：成本不可见，预算口径分裂并打断任务
 

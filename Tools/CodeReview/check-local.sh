@@ -44,6 +44,12 @@ python3 -m unittest discover \
     -p 'test_*.py' \
     -v
 
+printf '%s\n' 'Running ProjectChecks tooling tests...'
+python3 -m unittest discover \
+    -s Tools/ProjectChecks/tests \
+    -p 'test_*.py' \
+    -v
+
 printf '%s\n' 'Building the Server solution...'
 dotnet build Server/Server.sln --configuration Debug \
     "-p:UnityMathematicsPackagePath=$unity_mathematics_path"
