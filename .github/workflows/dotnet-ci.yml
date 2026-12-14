@@ -63,6 +63,10 @@ jobs:
           fi
           python3 Tools/ProjectChecks/check_test_hygiene.py --base "$base"
 
+      - name: Check duplication (report only)
+        continue-on-error: true
+        run: python3 Tools/ProjectChecks/check_duplication.py
+
       - name: Read Unity.Mathematics version
         id: unity-mathematics
         run: |

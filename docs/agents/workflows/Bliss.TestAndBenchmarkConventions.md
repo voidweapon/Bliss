@@ -49,3 +49,5 @@
 ## 机器检查
 
 上述新增违规由 `Tools/ProjectChecks/check_test_hygiene.py` 拦截（`--staged` 或 `--base`），只作用于新增行；存量代码不由该检查批量改写。规则：R1 直接构造 Root、R2 `[Test]` 内 `Thread.Sleep` 或裸 `SpinUntil`、R3 `[Benchmark]` 内 Root/World/驱动准备、R4 字面量超时。例外记录在 `Tools/ProjectChecks/test_hygiene_allowlist.txt`（路径|规则|原因），对应代码清理后应删除例外。
+
+去重扫描使用固定版本 jscpd：`python3 Tools/ProjectChecks/check_duplication.py`（`--max-percentage` 可选收紧）。CI 目前只报告、不阻断。2026-12-14 基线：`Bliss.UnitTest` + `BlissBenchMark` 共 164 个重复块、10.69% 重复行；阈值待观察若干 PR 后再决定。

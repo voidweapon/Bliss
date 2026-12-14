@@ -120,3 +120,5 @@ bin/
 # Python bytecode cache
 __pycache__/
 *.py[cod]
+# jscpd duplication report
+/Tools/ProjectChecks/duplication-report/
