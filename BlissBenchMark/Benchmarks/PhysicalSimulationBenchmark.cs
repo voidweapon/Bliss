@@ -28,21 +28,9 @@ public unsafe class PhysicalSimulationBenchmark
     private const float ZERO = 0f;
     private const float IDENTITY_W = 1f;
     private const float ACTOR_MASS = 1f;
-    private static readonly ConstructorInfo rootConstructor =
-        typeof(Root).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic, null,
-            new[] { typeof(int), typeof(int), typeof(ELogicSceneType), typeof(string) }, null)
-        ?? throw new InvalidOperationException("Root constructor was not found.");
     private static readonly MethodInfo registerSingleton =
         typeof(ASingleton).GetMethod("Register", BindingFlags.Instance | BindingFlags.NonPublic)
         ?? throw new InvalidOperationException("Singleton registration method was not found.");
-    private static readonly Action<Root> earlyUpdate =
-        (typeof(Root).GetMethod("EarlyUpdate", BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("Root.EarlyUpdate was not found."))
-        .CreateDelegate<Action<Root>>();
-    private static readonly Action<Root> update =
-        (typeof(Root).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("Root.Update was not found."))
-        .CreateDelegate<Action<Root>>();
     private readonly List<nint> actors = new();
     private TypeManager typeManager = null!;
     private EntitySystemManager entitySystemManager = null!;
@@ -90,8 +78,8 @@ public unsafe class PhysicalSimulationBenchmark
     {
         this.releaseScene();
         setServerTime(INITIAL_TIME);
-        this.root = (Root)rootConstructor.Invoke(new object[]
-            { ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(PhysicalSimulationBenchmark) });
+        this.root = BenchmarkRootAccess.createRoot(
+            ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(PhysicalSimulationBenchmark));
         this.root.Scene.AddComponent<TimerComponent>();
         PhysicalWorldComponent physicalWorld = this.root.Scene.AddComponent<PhysicalWorldComponent>();
         GameplayWorld world = GameplayWorldFactory.Create(
@@ -114,13 +102,13 @@ public unsafe class PhysicalSimulationBenchmark
         }
 
         this.physicalScene.StartUpdates();
-        earlyUpdate(this.root);
+        BenchmarkRootAccess.earlyUpdate(this.root);
         setServerTime(FIRST_TICK_TIME);
     }
 
     /// <summary>Runs a due physical simulation through the production Root driver.</summary>
     [Benchmark]
-    public void Tick() => update(this.root);
+    public void Tick() => BenchmarkRootAccess.update(this.root);
 
     /// <summary>Releases native actors, scenes and singleton registries.</summary>
     [GlobalCleanup]

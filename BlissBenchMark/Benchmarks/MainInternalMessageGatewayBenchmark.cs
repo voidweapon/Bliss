@@ -34,21 +34,9 @@ public class MainInternalMessageGatewayBenchmark
     private const string INTERNAL_ADDRESS_READER = "ReadInternalAddress";
     private const string PAYLOAD_DESERIALIZER = "DeserializePayload";
 
-    private static readonly ConstructorInfo rootConstructor =
-        typeof(Root).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic, null,
-            new[] { typeof(int), typeof(int), typeof(ELogicSceneType), typeof(string) }, null)
-        ?? throw new InvalidOperationException("Root constructor was not found.");
     private static readonly MethodInfo registerSingleton =
         typeof(ASingleton).GetMethod("Register", BindingFlags.Instance | BindingFlags.NonPublic)
         ?? throw new InvalidOperationException("Singleton registration method was not found.");
-    private static readonly Action<Root> earlyUpdate =
-        (typeof(Root).GetMethod("EarlyUpdate", BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("Root.EarlyUpdate was not found."))
-        .CreateDelegate<Action<Root>>();
-    private static readonly Action<Root> update =
-        (typeof(Root).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("Root.Update was not found."))
-        .CreateDelegate<Action<Root>>();
 
     private readonly List<ETTask<IResponse>> pendingCalls = new();
     private Root mainRoot = null!;
@@ -106,12 +94,12 @@ public class MainInternalMessageGatewayBenchmark
             new ServerProcess(JsonDocument.Parse(
                 $$"""{"id":{{REMOTE_PROCESS_ID}},"MachineId":1,"Port":{{ports[0]}}}""").RootElement));
 
-        this.mainRoot = (Root)rootConstructor.Invoke(new object[]
-            { MAIN_ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(MainInternalMessageGatewayBenchmark) });
+        this.mainRoot = BenchmarkRootAccess.createRoot(
+            MAIN_ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(MainInternalMessageGatewayBenchmark));
         this.addRootComponents(this.mainRoot, ports[1]);
 
-        this.callerRoot = (Root)rootConstructor.Invoke(new object[]
-            { ROOT_ID, ROOT_ZONE, ELogicSceneType.Gate, nameof(MainInternalMessageGatewayBenchmark) });
+        this.callerRoot = BenchmarkRootAccess.createRoot(
+            ROOT_ID, ROOT_ZONE, ELogicSceneType.Gate, nameof(MainInternalMessageGatewayBenchmark));
         this.callerRoot.Scene.AddComponent<TimerComponent>();
         this.callerRoot.Scene.AddComponent<ProcessInnerMessageProxy>();
         this.callerRoot.Scene.AddComponent<NetworkComponent, NetworkServerParam>(createNetworkParam(ports[2]));
@@ -214,10 +202,10 @@ public class MainInternalMessageGatewayBenchmark
     {
         TimeInfo.Instance.Update();
         this.peer.Update();
-        earlyUpdate(this.mainRoot);
-        update(this.mainRoot);
-        earlyUpdate(this.callerRoot);
-        update(this.callerRoot);
+        BenchmarkRootAccess.earlyUpdate(this.mainRoot);
+        BenchmarkRootAccess.update(this.mainRoot);
+        BenchmarkRootAccess.earlyUpdate(this.callerRoot);
+        BenchmarkRootAccess.update(this.callerRoot);
     }
 
     private void onPeerReceive(uint connectionId, SocketBufferRef buffer)

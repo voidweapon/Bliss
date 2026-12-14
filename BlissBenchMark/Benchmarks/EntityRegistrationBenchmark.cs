@@ -20,11 +20,6 @@ public class EntityRegistrationBenchmark
     private const long LEVEL_SCENE_INSTANCE_ID = 5;
     private const int SMALL_ENTITY_COUNT = 100;
     private const int LARGE_ENTITY_COUNT = 1000;
-    private static readonly ConstructorInfo rootConstructor = typeof(Root).GetConstructor(
-        BindingFlags.Instance | BindingFlags.NonPublic,
-        null,
-        new[] { typeof(int), typeof(int), typeof(ELogicSceneType), typeof(string) },
-        null) ?? throw new InvalidOperationException("Root constructor was not found.");
     private static readonly MethodInfo typeManagerRegisterMethod =
         typeof(TypeManager).GetMethod("Register", BindingFlags.Instance | BindingFlags.NonPublic)
         ?? throw new InvalidOperationException("Singleton registration method was not found.");
@@ -171,13 +166,8 @@ public class EntityRegistrationBenchmark
 
     private Root createRoot()
     {
-        return (Root)rootConstructor.Invoke(new object[]
-        {
-            ROOT_ID,
-            ROOT_ZONE,
-            ELogicSceneType.Main,
-            nameof(EntityRegistrationBenchmark),
-        });
+        return BenchmarkRootAccess.createRoot(
+            ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(EntityRegistrationBenchmark));
     }
 
     private sealed class BenchmarkLevelScene : LogicScene

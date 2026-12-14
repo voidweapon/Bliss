@@ -27,11 +27,6 @@ public class AoiRegistrationBenchmark
     private static readonly MethodInfo entitySystemManagerRegisterMethod =
         typeof(EntitySystemManager).GetMethod("Register", BindingFlags.Instance | BindingFlags.NonPublic)
         ?? throw new InvalidOperationException("Singleton registration method was not found.");
-    private static readonly ConstructorInfo rootConstructor = typeof(Root).GetConstructor(
-        BindingFlags.Instance | BindingFlags.NonPublic,
-        null,
-        new[] { typeof(int), typeof(int), typeof(ELogicSceneType), typeof(string) },
-        null) ?? throw new InvalidOperationException("Root constructor was not found.");
 
     private TypeManager typeManager = null!;
     private EntitySystemManager entitySystemManager = null!;
@@ -136,13 +131,8 @@ public class AoiRegistrationBenchmark
 
     private Root createRoot()
     {
-        return (Root)rootConstructor.Invoke(new object[]
-        {
-            ROOT_ID,
-            ROOT_ZONE,
-            ELogicSceneType.Main,
-            nameof(AoiRegistrationBenchmark),
-        });
+        return BenchmarkRootAccess.createRoot(
+            ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(AoiRegistrationBenchmark));
     }
 
     private static void onVisibilityChanged(long observerIdentifier, long targetIdentifier, int targetTag)

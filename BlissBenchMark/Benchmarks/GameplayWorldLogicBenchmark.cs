@@ -21,20 +21,6 @@ public class GameplayWorldLogicBenchmark
     private const int SECOND_TICK = 2;
     private const int TICKS_PER_OPERATION = 1000;
     private const int CHURN_CYCLES = 100;
-    private static readonly ConstructorInfo rootConstructor =
-        typeof(Root).GetConstructor(
-            BindingFlags.Instance | BindingFlags.NonPublic,
-            null,
-            new[] { typeof(int), typeof(int), typeof(ELogicSceneType), typeof(string) },
-            null) ?? throw new InvalidOperationException("Root constructor was not found.");
-    private static readonly Action<Root> earlyUpdate =
-        (typeof(Root).GetMethod("EarlyUpdate", BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("Root.EarlyUpdate was not found."))
-        .CreateDelegate<Action<Root>>();
-    private static readonly Action<Root> update =
-        (typeof(Root).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("Root.Update was not found."))
-        .CreateDelegate<Action<Root>>();
     private static readonly MethodInfo registerSingleton =
         typeof(TypeManager).GetMethod("Register", BindingFlags.Instance | BindingFlags.NonPublic)
         ?? throw new InvalidOperationException("Singleton registration method was not found.");
@@ -78,10 +64,10 @@ public class GameplayWorldLogicBenchmark
 
         this.SetupRegistration();
         this.RegisterEntries();
-        earlyUpdate(this.root);
+        BenchmarkRootAccess.earlyUpdate(this.root);
         TimeInfo.Instance.ServerMinusClientTime =
             INITIAL_TIME + GameplayWorldLogicUpdate.STEP_MILLISECONDS - TimeInfo.Instance.FrameTime;
-        update(this.root);
+        BenchmarkRootAccess.update(this.root);
         if (this.callbackCount != this.ParticipantCount)
         {
             throw new InvalidOperationException("Registration workload did not register every participant.");
@@ -90,7 +76,7 @@ public class GameplayWorldLogicBenchmark
         this.UnregisterEntries();
         TimeInfo.Instance.ServerMinusClientTime =
             INITIAL_TIME + GameplayWorldLogicUpdate.STEP_MILLISECONDS * SECOND_TICK - TimeInfo.Instance.FrameTime;
-        update(this.root);
+        BenchmarkRootAccess.update(this.root);
         if (this.callbackCount != this.ParticipantCount)
         {
             throw new InvalidOperationException("Removal workload left a participant registered.");
@@ -98,10 +84,10 @@ public class GameplayWorldLogicBenchmark
 
         this.SetupChurn();
         this.ChurnEntries();
-        earlyUpdate(this.root);
+        BenchmarkRootAccess.earlyUpdate(this.root);
         TimeInfo.Instance.ServerMinusClientTime =
             INITIAL_TIME + GameplayWorldLogicUpdate.STEP_MILLISECONDS - TimeInfo.Instance.FrameTime;
-        update(this.root);
+        BenchmarkRootAccess.update(this.root);
         if (this.callbackCount != this.ParticipantCount)
         {
             throw new InvalidOperationException("Churn workload did not leave all participants registered.");
@@ -113,10 +99,10 @@ public class GameplayWorldLogicBenchmark
     public void Setup()
     {
         this.prepare(true);
-        earlyUpdate(this.root);
+        BenchmarkRootAccess.earlyUpdate(this.root);
         TimeInfo.Instance.ServerMinusClientTime =
             INITIAL_TIME + GameplayWorldLogicUpdate.STEP_MILLISECONDS - TimeInfo.Instance.FrameTime;
-        update(this.root);
+        BenchmarkRootAccess.update(this.root);
         if (this.callbackCount != this.ParticipantCount)
         {
             throw new InvalidOperationException("The Root-driven warm-up did not dispatch every participant.");
@@ -148,8 +134,8 @@ public class GameplayWorldLogicBenchmark
         this.root?.Dispose();
         this.participants.Clear();
         TimeInfo.Instance.ServerMinusClientTime = INITIAL_TIME - TimeInfo.Instance.FrameTime;
-        this.root = (Root)rootConstructor.Invoke(new object[]
-            { ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(GameplayWorldLogicBenchmark) });
+        this.root = BenchmarkRootAccess.createRoot(
+            ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(GameplayWorldLogicBenchmark));
         this.world = GameplayWorldFactory.Create(
             this.root.Scene, WORLD_ID, WORLD_INSTANCE_ID, nameof(GameplayWorld));
         this.callbackCount = 0;
@@ -171,7 +157,7 @@ public class GameplayWorldLogicBenchmark
         for (int tick = 0; tick < TICKS_PER_OPERATION; tick++)
         {
             TimeInfo.Instance.ServerMinusClientTime = this.nextTickTime - TimeInfo.Instance.FrameTime;
-            update(this.root);
+            BenchmarkRootAccess.update(this.root);
             this.nextTickTime += GameplayWorldLogicUpdate.STEP_MILLISECONDS;
         }
     }

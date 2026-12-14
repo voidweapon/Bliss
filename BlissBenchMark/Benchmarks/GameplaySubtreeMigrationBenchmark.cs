@@ -22,21 +22,9 @@ public class GameplaySubtreeMigrationBenchmark
     private const int LARGE_SUBTREE_COUNT = 1000;
     private const long INITIAL_TIME = 1000;
     private const long NO_SERVER_TIME_OFFSET = 0;
-    private static readonly ConstructorInfo rootConstructor = typeof(Root).GetConstructor(
-        BindingFlags.Instance | BindingFlags.NonPublic, null,
-        new[] { typeof(int), typeof(int), typeof(ELogicSceneType), typeof(string) }, null)
-        ?? throw new InvalidOperationException("Root constructor was not found.");
     private static readonly MethodInfo registerSingleton = typeof(ASingleton).GetMethod(
         "Register", BindingFlags.Instance | BindingFlags.NonPublic)
         ?? throw new InvalidOperationException("Singleton registration method was not found.");
-    private static readonly Action<Root> earlyUpdate =
-        (typeof(Root).GetMethod("EarlyUpdate", BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("Root.EarlyUpdate was not found."))
-        .CreateDelegate<Action<Root>>();
-    private static readonly Action<Root> update =
-        (typeof(Root).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("Root.Update was not found."))
-        .CreateDelegate<Action<Root>>();
     private TypeManager typeManager = null!;
     private EntitySystemManager entitySystemManager = null!;
     private EventSystem eventSystem = null!;
@@ -78,8 +66,8 @@ public class GameplaySubtreeMigrationBenchmark
         this.root?.Dispose();
         this.pendingMigrations.Clear();
         TimeInfo.Instance.ServerMinusClientTime = INITIAL_TIME - TimeInfo.Instance.FrameTime;
-        this.root = (Root)rootConstructor.Invoke(new object[]
-            { ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(GameplaySubtreeMigrationBenchmark) });
+        this.root = BenchmarkRootAccess.createRoot(
+            ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(GameplaySubtreeMigrationBenchmark));
         GameplayWorld world = GameplayWorldFactory.Create(
             this.root.Scene, WORLD_ID, WORLD_INSTANCE_ID, nameof(GameplaySubtreeMigrationBenchmark));
         PhysicalWorldComponent physicalWorld = this.root.Scene.AddComponent<PhysicalWorldComponent>();
@@ -98,7 +86,7 @@ public class GameplaySubtreeMigrationBenchmark
 
         world.LogicUpdate.Register(this.subtree, nameof(QueueSubtrees),
             GameplayWorldLogicPriority.MOVEMENT, this.queueChildren);
-        earlyUpdate(this.root);
+        BenchmarkRootAccess.earlyUpdate(this.root);
     }
 
     /// <summary>Runs the same public migration entry used by gameplay callers.</summary>
@@ -118,7 +106,7 @@ public class GameplaySubtreeMigrationBenchmark
     {
         TimeInfo.Instance.ServerMinusClientTime =
             INITIAL_TIME + GameplayWorldLogicUpdate.STEP_MILLISECONDS - TimeInfo.Instance.FrameTime;
-        update(this.root);
+        BenchmarkRootAccess.update(this.root);
         if (this.pendingMigrations.Count != this.EntityCount)
         {
             throw new InvalidOperationException("The benchmark did not queue every subtree.");

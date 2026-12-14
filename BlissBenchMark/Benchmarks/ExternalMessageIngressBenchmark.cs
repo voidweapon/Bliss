@@ -21,10 +21,6 @@ public class ExternalMessageIngressBenchmark
     private const int SINGLE_MESSAGE = 1;
     private const int BATCH_MESSAGES = 16;
     private const int ROUND_TRIP_TIMEOUT_SECONDS = 5;
-    private readonly Action<Root> earlyUpdate =
-        (typeof(Root).GetMethod("EarlyUpdate", BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("Root.EarlyUpdate was not found."))
-        .CreateDelegate<Action<Root>>();
     private Root root = null!;
     private UdpNetDriver client = null!;
     private uint connectionId;
@@ -67,10 +63,7 @@ public class ExternalMessageIngressBenchmark
             port = ((IPEndPoint)socket.LocalEndPoint!).Port;
         }
 
-        ConstructorInfo constructor = typeof(Root).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic,
-            null, new[] { typeof(int), typeof(int), typeof(ELogicSceneType), typeof(string) }, null)
-            ?? throw new InvalidOperationException("Root constructor was not found.");
-        this.root = (Root)constructor.Invoke(new object[] { ROOT_ID, ROOT_ZONE, ELogicSceneType.Gate, "benchmark" });
+        this.root = BenchmarkRootAccess.createRoot(ROOT_ID, ROOT_ZONE, ELogicSceneType.Gate, "benchmark");
         this.root.Scene.AddComponent<NetworkComponent, NetworkServerParam>(new NetworkServerParam
         {
             BindEndPoint = new IPEndPoint(IPAddress.Loopback, port),
@@ -101,7 +94,7 @@ public class ExternalMessageIngressBenchmark
         {
             TimeInfo.Instance.Update();
             this.client.Update();
-            this.earlyUpdate(this.root);
+            BenchmarkRootAccess.earlyUpdate(this.root);
             if (Stopwatch.GetElapsedTime(start) > TimeSpan.FromSeconds(ROUND_TRIP_TIMEOUT_SECONDS))
             {
                 throw new TimeoutException("The UDP benchmark did not receive every response.");

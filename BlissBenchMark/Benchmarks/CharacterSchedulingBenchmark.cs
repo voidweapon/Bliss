@@ -29,24 +29,12 @@ public class CharacterSchedulingBenchmark
     private const long NO_SERVER_OFFSET = 0;
     private const float UNIT_AXIS = 1f;
     private const float POSITION_TOLERANCE = 0.0001f;
-    private static readonly ConstructorInfo rootConstructor =
-        typeof(Root).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic, null,
-            new[] { typeof(int), typeof(int), typeof(ELogicSceneType), typeof(string) }, null)
-        ?? throw new InvalidOperationException("Root constructor was not found.");
     private static readonly MethodInfo registerSingleton =
         typeof(ASingleton).GetMethod("Register", BindingFlags.Instance | BindingFlags.NonPublic)
         ?? throw new InvalidOperationException("Singleton registration method was not found.");
     private static readonly PropertyInfo frameTime =
         typeof(TimeInfo).GetProperty(nameof(TimeInfo.FrameTime))
         ?? throw new InvalidOperationException("FrameTime was not found.");
-    private static readonly Action<Root> earlyUpdate =
-        (typeof(Root).GetMethod("EarlyUpdate", BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("Root.EarlyUpdate was not found."))
-        .CreateDelegate<Action<Root>>();
-    private static readonly Action<Root> update =
-        (typeof(Root).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("Root.Update was not found."))
-        .CreateDelegate<Action<Root>>();
     private readonly List<CharacterController> controllers = new();
     private readonly BenchmarkInputSource input = new();
     private TypeManager typeManager = null!;
@@ -126,8 +114,8 @@ public class CharacterSchedulingBenchmark
         this.input.Move = false;
         TimeInfo.Instance.ServerMinusClientTime = NO_SERVER_OFFSET;
         frameTime.SetValue(TimeInfo.Instance, INITIAL_TIME);
-        this.root = (Root)rootConstructor.Invoke(new object[]
-            { ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(CharacterSchedulingBenchmark) });
+        this.root = BenchmarkRootAccess.createRoot(
+            ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(CharacterSchedulingBenchmark));
         PhysicalWorldComponent physicalWorld = this.root.Scene.AddComponent<PhysicalWorldComponent>();
         this.world = GameplayWorldFactory.Create(
             this.root.Scene, WORLD_ID, WORLD_INSTANCE_ID, nameof(GameplayWorld));
@@ -153,8 +141,8 @@ public class CharacterSchedulingBenchmark
     [Benchmark]
     public void Frame()
     {
-        earlyUpdate(this.root);
-        update(this.root);
+        BenchmarkRootAccess.earlyUpdate(this.root);
+        BenchmarkRootAccess.update(this.root);
     }
 
     /// <summary>Runs input and fixed-step motors, including native pose synchronization, without collision solving.</summary>
@@ -163,8 +151,8 @@ public class CharacterSchedulingBenchmark
     {
         this.manager.Enable = true;
         this.input.Move = true;
-        earlyUpdate(this.root);
-        update(this.root);
+        BenchmarkRootAccess.earlyUpdate(this.root);
+        BenchmarkRootAccess.update(this.root);
     }
 
     /// <summary>Creates and destroys real PhysX-backed characters sequentially alongside existing characters.</summary>
