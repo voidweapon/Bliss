@@ -2,8 +2,9 @@ using static Bliss.GameplayIntegrationTest.IntegrationRootTestHelper;
 
 namespace Bliss.GameplayIntegrationTest;
 
-/// <summary>Exercises internal and external messaging admission, routing and failure responses.</summary>
-public partial class MoverIntegrationTests
+/// <summary>Exercises internal and external message routing through Gate, Main and UDP.</summary>
+[NonParallelizable]
+public sealed class GatewayMessagingTests : MoverIntegrationTestBase
 {
     /// <summary>Realm preserves Gate token errors instead of returning an unusable successful login.</summary>
     [TestCase(ErrorCode.ERR_ROOT_NOT_READY)]
@@ -29,7 +30,6 @@ public partial class MoverIntegrationTests
             ? Is.EqualTo("127.0.0.1:30301") : Is.Null.Or.Empty);
     }
 
-
     /// <summary>Gate preflight accepts only an explicit successful Map Root response.</summary>
     [TestCase(ErrorCode.ERR_Success, true)]
     [TestCase(ErrorCode.ERR_ROOT_NOT_READY, false)]
@@ -48,7 +48,6 @@ public partial class MoverIntegrationTests
         Assert.That(error, Is.EqualTo(preflightError));
     }
 
-
     /// <summary>Missing or mismatched Map preflight responses are protocol failures, not retries.</summary>
     [Test]
     public void UnexpectedMapPreflightResponseIsNotRootNotReady()
@@ -60,7 +59,6 @@ public partial class MoverIntegrationTests
         Assert.That(success, Is.False);
         Assert.That(error, Is.EqualTo(ErrorCode.ERR_RPC_FAIL));
     }
-
 
     /// <summary>Internal RPCs to an initializing Root receive a RootNotReady response.</summary>
     [Test]
@@ -197,7 +195,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>A failed Root rejects requests while processing only matching RPC responses.</summary>
     [Test]
     public void FailedInternalRootRejectsRpcWithoutUpdating()
@@ -305,7 +302,6 @@ public partial class MoverIntegrationTests
             Log.Logger = previousLogger;
         }
     }
-
 
     /// <summary>A cross-process MessageSender call passes through the local Main and returns the payload response.</summary>
     [Test]
@@ -467,7 +463,6 @@ public partial class MoverIntegrationTests
             options.Dispose();
         }
     }
-
 
     /// <summary>An initializing Main responds to a routed internal RPC over UDP.</summary>
     [Test]
@@ -899,7 +894,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>A failed Main rejects internal RPCs received over UDP.</summary>
     [Test]
     public void FailedMainRejectsInternalRpcOverUdp()
@@ -1047,7 +1041,6 @@ public partial class MoverIntegrationTests
             Log.Logger = previousLogger;
         }
     }
-
 
     /// <summary>Initializing external Roots respond to ordinary RPCs without running their handlers.</summary>
     [TestCase(ELogicSceneType.Gate)]
@@ -1287,7 +1280,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>Enqueue reports queued, lifecycle-rejected, and unavailable-route outcomes distinctly.</summary>
     [Test]
     public void EnqueueReportsDistinctAdmissionOutcomes()
@@ -1356,7 +1348,6 @@ public partial class MoverIntegrationTests
             Log.LogLevel = previousLogLevel;
         }
     }
-
 
     /// <summary>A fatal message handler prevents later messages in the fetched batch from being dispatched.</summary>
     [Test]

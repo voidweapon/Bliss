@@ -1,7 +1,10 @@
+using static Bliss.GameplayIntegrationTest.IntegrationRootTestHelper;
+
 namespace Bliss.GameplayIntegrationTest;
 
 /// <summary>Exercises gameplay subtree migration and ownership validation.</summary>
-public partial class MoverIntegrationTests
+[NonParallelizable]
+public sealed class MoverMigrationTests : MoverIntegrationTestBase
 {
     /// <summary>A live gameplay subtree can move to another LevelScene without changing its GameplayWorld.</summary>
     [Test]
@@ -26,7 +29,6 @@ public partial class MoverIntegrationTests
         Assert.That(this.level.GetChild<Unit>(TEST_UNIT_ID), Is.Null);
         Assert.That(destination.GetChild<Unit>(TEST_UNIT_ID), Is.SameAs(unit));
     }
-
 
     /// <summary>A request made during a fixed tick takes effect only after that tick finishes.</summary>
     [Test]
@@ -57,7 +59,6 @@ public partial class MoverIntegrationTests
         Assert.That(unit.Scene(), Is.SameAs(destination));
     }
 
-
     /// <summary>A second request for an overlapping subtree fails while the first is queued.</summary>
     [Test]
     public void GameplaySubtreeMigrationRejectsOverlappingRequests()
@@ -82,7 +83,6 @@ public partial class MoverIntegrationTests
         Assert.Throws<InvalidOperationException>(observer.SecondTask.GetResult);
         Assert.That(unit.Scene(), Is.SameAs(destination));
     }
-
 
     /// <summary>A pending ancestor migration prevents a simultaneous request for its child.</summary>
     [Test]
@@ -110,7 +110,6 @@ public partial class MoverIntegrationTests
         Assert.That(child.Parent, Is.SameAs(unit));
         Assert.That(child.Scene(), Is.SameAs(destination));
     }
-
 
     /// <summary>Requests that become overlapping before execution both fail without moving either subtree.</summary>
     [Test]
@@ -140,7 +139,6 @@ public partial class MoverIntegrationTests
         Assert.That(second.Scene(), Is.SameAs(this.level));
         Assert.That(second.Parent, Is.SameAs(first));
     }
-
 
     /// <summary>A completion callback cannot make later queued subtrees overlap and migrate together.</summary>
     [Test]
@@ -172,7 +170,6 @@ public partial class MoverIntegrationTests
         Assert.That(second.Parent, Is.SameAs(third));
     }
 
-
     /// <summary>A same-scene reparent cannot create a cycle that would make migration traversal unsafe.</summary>
     [Test]
     public void GameplaySubtreeRejectsReparentingUnderItsDescendant()
@@ -193,7 +190,6 @@ public partial class MoverIntegrationTests
             }
         }
     }
-
 
     /// <summary>A destroy callback cannot migrate a sibling out of an ancestor being disposed.</summary>
     [Test]
@@ -218,7 +214,6 @@ public partial class MoverIntegrationTests
         Assert.That(sibling.IsDisposed, Is.True);
         Assert.That(destination.GetChild<TestCargo>(TEST_SECOND_UNIT_ID), Is.Null);
     }
-
 
     /// <summary>A subtree cannot migrate when its child collection disagrees with the child's parent.</summary>
     [Test]
@@ -246,7 +241,6 @@ public partial class MoverIntegrationTests
             subtree.Children.Remove(sibling.Id);
         }
     }
-
 
     /// <summary>A completion callback cannot migrate another subtree while its earlier request is queued.</summary>
     [Test]
@@ -276,7 +270,6 @@ public partial class MoverIntegrationTests
         Assert.That(second.Scene(), Is.SameAs(destination));
     }
 
-
     /// <summary>A throwing completion callback cannot leave later queued requests unresolved.</summary>
     [Test]
     public void GameplaySubtreeMigrationCompletesRemainingRequestsWhenCallbackThrows()
@@ -305,7 +298,6 @@ public partial class MoverIntegrationTests
         Assert.That(second.Scene(), Is.SameAs(this.level));
     }
 
-
     /// <summary>A queued request fails without moving its subtree if the target LevelScene is destroyed.</summary>
     [Test]
     public void GameplaySubtreeMigrationFailsWhenTargetIsDestroyed()
@@ -331,7 +323,6 @@ public partial class MoverIntegrationTests
         Assert.That(unit.Scene(), Is.SameAs(this.level));
     }
 
-
     /// <summary>A queued request is canceled if its source LevelScene is destroyed during the tick.</summary>
     [Test]
     public void GameplaySubtreeMigrationCancelsWhenSourceIsDestroyed()
@@ -356,7 +347,6 @@ public partial class MoverIntegrationTests
         Assert.That(destination.GetChild<Unit>(TEST_UNIT_ID), Is.Null);
     }
 
-
     /// <summary>Destroying the World cancels a migration queued during its fixed tick.</summary>
     [Test]
     public void GameplaySubtreeMigrationCancelsWhenWorldIsDestroyed()
@@ -379,7 +369,6 @@ public partial class MoverIntegrationTests
 
         Assert.Throws<OperationCanceledException>(observer.Task.GetResult);
     }
-
 
     /// <summary>A throwing cancellation continuation cannot prevent World and scene disposal.</summary>
     [Test]
@@ -408,7 +397,6 @@ public partial class MoverIntegrationTests
         Assert.That(destination.IsDisposed, Is.True);
     }
 
-
     /// <summary>A failed fixed tick cancels queued migration without moving the subtree.</summary>
     [Test]
     public void GameplaySubtreeMigrationCancelsWhenLogicUpdateFails()
@@ -433,7 +421,6 @@ public partial class MoverIntegrationTests
         Assert.That(unit.Parent, Is.SameAs(this.level));
         Assert.That(unit.Scene(), Is.SameAs(this.level));
     }
-
 
     /// <summary>A character's PhysX body and collider move to the destination LevelScene with the Unit.</summary>
     [Test]
@@ -469,7 +456,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>A missing destination physical scene rejects migration and leaves the original body queryable.</summary>
     [Test]
     public void GameplaySubtreeMigrationKeepsPhysicsWhenTargetResourcesAreMissing()
@@ -499,7 +485,6 @@ public partial class MoverIntegrationTests
             GameplayPhysics.GameplayPhysicsHandler = previousPhysics;
         }
     }
-
 
     /// <summary>A collider cannot migrate without its attached body, and remains queryable in the source.</summary>
     [Test]
@@ -534,7 +519,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>A duplicate destination identifier leaves both original Units in their respective scenes.</summary>
     [Test]
     public void GameplaySubtreeMigrationRejectsDuplicateDestinationChild()
@@ -557,7 +541,6 @@ public partial class MoverIntegrationTests
         Assert.That(destination.GetChild<TestCargo>(TEST_UNIT_ID), Is.SameAs(existing));
     }
 
-
     /// <summary>A subtree cannot migrate into a LevelScene belonging to another GameplayWorld.</summary>
     [Test]
     public void GameplaySubtreeMigrationRejectsAnotherWorld()
@@ -579,7 +562,6 @@ public partial class MoverIntegrationTests
         Assert.That(unit.GetLevelGameplayWorld(), Is.SameAs(this.world));
         Assert.That(destination.GetChild<Unit>(TEST_UNIT_ID), Is.Null);
     }
-
 
     /// <summary>A queued request cannot apply after its scenes change their associated World.</summary>
     [Test]
@@ -609,7 +591,6 @@ public partial class MoverIntegrationTests
         Assert.That(unit.Scene(), Is.SameAs(this.level));
     }
 
-
     /// <summary>A mounted nested LevelScene cannot bypass the migration boundary through Parent.</summary>
     [Test]
     public void DirectNestedLevelSceneReparentIsRejected()
@@ -621,7 +602,6 @@ public partial class MoverIntegrationTests
         Assert.Throws<InvalidOperationException>(() => nested.Parent = this.world);
         Assert.That(nested.Parent, Is.SameAs(this.level));
     }
-
 
     /// <summary>Reattaching a mounted gameplay component cannot bypass the migration entry point.</summary>
     [Test]
@@ -642,7 +622,6 @@ public partial class MoverIntegrationTests
         Assert.That(unit.GetComponent<GameplayLayer>(), Is.SameAs(layer));
     }
 
-
     /// <summary>A destination inside the subtree is rejected without creating a hierarchy cycle.</summary>
     [Test]
     public void GameplaySubtreeMigrationRejectsDescendantDestination()
@@ -661,7 +640,6 @@ public partial class MoverIntegrationTests
         Assert.That(unit.Parent, Is.SameAs(this.level));
         Assert.That(nested.Parent, Is.SameAs(unit));
     }
-
 
     /// <summary>Migrating an outer subtree preserves nested LevelScene ownership and its entities.</summary>
     [Test]

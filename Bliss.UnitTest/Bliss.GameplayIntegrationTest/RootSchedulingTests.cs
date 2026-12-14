@@ -2,8 +2,9 @@ using static Bliss.GameplayIntegrationTest.IntegrationRootTestHelper;
 
 namespace Bliss.GameplayIntegrationTest;
 
-/// <summary>Root scheduling, owner affinity and initialization coverage for the shared Mover integration fixture.</summary>
-public partial class MoverIntegrationTests
+/// <summary>Exercises dedicated and main-thread Root scheduling, ownership and child roots.</summary>
+[NonParallelizable]
+public sealed class RootSchedulingTests : MoverIntegrationTestBase
 {
     /// <summary>An unsupported scheduling mode fails before consuming a Root id (R24.1).</summary>
     [Test]
@@ -31,7 +32,6 @@ public partial class MoverIntegrationTests
         Assert.That(after, Is.EqualTo(before), "an invalid scheduling mode must not consume a Root id");
     }
 
-
     /// <summary>A Root without a gate continues running all ordinary update phases.</summary>
     [Test]
     public void UngatedRootRunsOrdinaryUpdatePhases()
@@ -45,7 +45,6 @@ public partial class MoverIntegrationTests
         Assert.That(probe.LateCount, Is.EqualTo(1));
         Assert.That(this.root.InitializationState, Is.EqualTo(ERootInitializationState.Unmanaged));
     }
-
 
     /// <summary>An initialization gate blocks ordinary Root systems until it is removed.</summary>
     [Test]
@@ -66,7 +65,6 @@ public partial class MoverIntegrationTests
         Assert.That(probe.UpdateCount, Is.EqualTo(1));
     }
 
-
     /// <summary>Only the explicitly allowed concrete update system runs while gated.</summary>
     [Test]
     public void RootInitializationGateAllowsOnlySpecifiedSystem()
@@ -83,7 +81,6 @@ public partial class MoverIntegrationTests
         Assert.That(probe.UpdateCount, Is.EqualTo(1));
         Assert.That(probe.LateCount, Is.Zero);
     }
-
 
     /// <summary>A gate mounted by an update immediately blocks subsequent entities and systems.</summary>
     [Test]
@@ -103,7 +100,6 @@ public partial class MoverIntegrationTests
         Assert.That(second.LateCount, Is.Zero);
     }
 
-
     /// <summary>Allowing a World driver does not implicitly allow its nested update systems.</summary>
     [Test]
     public void GateFiltersGameplayWorldSystemsIndependentlyFromTheirDriver()
@@ -121,7 +117,6 @@ public partial class MoverIntegrationTests
         earlyUpdate(this.root);
         Assert.That(probe.EarlyCount, Is.EqualTo(1));
     }
-
 
     /// <summary>Verifies that generated Root identifiers can be used to find the created Root.</summary>
     [Test]
@@ -146,7 +141,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>Verifies that missing or unsupported ServerScene scheduling modes are rejected.</summary>
     [Test]
     public void ServerSceneSchedulingModeIsRequiredAndRejectsUnknownValues()
@@ -159,7 +153,6 @@ public partial class MoverIntegrationTests
 
         Assert.Throws<ArgumentOutOfRangeException>(() => createServerScene(FIRST_MANAGED_ROOT_ID, 999));
     }
-
 
     /// <summary>Verifies that every production ServerScene row selects main-thread scheduling.</summary>
     [Test]
@@ -180,7 +173,6 @@ public partial class MoverIntegrationTests
 
         Assert.That(productionCount, Is.GreaterThan(0));
     }
-
 
     /// <summary>Verifies that invalid scheduling input does not consume a generated Root identifier.</summary>
     [TestCase(-1, false)]
@@ -216,7 +208,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     [TestCase(-1, false)]
     [TestCase(-1, true)]
     [TestCase(999, false)]
@@ -247,7 +238,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>Verifies that a generated identifier collision fails without replacing the existing Root.</summary>
     [Test]
     public void GeneratedRootIdCollisionDoesNotReplaceExistingRoot()
@@ -274,7 +264,6 @@ public partial class MoverIntegrationTests
             Log.Logger = previousLogger;
         }
     }
-
 
     /// <summary>Verifies that a child Root inherits its dedicated parent's owner.</summary>
     [Test]
@@ -315,7 +304,6 @@ public partial class MoverIntegrationTests
             Log.Logger = previousLogger;
         }
     }
-
 
     [TestCase(ERootSchedulingMode.MainThread)]
     [TestCase(ERootSchedulingMode.DedicatedThread)]
@@ -382,7 +370,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>Verifies that creation completes only after initialization publishes Ready.</summary>
     [TestCase(ERootSchedulingMode.MainThread)]
     [TestCase(ERootSchedulingMode.DedicatedThread)]
@@ -430,7 +417,6 @@ public partial class MoverIntegrationTests
             Log.Logger = previousLogger;
         }
     }
-
 
     /// <summary>Verifies the normal gated Root lifecycle on the selected owner.</summary>
     [TestCase(ERootSchedulingMode.MainThread)]
@@ -491,7 +477,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>Verifies per-row scheduling independence and the default for callers without an explicit mode.</summary>
     [Test]
     public void ServerSceneRowsSelectSchedulingPerRootAndDefaultCallersStayOnMainThread()
@@ -531,7 +516,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     [Test]
     public void RootRejectsChildCreationFromAnotherThread()
     {
@@ -568,7 +552,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     [Test]
     public void WorldRejectsRootSchedulingFromAnotherThread()
     {
@@ -599,7 +582,6 @@ public partial class MoverIntegrationTests
             Log.Logger = previousLogger;
         }
     }
-
 
     [TestCase(false)]
     [TestCase(true)]
@@ -641,7 +623,6 @@ public partial class MoverIntegrationTests
             Log.Logger = previousLogger;
         }
     }
-
 
     [TestCase("BeginInitialization")]
     [TestCase("GetChild")]
@@ -688,7 +669,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     [Test]
     public void RootRejectsDisposalFromAnotherThread()
     {
@@ -724,7 +704,6 @@ public partial class MoverIntegrationTests
             Log.Logger = previousLogger;
         }
     }
-
 
     [Test]
     public void MainRootInitializationUsesOwnerContextAndRestoresCallerContext()
@@ -782,7 +761,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     [TestCase(ERootSchedulingMode.MainThread)]
     [TestCase(ERootSchedulingMode.DedicatedThread)]
     public void RootCreationCompletesOnCallerThreadWithCallerContext(ERootSchedulingMode mode)
@@ -824,7 +802,6 @@ public partial class MoverIntegrationTests
             Log.Logger = previousLogger;
         }
     }
-
 
     [Test]
     public void DedicatedInitializationResumesOnOwnerAfterPostedCompletion()
@@ -888,7 +865,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     [Test]
     public void DedicatedCreationCompletesOnCallerWithoutSynchronizationContext()
     {
@@ -938,7 +914,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     [Test]
     public void CompletedDedicatedInitializationDoesNotBlockFatalCleanup()
     {
@@ -966,7 +941,6 @@ public partial class MoverIntegrationTests
             Log.Logger = previousLogger;
         }
     }
-
 
     [Test]
     public void InitializingDedicatedRootAdmitsOnlyAllowlistedOneWayMessages()
@@ -1055,7 +1029,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     [Test]
     [Explicit("Top-level Root creation from Root logic is outside the current design contract.")]
     public void DedicatedRootCanCreateMainRootAndResumeOnItsOwnOwner()
@@ -1104,7 +1077,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     [Test]
     public void DuplicateDedicatedRootIdDoesNotReplaceOrStopExistingMainRoot()
     {
@@ -1137,7 +1109,6 @@ public partial class MoverIntegrationTests
             Log.Logger = previousLogger;
         }
     }
-
 
     [Test]
     public void RemovingOneDedicatedRootLeavesTheOtherOwnerRunning()
@@ -1190,7 +1161,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     [TestCase(ERootSchedulingMode.MainThread, ERootSchedulingMode.MainThread)]
     [TestCase(ERootSchedulingMode.MainThread, ERootSchedulingMode.DedicatedThread)]
     [TestCase(ERootSchedulingMode.DedicatedThread, ERootSchedulingMode.MainThread)]
@@ -1233,7 +1203,6 @@ public partial class MoverIntegrationTests
             Log.Logger = previousLogger;
         }
     }
-
 
     [TestCase(ERootSchedulingMode.MainThread, false)]
     [TestCase(ERootSchedulingMode.MainThread, true)]
@@ -1286,7 +1255,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     [Test]
     public void FailedDedicatedInitializationIsCleanedUpOnItsOwner()
     {
@@ -1326,7 +1294,6 @@ public partial class MoverIntegrationTests
             Log.Logger = previousLogger;
         }
     }
-
 
     [Test]
     public void FatalCancellationOfDedicatedInitializationRunsOnItsOwner()
@@ -1394,7 +1361,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     [Test]
     public void RemovingDedicatedRootDestroysItsEntitiesOnOwner()
     {
@@ -1434,7 +1400,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>A missing gate cannot open an initializing Root to updates.</summary>
     [Test]
     public void MissingInitializationGateFailsClosed()
@@ -1447,7 +1412,6 @@ public partial class MoverIntegrationTests
         Assert.That(probe.EarlyCount, Is.Zero);
         Assert.That(probe.UpdateCount, Is.Zero);
     }
-
 
     /// <summary>A duplicate gate is rejected before changing the Root's initialization state.</summary>
     [Test]
@@ -1468,7 +1432,6 @@ public partial class MoverIntegrationTests
         update(this.root);
         Assert.That(probe.UpdateCount, Is.EqualTo(1));
     }
-
 
     /// <summary>A remounted gate starts with an empty system allowlist.</summary>
     [Test]

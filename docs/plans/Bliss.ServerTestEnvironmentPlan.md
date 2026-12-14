@@ -10,7 +10,7 @@
 
 ## 现有基础与约束
 
-- `Bliss.GameplayIntegrationTest` 已有进程内 Root 测试，例如 `MoverIntegrationTests`。保留现有场景，并在需要时扩展，不另建重复的进程内测试工程。
+- `Bliss.GameplayIntegrationTest` 已有进程内 Root 测试，例如 `RootSchedulingTests`。保留现有场景，并在需要时扩展，不另建重复的进程内测试工程。
 - Server 的 `App` 持续运行；`CodeLoader` 从当前工作目录加载 `Logic.dll` 和 `Logic.pdb`。测试启动器必须使用正确的 Server 输出布局、工作目录和真实 `ServerRes` 资源，不能以跳过业务初始化或移除处理器来替代生产启动。
 - 当前配置由 `Process 1` 承载所有 Root，网络使用固定 loopback UDP 端口。测试运行前检查所需端口；发现冲突时明确失败，不终止占用端口的其他进程，也不改写开发配置。
 - 当前 Server 业务链路没有实际 MongoDB 连接。MongoDB 连接属于后续工作，不能把现有序列化或迁移能力当作数据库集成。

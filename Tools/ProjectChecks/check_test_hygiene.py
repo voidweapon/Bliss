@@ -43,7 +43,8 @@ FIXTURE_PATH_SUFFIXES = (
     "/IntegrationRootTestHelper.cs",
     "/RootTestHelper.cs",
     "/BenchmarkRootAccess.cs",
-    "/MoverIntegrationTests.Support.cs",
+    "/MoverIntegrationTestBase.cs",
+    "/MoverIntegrationTestBase.Types.cs",
 )
 
 

@@ -1,7 +1,10 @@
+using static Bliss.GameplayIntegrationTest.IntegrationRootTestHelper;
+
 namespace Bliss.GameplayIntegrationTest;
 
 /// <summary>Exercises character movement, input and server transfer integration.</summary>
-public partial class MoverIntegrationTests
+[NonParallelizable]
+public sealed class CharacterMovementTests : MoverIntegrationTestBase
 {
     /// <summary>Core's server assembly has no runtime references to Model or Logic.</summary>
     [Test]
@@ -14,7 +17,6 @@ public partial class MoverIntegrationTests
             Assert.That(reference.Name, Is.Not.EqualTo(modelName).And.Not.EqualTo(logicName));
         }
     }
-
 
     /// <summary>A dedicated movement component advances once per World tick without a Controller update.</summary>
     [Test]
@@ -44,7 +46,6 @@ public partial class MoverIntegrationTests
         Assert.That(movement.IsDisposed, Is.True);
     }
 
-
     /// <summary>Input is collected independently each frame and retains a buffered jump until the tick.</summary>
     [Test]
     public void InputPipelineSamplesEachEarlyUpdateAndRetainsJump()
@@ -69,7 +70,6 @@ public partial class MoverIntegrationTests
         update(this.root);
         Assert.That(runtimeData.WantsToJump, Is.True);
     }
-
 
     /// <summary>A jump edge survives elapsed grace time until the next due World tick.</summary>
     [Test]
@@ -105,7 +105,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>A jump down followed by cancellation in one sample is retained for the next tick.</summary>
     [Test]
     public void JumpEdgeIsRetainedWhenLaterInputRecordCancelsIt()
@@ -137,7 +136,6 @@ public partial class MoverIntegrationTests
             frameTime.SetValue(TimeInfo.Instance, previousFrameTime);
         }
     }
-
 
     /// <summary>The server message handler applies an accepted move immediately, without a World tick.</summary>
     [Test]
@@ -175,7 +173,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>Negative and non-finite client timestamps cannot be accepted as server moves.</summary>
     [TestCase(-NETWORK_MOVE_TIME)]
     [TestCase(float.NaN)]
@@ -190,7 +187,6 @@ public partial class MoverIntegrationTests
         Assert.That(movement.VerifyClientTimeStamp(timestamp, serverData), Is.False);
         Assert.That(serverData.CurrentClientTimeStamp, Is.Zero);
     }
-
 
     /// <summary>A login transit Unit survives the production BSON transfer and mounts in the destination World.</summary>
     [Test]
@@ -215,7 +211,6 @@ public partial class MoverIntegrationTests
         Assert.That(received.GetComponent<GameplayLayer>().Layer, Is.EqualTo(GameplayLayerDefine.Unit));
         received.Dispose();
     }
-
 
     /// <summary>A transferred player mounts in its enabled destination Level before character initialization.</summary>
     [Test]
@@ -254,7 +249,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>A transferred Unit cannot be mounted into a prepared but disabled LevelScene.</summary>
     [Test]
     public void TransferRejectsDisabledDestinationLevel()
@@ -270,7 +264,6 @@ public partial class MoverIntegrationTests
         Assert.That(received.Parent, Is.Null);
         Assert.That(received.LogicScene, Is.Null);
     }
-
 
     /// <summary>Transferred players remain routable to the offline handler in both supported scene types.</summary>
     [Test]

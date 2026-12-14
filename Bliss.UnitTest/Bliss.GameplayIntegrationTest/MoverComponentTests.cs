@@ -1,7 +1,10 @@
+using static Bliss.GameplayIntegrationTest.IntegrationRootTestHelper;
+
 namespace Bliss.GameplayIntegrationTest;
 
 /// <summary>Exercises World movement scheduling, registration and kinematic simulation.</summary>
-public partial class MoverIntegrationTests
+[NonParallelizable]
+public sealed class MoverComponentTests : MoverIntegrationTestBase
 {
     /// <summary>A minimally created Unit and its dedicated layer belong to the owning World.</summary>
     [Test]
@@ -24,7 +27,6 @@ public partial class MoverIntegrationTests
         Assert.That(manager.DicEntityId2Unit, Is.Empty);
     }
 
-
     /// <summary>Reusable and management entities do not opt into gameplay scheduling.</summary>
     [Test]
     public void OrdinaryManagersAndComponentsRetainEntityOwnership()
@@ -45,7 +47,6 @@ public partial class MoverIntegrationTests
         Assert.That(typeof(GamePlayEntity).IsAssignableFrom(typeof(AbilitySystemComponent)), Is.True);
     }
 
-
     /// <summary>Smoothing is dispatched by its World and stops when the World faults.</summary>
     [Test]
     public void SmoothingUpdatesThroughWorldAndStopsOnFailure()
@@ -65,7 +66,6 @@ public partial class MoverIntegrationTests
         update(this.root);
         Assert.That(smoothing.ViewTimeStamp, Is.EqualTo(UNUPDATED_VIEW_TIME));
     }
-
 
     /// <summary>The ShooterGear timer follows World updates, Level activation and entity disposal.</summary>
     [Test]
@@ -138,7 +138,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>A faulted World does not dispatch its active ShooterGear timer.</summary>
     [Test]
     public void ShooterGearTimerStopsWhenWorldFaults()
@@ -158,7 +157,6 @@ public partial class MoverIntegrationTests
         Assert.That(RecordShot.Count, Is.Zero);
         actor.Dispose();
     }
-
 
     /// <summary>Delayed Root updates advance a LevelScene Mover once with a 50 ms step.</summary>
     [Test]
@@ -188,7 +186,6 @@ public partial class MoverIntegrationTests
         Assert.That(transform.Transform.Location.x, Is.EqualTo(EXPECTED_SECOND_POSITION).Within(POSITION_TOLERANCE));
     }
 
-
     /// <summary>A prepared but disabled LevelScene does not advance its Movers.</summary>
     [Test]
     public void PreparedLevelMoverWaitsUntilLevelIsEnabled()
@@ -210,7 +207,6 @@ public partial class MoverIntegrationTests
         update(this.root);
         Assert.That(transform.Transform.Location.x, Is.EqualTo(EXPECTED_FIRST_POSITION).Within(POSITION_TOLERANCE));
     }
-
 
     /// <summary>A Mover shares its movement priority in registration order.</summary>
     [TestCase(true, EXPECTED_FIRST_POSITION)]
@@ -245,7 +241,6 @@ public partial class MoverIntegrationTests
         Assert.That(observation, Is.EqualTo(observedPosition).Within(POSITION_TOLERANCE));
         Assert.That(transform.Transform.Location.x, Is.EqualTo(EXPECTED_FIRST_POSITION).Within(POSITION_TOLERANCE));
     }
-
 
     /// <summary>Disposing and replacing a Mover during dispatch skips the old entry until the next tick.</summary>
     [Test]
@@ -293,7 +288,6 @@ public partial class MoverIntegrationTests
         Assert.That(transform.Transform.Location.x, Is.EqualTo(EXPECTED_FIRST_POSITION).Within(POSITION_TOLERANCE));
     }
 
-
     /// <summary>Destroying the World during dispatch stops its remaining Mover callbacks.</summary>
     [Test]
     public void WorldDestructionStopsPendingMovers()
@@ -312,7 +306,6 @@ public partial class MoverIntegrationTests
         Assert.That(component.IsDisposed, Is.True);
         Assert.That(transform.Transform.Location.x, Is.Zero.Within(POSITION_TOLERANCE));
     }
-
 
     /// <summary>The actual Kinematic manager and Mover follow their shared registration order.</summary>
     [TestCase(true, INITIAL_POSITION)]
@@ -360,7 +353,6 @@ public partial class MoverIntegrationTests
         Assert.That(cargoTransform.Transform.Location.x, Is.EqualTo(EXPECTED_SECOND_POSITION).Within(POSITION_TOLERANCE));
     }
 
-
     /// <summary>Removing a manager during dispatch prevents its pending simulation.</summary>
     [Test]
     public void DestroyedKinematicManagerDoesNotSimulate()
@@ -389,7 +381,6 @@ public partial class MoverIntegrationTests
         update(this.root);
         Assert.That(controller.ObservedPosition, Is.EqualTo(UNOBSERVED_POSITION));
     }
-
 
     /// <summary>Kinematic simulation respects its enable settings without requiring a Root Timer.</summary>
     [TestCase(false, true)]
@@ -420,7 +411,6 @@ public partial class MoverIntegrationTests
         Assert.That(controller.ObservedDelta, Is.EqualTo(EXPECTED_DELTA_SECONDS).Within(POSITION_TOLERANCE));
     }
 
-
     /// <summary>World LateUpdate continues to interpolate Kinematic movers after a fixed tick.</summary>
     [Test]
     public void WorldLateUpdateRunsKinematicInterpolation()
@@ -447,7 +437,6 @@ public partial class MoverIntegrationTests
 
         Assert.That(mover.LatestInterpolationPosition.x, Is.EqualTo(UNIT_AXIS).Within(POSITION_TOLERANCE));
     }
-
 
     /// <summary>Kinematic simulation and interpolation wait for their LevelScene to be enabled.</summary>
     [Test]
@@ -485,7 +474,6 @@ public partial class MoverIntegrationTests
         Assert.That(controller.UpdateCount, Is.EqualTo(FIRST_SIMULATION_COUNT));
     }
 
-
     /// <summary>A World-owned manager does not simulate or interpolate a prepared Level's mover.</summary>
     [Test]
     public void WorldKinematicManagerWaitsForParticipantLevel()
@@ -518,7 +506,6 @@ public partial class MoverIntegrationTests
         Assert.That(controller.UpdateCount, Is.EqualTo(FIRST_SIMULATION_COUNT));
     }
 
-
     /// <summary>Disposing one mover unregisters it without disturbing another live mover.</summary>
     [Test]
     public void DestroyedMoverUnregistersAndLeavesOtherMoverActive()
@@ -550,7 +537,6 @@ public partial class MoverIntegrationTests
         secondMover.Dispose();
         Assert.That(manager.PhysicsMovers, Is.Empty);
     }
-
 
     /// <summary>Removing a mover during its callback does not skip other live snapshot participants.</summary>
     [TestCase(true)]
@@ -586,7 +572,6 @@ public partial class MoverIntegrationTests
         Assert.That(thirdTransform.Transform.Location.x, Is.EqualTo(UNIT_AXIS).Within(POSITION_TOLERANCE));
     }
 
-
     /// <summary>A mover registered inside a callback first runs on the following tick.</summary>
     [Test]
     public void MoverAddedDuringSimulationStartsOnNextTick()
@@ -607,7 +592,6 @@ public partial class MoverIntegrationTests
         update(this.root);
         Assert.That(controller.AddedController.UpdateCount, Is.EqualTo(FIRST_SIMULATION_COUNT));
     }
-
 
     /// <summary>A live mover unregistered and re-registered during dispatch waits for the next tick.</summary>
     [Test]
@@ -634,7 +618,6 @@ public partial class MoverIntegrationTests
         Assert.That(observer.UpdateCount, Is.EqualTo(FIRST_SIMULATION_COUNT));
     }
 
-
     /// <summary>A shared static callback receives each live owner and the fixed delta.</summary>
     [Test]
     public void PrimaryLogicUpdatePassesOwnerToSharedStaticCallback()
@@ -654,7 +637,6 @@ public partial class MoverIntegrationTests
         Assert.That(second.ObservedDelta, Is.EqualTo(EXPECTED_DELTA_SECONDS));
     }
 
-
     /// <summary>Invalid or duplicate registration cannot replace the existing primary callback.</summary>
     [Test]
     public void PrimaryLogicUpdateRejectsNullAndDuplicateCallbacks()
@@ -670,7 +652,6 @@ public partial class MoverIntegrationTests
         Assert.Throws<ObjectDisposedException>(() =>
             entity.RegisterLogicUpdate(GameplayWorldLogicPriority.MOVEMENT, recordLogicCallback));
     }
-
 
     /// <summary>Movement entities declare no behavior and their systems cache noncapturing callbacks.</summary>
     [TestCase(typeof(MoverComponent), typeof(MoverComponentSystem))]
@@ -688,7 +669,6 @@ public partial class MoverIntegrationTests
         Assert.That(callback.Method.IsStatic, Is.True);
     }
 
-
     /// <summary>Business entities rely on the base lifecycle to remove registrations immediately.</summary>
     [Test]
     public void BaseDisposalImmediatelyUnregistersMoverAndKinematicManager()
@@ -705,7 +685,6 @@ public partial class MoverIntegrationTests
         manager.Dispose();
         Assert.That(activeRegistrationCount(this.world), Is.EqualTo(NO_REGISTRATIONS));
     }
-
 
     /// <summary>Pooled entries switch between explicit-owner and legacy callbacks without retaining the old callback.</summary>
     [Test]

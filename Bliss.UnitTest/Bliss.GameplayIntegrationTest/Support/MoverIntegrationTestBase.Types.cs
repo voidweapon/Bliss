@@ -1,9 +1,9 @@
 namespace Bliss.GameplayIntegrationTest;
 
-/// <summary>Provides shared fixture helpers, nested handlers, observers and static probes.</summary>
-public partial class MoverIntegrationTests
+/// <summary>Shared probes, handlers and observers used by the Mover and Root integration tests.</summary>
+public abstract partial class MoverIntegrationTestBase
 {
-    private static void invokeServerMove(Unit unit, C2M_CharacterMoveData message)
+    protected static void invokeServerMove(Unit unit, C2M_CharacterMoveData message)
     {
         Type handlerType = typeof(CharacterMovementComponentSystems).Assembly.GetType(
             "Bliss.MessageHandler_C2M_CharacterMoveData")
@@ -14,9 +14,7 @@ public partial class MoverIntegrationTests
         task.GetAwaiter().GetResult();
     }
 
-
-
-    private sealed class TestSynchronizationContext : System.Threading.SynchronizationContext
+    protected sealed class TestSynchronizationContext : System.Threading.SynchronizationContext
     {
         private readonly System.Collections.Concurrent.ConcurrentQueue<(System.Threading.SendOrPostCallback, object?)>
             queue = new System.Collections.Concurrent.ConcurrentQueue<(System.Threading.SendOrPostCallback, object?)>();
@@ -28,8 +26,7 @@ public partial class MoverIntegrationTests
 
     }
 
-
-    private static ServerScene createServerScene(int id, int schedulingMode)
+    protected static ServerScene createServerScene(int id, int schedulingMode)
     {
         using JsonDocument document = JsonDocument.Parse(JsonSerializer.Serialize(new
         {
@@ -37,7 +34,7 @@ public partial class MoverIntegrationTests
             Process = ROOT_ZONE,
             Zone = ROOT_ZONE,
             SceneType = nameof(ELogicSceneType.None),
-            Name = nameof(ServerSceneRowsSelectSchedulingPerRootAndDefaultCallersStayOnMainThread),
+            Name = SERVER_SCENE_SCHEDULING_TEST_SCENE_NAME,
             OuterPort = 0,
             RootSchedulingMode = schedulingMode,
             IsTest = true,
@@ -48,16 +45,14 @@ public partial class MoverIntegrationTests
         return scene;
     }
 
-
-    private static void recordLogicUpdate(Entity entity, float deltaTime)
+    protected static void recordLogicUpdate(Entity entity, float deltaTime)
     {
         TestLogicEntity participant = (TestLogicEntity)entity;
         participant.UpdateCount++;
         participant.ObservedDelta = deltaTime;
     }
 
-
-    private static int activeRegistrationCount(GameplayWorld world)
+    protected static int activeRegistrationCount(GameplayWorld world)
     {
         FieldInfo entries = typeof(GameplayWorldLogicUpdate)
             .GetField("entriesByKey", BindingFlags.Instance | BindingFlags.NonPublic)
@@ -65,8 +60,7 @@ public partial class MoverIntegrationTests
         return ((System.Collections.IDictionary)entries.GetValue(world.LogicUpdate)!).Count;
     }
 
-
-    private KinematicMoverManager createKinematicManager()
+    protected KinematicMoverManager createKinematicManager()
     {
         KinematicMoverManager manager = this.world.AddComponent<KinematicMoverManager, KinematicMoverManagerSettings>(
             new KinematicMoverManagerSettings { AutoSimulation = true });
@@ -74,8 +68,7 @@ public partial class MoverIntegrationTests
         return manager;
     }
 
-
-    private PhysicalScene createBulletTestServices()
+    protected PhysicalScene createBulletTestServices()
     {
         if (this.root.Scene.GetComponent<NetworkEntityManagerComponent>() == null)
         {
@@ -89,8 +82,7 @@ public partial class MoverIntegrationTests
         return this.level.AddComponent<PhysicalScene, PhysicalWorldComponent>(physicalWorld);
     }
 
-
-    private Unit createPhysicalUnit(long entityId, float3 position)
+    protected Unit createPhysicalUnit(long entityId, float3 position)
     {
         Unit unit = UnitHelper.CreateMinimalUnit(this.level, UNIT_CONFIG_ID, entityId,
             ENetRole.Authority, ENetRole.SimulatedProxy, position, quaternion.identity);
@@ -98,24 +90,20 @@ public partial class MoverIntegrationTests
         return unit;
     }
 
-
-    private static void setServerTime(long time) =>
+    protected static void setServerTime(long time) =>
         TimeInfo.Instance.ServerMinusClientTime = time - TimeInfo.Instance.FrameTime;
 
-
-    private static int getAvailableUdpPort()
+    protected static int getAvailableUdpPort()
     {
         using Socket socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
         return ((IPEndPoint)socket.LocalEndPoint!).Port;
     }
 
-
     /// <summary>Ordinary cargo representing the current Bullet ownership path.</summary>
     public sealed class TestCargo : Entity
     {
     }
-
 
     /// <summary>Requests sibling migration from its destruction callback.</summary>
     public sealed class MigrationOnDestroy : Entity, IDestroy
@@ -130,7 +118,6 @@ public partial class MoverIntegrationTests
         public ETTask? Task { get; set; }
     }
 
-
     /// <summary>Runs a sibling migration when the test trigger is destroyed.</summary>
     [EntitySystem]
     public sealed class MigrationOnDestroySystem : DestroySystem<MigrationOnDestroy>
@@ -142,8 +129,7 @@ public partial class MoverIntegrationTests
         }
     }
 
-
-    private sealed class MigrationWorldMutationObserver
+    protected sealed class MigrationWorldMutationObserver
     {
         private readonly GameplayWorld originalWorld;
         private readonly GameplayWorld newWorld;
@@ -173,8 +159,7 @@ public partial class MoverIntegrationTests
         }
     }
 
-
-    private sealed class MigrationTickObserver
+    protected sealed class MigrationTickObserver
     {
         private readonly LogicScene destination;
         private readonly Entity? secondEntity;
@@ -323,7 +308,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>Responds to test pings through the normal external session dispatcher.</summary>
     [SessionMessageHandler(ELogicSceneType.Gate | ELogicSceneType.Realm)]
     public sealed class TestExternalPingHandler : SessionMessageHandler<PingMessage>
@@ -335,7 +319,6 @@ public partial class MoverIntegrationTests
             await ETTask.CompletedTask;
         }
     }
-
 
     /// <summary>Initializes test Roots without production network resources.</summary>
     [Invoke((long)ELogicSceneType.None)]
@@ -395,16 +378,14 @@ public partial class MoverIntegrationTests
         }
     }
 
-
-    private sealed class TestTimerCounter
+    protected sealed class TestTimerCounter
     {
         internal int Count { get; private set; }
 
         internal void Increment() => this.Count++;
     }
 
-
-    private sealed class TestTimerRegistration
+    protected sealed class TestTimerRegistration
     {
         private readonly GameplayWorld world;
         private readonly TestTimerCounter counter;
@@ -418,7 +399,6 @@ public partial class MoverIntegrationTests
         internal void Schedule() => this.world.Timer.ScheduleRepeated(FAULTED_WORLD_TIMER_INTERVAL, this.counter.Increment);
     }
 
-
     /// <summary>Data-only participant exercising the shared gameplay entity lifecycle.</summary>
     public sealed class TestLogicEntity : GamePlayEntity
     {
@@ -428,7 +408,6 @@ public partial class MoverIntegrationTests
         /// <summary>Delta received by this participant's most recent fixed update.</summary>
         public float ObservedDelta;
     }
-
 
     /// <summary>Observes Root mount and destruction callbacks.</summary>
     public sealed class TestRootLifecycleProbe : Entity, IAwake, IDestroy
@@ -447,7 +426,6 @@ public partial class MoverIntegrationTests
         public int DestroyThreadId;
     }
 
-
     /// <summary>Records Root probe initialization.</summary>
     [EntitySystem]
     public sealed class TestRootAwakeProbeSystem : AwakeSystem<TestRootLifecycleProbe>
@@ -461,7 +439,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>Records Root probe destruction.</summary>
     [EntitySystem]
     public sealed class TestRootDestroyProbeSystem : DestroySystem<TestRootLifecycleProbe>
@@ -473,7 +450,6 @@ public partial class MoverIntegrationTests
             System.Threading.Volatile.Write(ref entity.DestroyCount, entity.DestroyCount + 1);
         }
     }
-
 
     /// <summary>Observes ordinary Root updates.</summary>
     public sealed class TestRootUpdateProbe : Entity, IEarlyUpdate, IUpdate, ILateUpdate
@@ -512,7 +488,6 @@ public partial class MoverIntegrationTests
         public bool MountGateOnUpdate;
     }
 
-
     /// <summary>Records early Root updates.</summary>
     [EntitySystem]
     public sealed class TestRootEarlyProbeSystem : EarlyUpdateSystem<TestRootUpdateProbe>
@@ -524,7 +499,6 @@ public partial class MoverIntegrationTests
             System.Threading.Volatile.Write(ref entity.EarlyThreadId, Environment.CurrentManagedThreadId);
         }
     }
-
 
     /// <summary>Records ordinary Root updates.</summary>
     [EntitySystem]
@@ -567,7 +541,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>Records late Root updates.</summary>
     [EntitySystem]
     public sealed class TestRootLateProbeSystem : LateUpdateSystem<TestRootUpdateProbe>
@@ -579,7 +552,6 @@ public partial class MoverIntegrationTests
             System.Threading.Volatile.Write(ref entity.LateThreadId, Environment.CurrentManagedThreadId);
         }
     }
-
 
     /// <summary>Observes ordinary World update phases.</summary>
     public sealed class TestWorldUpdateProbe : GamePlayEntity, IEarlyUpdate, IUpdate, ILateUpdate
@@ -594,7 +566,6 @@ public partial class MoverIntegrationTests
         public int LateCount;
     }
 
-
     /// <summary>Records the probe's EarlyUpdate calls.</summary>
     [EntitySystem]
     public sealed class TestWorldEarlyProbeSystem : EarlyUpdateSystem<TestWorldUpdateProbe>
@@ -602,7 +573,6 @@ public partial class MoverIntegrationTests
         /// <inheritdoc />
         protected override void EarlyUpdate(TestWorldUpdateProbe entity) => entity.EarlyCount++;
     }
-
 
     /// <summary>Records the probe's Update calls.</summary>
     [EntitySystem]
@@ -612,7 +582,6 @@ public partial class MoverIntegrationTests
         protected override void Update(TestWorldUpdateProbe entity) => entity.UpdateCount++;
     }
 
-
     /// <summary>Records the probe's LateUpdate calls.</summary>
     [EntitySystem]
     public sealed class TestWorldLateProbeSystem : LateUpdateSystem<TestWorldUpdateProbe>
@@ -621,8 +590,7 @@ public partial class MoverIntegrationTests
         protected override void LateUpdate(TestWorldUpdateProbe entity) => entity.LateCount++;
     }
 
-
-    private sealed class PhysicalObserver
+    protected sealed class PhysicalObserver
     {
         private readonly nint actor;
 
@@ -640,7 +608,6 @@ public partial class MoverIntegrationTests
             this.Height = PxRigidActor_getGlobalPose((PxRigidActor*)this.actor).p.y;
         }
     }
-
 
     /// <summary>Observes cargo while supplying a deterministic Kinematic platform goal.</summary>
     public sealed class ObservingMoverController : IMoverController
@@ -674,7 +641,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>Provides a LevelScene preparation boundary without external physical assets.</summary>
     [Event(ELogicSceneType.Level)]
     public sealed class PrepareLevel : AEvent<LogicScene, Event_AfterCreateLevelScene>
@@ -683,7 +649,6 @@ public partial class MoverIntegrationTests
             await ETTask.CompletedTask;
     }
 
-
     /// <summary>Provides the LevelScene enable boundary for the isolated fixture.</summary>
     [Event(ELogicSceneType.Level)]
     public sealed class EnableLevel : AEvent<LogicScene, Event_EnableLevelScene>
@@ -691,7 +656,6 @@ public partial class MoverIntegrationTests
         protected override async ETTask Run(LogicScene scene, Event_EnableLevelScene data) =>
             await ETTask.CompletedTask;
     }
-
 
     /// <summary>Observes the real ShooterGear event without spawning networked Bullets.</summary>
     [Event(ELogicSceneType.Level)]
@@ -707,7 +671,6 @@ public partial class MoverIntegrationTests
             await ETTask.CompletedTask;
         }
     }
-
 
     /// <summary>Supplies a deterministic movement input and one buffered jump edge.</summary>
     public sealed class TestInputSource : IInputSource
@@ -757,7 +720,6 @@ public partial class MoverIntegrationTests
         public quaternion GetCameraRotation() => quaternion.identity;
     }
 
-
     /// <summary>Disposes a chosen mover from within a real manager callback.</summary>
     public sealed class DisposingMoverController : IMoverController
     {
@@ -774,7 +736,6 @@ public partial class MoverIntegrationTests
             goalRotation = quaternion.identity;
         }
     }
-
 
     /// <summary>Registers a platform from a manager callback.</summary>
     public sealed class AddingMoverController : IMoverController
@@ -802,7 +763,6 @@ public partial class MoverIntegrationTests
             goalRotation = quaternion.identity;
         }
     }
-
 
     /// <summary>Re-registers one live mover during the first manager callback.</summary>
     public sealed class ReregisteringMoverController : IMoverController
@@ -832,7 +792,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>Records delivery of an internal test message to a Map Root.</summary>
     [MessageHandler(ELogicSceneType.Map)]
     public sealed class InternalPingHandler : MessageHandler<LogicScene, PingMessage>
@@ -852,7 +811,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>Records delivery of a one-way location message to a Map Root.</summary>
     [MessageHandler(ELogicSceneType.Map)]
     public sealed class InternalLocationHandler : MessageHandler<LogicScene, C2M_CharacterMoveData>
@@ -867,7 +825,6 @@ public partial class MoverIntegrationTests
             await ETTask.CompletedTask;
         }
     }
-
 
     /// <summary>Records delivery of an internal RPC to a Map Root.</summary>
     [MessageHandler(ELogicSceneType.Map)]
@@ -884,8 +841,7 @@ public partial class MoverIntegrationTests
         }
     }
 
-
-    private sealed class RecordingLogger : ILogger
+    protected sealed class RecordingLogger : ILogger
     {
         internal readonly List<string> Errors = new List<string>();
         internal readonly List<string> Warnings = new List<string>();

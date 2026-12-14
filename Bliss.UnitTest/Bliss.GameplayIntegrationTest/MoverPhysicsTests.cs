@@ -2,8 +2,9 @@ using static Bliss.GameplayIntegrationTest.IntegrationRootTestHelper;
 
 namespace Bliss.GameplayIntegrationTest;
 
-/// <summary>Exercises native physics resources, Bullet simulation and World physics lifecycles.</summary>
-public partial class MoverIntegrationTests
+/// <summary>Exercises physics-backed movable characters, bullets and physical scenes.</summary>
+[NonParallelizable]
+public sealed class MoverPhysicsTests : MoverIntegrationTestBase
 {
     /// <summary>The real DemoScene loads its triangle mesh as a non-convex gameplay collider.</summary>
     [Test]
@@ -27,7 +28,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>A scene without a physical data file continues without loading actors.</summary>
     [Test]
     public void MissingPhysicalDataFileRemainsOptional()
@@ -47,7 +47,6 @@ public partial class MoverIntegrationTests
             Log.Logger = previousLogger;
         }
     }
-
 
     /// <summary>Each supported PhysX geometry creates exactly one matching gameplay collider.</summary>
     [Test]
@@ -172,7 +171,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>A Level character owns real PhysX resources that are unregistered when the Unit is destroyed.</summary>
     [Test]
     public unsafe void ServerLevelCharacterOwnsNativePhysics()
@@ -234,7 +232,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>A missing physical scene leaves no partially initialized controller or scheduled input.</summary>
     [Test]
     public void MissingPhysicalSceneRollsBackCharacterInitialization()
@@ -249,7 +246,6 @@ public partial class MoverIntegrationTests
         Assert.That(unit.GetComponent<KinematicCharacterComponent>(), Is.Null);
         Assert.That(unit.GetComponent<CharacterMovementComponent>(), Is.Null);
     }
-
 
     /// <summary>A failure after native creation releases new resources without removing an existing motor.</summary>
     [Test]
@@ -279,7 +275,6 @@ public partial class MoverIntegrationTests
             GameplayPhysics.GameplayPhysicsHandler = previousPhysics;
         }
     }
-
 
     /// <summary>A World-driven server motor keeps its real PhysX body at its simulated position.</summary>
     [Test]
@@ -321,7 +316,6 @@ public partial class MoverIntegrationTests
             GameplayPhysics.GameplayPhysicsHandler = previousPhysics;
         }
     }
-
 
     /// <summary>Production Map initialization installs an active World manager before any character is created.</summary>
     [Test]
@@ -371,7 +365,6 @@ public partial class MoverIntegrationTests
         }
         Assert.That(logger.Errors, Is.Empty);
     }
-
 
     /// <summary>Invalid physical data fails Map initialization without opening its update gate.</summary>
     [Test]
@@ -457,7 +450,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>The Bullet factory uses real World scheduling and excludes its Shooter during the first movement tick.</summary>
     [Test]
     public void BulletFactoryCreatesWorldOwnedBulletWithShooterAndPhysicalScene()
@@ -500,7 +492,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>A firing-point overlap with a non-Shooter entity destroys the Bullet before it can move.</summary>
     [Test]
     public void BulletSpawnCollisionDestroysBeforeMovement()
@@ -531,7 +522,6 @@ public partial class MoverIntegrationTests
             GameplayPhysics.GameplayPhysicsHandler = previousPhysics;
         }
     }
-
 
     /// <summary>The first movement step occurs before the swept path detects a collision.</summary>
     [Test]
@@ -565,7 +555,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>PhysX prefilters exclude both ignored entities and still report the next valid hit.</summary>
     [Test]
     public void BulletCollisionQueriesExcludeBulletAndShooterBeforeReturningOtherHits()
@@ -595,7 +584,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>Empty PhysX queries safely return no hit without converting uninitialized hit data.</summary>
     [Test]
     public void EmptyPhysXQueriesReturnNoHit()
@@ -617,7 +605,6 @@ public partial class MoverIntegrationTests
             GameplayPhysics.GameplayPhysicsHandler = previousPhysics;
         }
     }
-
 
     /// <summary>A finite Bullet DTO round-trips its remaining lifetime and Shooter host through the game serializer.</summary>
     [Test]
@@ -653,7 +640,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>An expired finite Bullet DTO is ignored before a missing Shooter can be resolved.</summary>
     [Test]
     public void ExpiredFiniteBulletDtoIsNotCreated()
@@ -667,7 +653,6 @@ public partial class MoverIntegrationTests
         Assert.That(created, Is.False);
         Assert.That(bullet, Is.Null);
     }
-
 
     /// <summary>The World timer expires a finite Bullet and removes its network and manager registrations.</summary>
     [Test]
@@ -703,7 +688,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>A World-owned Mover runs without a Root Timer component.</summary>
     [Test]
     public void WorldMoverDoesNotRequireRootTimer()
@@ -719,7 +703,6 @@ public partial class MoverIntegrationTests
         update(this.root);
         Assert.That(transform.Transform.Location.x, Is.EqualTo(EXPECTED_FIRST_POSITION).Within(POSITION_TOLERANCE));
     }
-
 
     /// <summary>Physics runs at its World priority before later same-priority participants.</summary>
     [Test]
@@ -762,7 +745,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>A missing native scene fails the World tick explicitly instead of being silently skipped.</summary>
     [Test]
     public unsafe void MissingNativePhysicalSceneFailsWorldTick()
@@ -786,7 +768,6 @@ public partial class MoverIntegrationTests
             physicalScene.PxScene = nativeScene;
         }
     }
-
 
     /// <summary>A physical failure stops its World without losing the Root or other Worlds.</summary>
     [Test]
@@ -888,7 +869,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>A stopped physical scene does not advance until it is restarted.</summary>
     [Test]
     public unsafe void StoppedPhysicalSceneCanRestart()
@@ -922,7 +902,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>Removing the primary entry directly does not prevent physical simulation restarting.</summary>
     [Test]
     public unsafe void UnregisteredPhysicalSceneCanRestart()
@@ -951,7 +930,6 @@ public partial class MoverIntegrationTests
             PxRigidActor_release_mut((PxRigidActor*)actor);
         }
     }
-
 
     /// <summary>A World-level removal of the primary entry does not prevent physical simulation restarting.</summary>
     [Test]
@@ -982,7 +960,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>A different primary callback cannot be mistaken for physical simulation.</summary>
     [Test]
     public void PhysicalSceneRejectsAnotherPrimaryCallback()
@@ -995,7 +972,6 @@ public partial class MoverIntegrationTests
         physicalScene.StopUpdates();
         Assert.That(physicalScene.HasLogicUpdate(recordLogicCallback), Is.True);
     }
-
 
     /// <summary>A replacement World entry is not removed by stale primary-entry tracking.</summary>
     [Test]
@@ -1012,7 +988,6 @@ public partial class MoverIntegrationTests
         physicalScene.UnregisterLogicUpdate();
         Assert.That(this.world.LogicUpdate.Unregister(physicalScene, entryName), Is.True);
     }
-
 
     /// <summary>Prepared levels stay frozen and delayed physics ticks use one fixed 50 ms step.</summary>
     [Test]

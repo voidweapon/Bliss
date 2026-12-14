@@ -2,8 +2,9 @@ using static Bliss.GameplayIntegrationTest.IntegrationRootTestHelper;
 
 namespace Bliss.GameplayIntegrationTest;
 
-/// <summary>Root fatal lifecycle and readiness coverage for the shared Mover integration fixture.</summary>
-public partial class MoverIntegrationTests
+/// <summary>Exercises Root initialization, readiness, failure and cleanup lifecycles.</summary>
+[NonParallelizable]
+public sealed class RootLifecycleTests : MoverIntegrationTestBase
 {
     /// <summary>Callers can distinguish cooperative cancellation from a timeout.</summary>
     [Test]
@@ -22,7 +23,6 @@ public partial class MoverIntegrationTests
         Assert.That(timeout, Is.Not.InstanceOf<OperationCanceledException>());
         Assert.DoesNotThrow(() => new Invoke_RootInit().ThrowIfCancellationRequested());
     }
-
 
     /// <summary>A fatal transition cannot race past an in-progress startup success publication.</summary>
     [Test]
@@ -76,7 +76,6 @@ public partial class MoverIntegrationTests
             manager.Dispose();
         }
     }
-
 
     /// <summary>An initialization exceeding the fatal grace period remains alive until it cooperatively stops.</summary>
     [Test]
@@ -142,7 +141,6 @@ public partial class MoverIntegrationTests
             Log.LogLevel = previousLogLevel;
         }
     }
-
 
     /// <summary>Fatal cancellation runs once on its owner context and preserves the first fatal cause.</summary>
     /// <param name="mode">The owner scheduling mode.</param>
@@ -330,7 +328,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>An unhandled update failure in a Ready Root enters the same fatal lifecycle.</summary>
     [Test]
     public void ReadyRootUpdateFailureEntersFatalLifecycle()
@@ -372,7 +369,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>A handled business RPC error does not enter the fatal lifecycle.</summary>
     [Test]
     public void HandledBusinessErrorDoesNotEnterFatalLifecycle()
@@ -410,7 +406,6 @@ public partial class MoverIntegrationTests
             Log.LogLevel = previousLogLevel;
         }
     }
-
 
     /// <summary>A timeout remains the first fatal cause while cooperative cancellation completes initialization.</summary>
     [Test]
@@ -467,7 +462,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>Stopping drops newly routed internal messages and owner cleanup unregisters the Root.</summary>
     [Test]
     public void StoppingRejectsInternalMessagesAndUnregistersRoots()
@@ -510,7 +504,6 @@ public partial class MoverIntegrationTests
             Log.LogLevel = previousLogLevel;
         }
     }
-
 
     /// <summary>Each managed Root becomes ready only after its own initialization completes.</summary>
     [Test]
@@ -569,7 +562,6 @@ public partial class MoverIntegrationTests
             Log.LogLevel = previousLogLevel;
         }
     }
-
 
     /// <summary>Configured Roots initialize serially after Main is ready, without blocking its updates.</summary>
     /// <param name="initializationSucceeds">Whether the second configured Root succeeds.</param>
@@ -661,7 +653,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>A failed initialization stays closed even to previously allowlisted systems.</summary>
     [Test]
     public void FailedRootInitializationRemainsClosed()
@@ -700,7 +691,6 @@ public partial class MoverIntegrationTests
             Log.LogLevel = previousLogLevel;
         }
     }
-
 
     /// <summary>A missing Server initialization handler leaves its Root failed and closed.</summary>
     [Test]
@@ -743,7 +733,6 @@ public partial class MoverIntegrationTests
         }
     }
 
-
     /// <summary>A failure during an allowed system stops its remaining entities immediately.</summary>
     [Test]
     public void RootFailureDuringAllowedUpdateStopsRemainingEntities()
@@ -782,7 +771,6 @@ public partial class MoverIntegrationTests
             Log.LogLevel = previousLogLevel;
         }
     }
-
 
     /// <summary>Awake and Destroy callbacks are not filtered by the initialization gate.</summary>
     [Test]

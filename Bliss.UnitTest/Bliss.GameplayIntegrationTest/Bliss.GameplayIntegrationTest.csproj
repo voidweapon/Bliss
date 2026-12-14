@@ -13,7 +13,7 @@
         <PackageReference Include="NUnit3TestAdapter" Version="4.5.0" />
     </ItemGroup>
     <ItemGroup>
-        <Compile Include="../RootTestHelper.cs" Link="RootTestHelper.cs" />
+        <Compile Include="../Support/RootTestHelper.cs" Link="RootTestHelper.cs" />
         <ProjectReference Include="../../Server/Logic/Logic.csproj" />
     </ItemGroup>
 </Project>
