@@ -55,7 +55,7 @@
 
 **落点：** `Bliss.ProjectRule`、`.githooks`、`Tools/Configs` 生成脚本、`docs/agents/workflows/Bliss.UnityClientWorkflow.md`。
 
-**状态（2026-12-13）：** 部分（#58 A+B 完成）。提交守卫（whitespace/.meta）与公开成员 XML 检查已接入 hook/CI，ProjectChecks 21 项测试通过；R24.1 与公共 API 删除检查未做（另开切片）。
+**状态（2026-12-13）：** 部分（#58 A+B、#70 完成；#69 待做）。提交守卫、XML 检查、R24.1 回归测试与规范条款已落地；公共 API 删除/签名守卫见 #69。
 
 ### 3. 高：成本不可见，预算口径分裂并打断任务
 

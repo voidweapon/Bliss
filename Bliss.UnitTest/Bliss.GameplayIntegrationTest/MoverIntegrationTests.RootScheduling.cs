@@ -5,6 +5,33 @@ namespace Bliss.GameplayIntegrationTest;
 /// <summary>Root scheduling, owner affinity and initialization coverage for the shared Mover integration fixture.</summary>
 public partial class MoverIntegrationTests
 {
+    /// <summary>An unsupported scheduling mode fails before consuming a Root id (R24.1).</summary>
+    [Test]
+    public void CreateRejectsUnsupportedSchedulingModeWithoutConsumingId()
+    {
+        RootManager rootManager = new RootManager();
+        rootManager.Init();
+        FieldInfo? idGenerator = typeof(RootManager).GetField(
+            "idGenerator",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.That(idGenerator, Is.Not.Null);
+        int before = (int)idGenerator!.GetValue(rootManager)!;
+
+        ETTask<int> create = rootManager.Create(
+            ROOT_ZONE,
+            ELogicSceneType.None,
+            nameof(CreateRejectsUnsupportedSchedulingModeWithoutConsumingId),
+            (ERootSchedulingMode)999,
+            false);
+
+        Assert.That(create.IsCompleted, Is.True, "an invalid mode must fail before any await");
+        Assert.Throws<ArgumentOutOfRangeException>(() => { create.GetResult(); });
+
+        int after = (int)idGenerator.GetValue(rootManager)!;
+        Assert.That(after, Is.EqualTo(before), "an invalid scheduling mode must not consume a Root id");
+    }
+
+
     /// <summary>A Root without a gate continues running all ordinary update phases.</summary>
     [Test]
     public void UngatedRootRunsOrdinaryUpdatePhases()

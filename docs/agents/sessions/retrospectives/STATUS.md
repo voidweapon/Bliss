@@ -15,7 +15,7 @@
 | ID | 候选 | 状态 | 状态日期 | 说明 |
 |---|---|---|---|---|
 | [ENV-2026-12-13-01](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 高：审查没有「边际收益」出口，轮次与成本失控 | 部分 | 2026-12-13 | 部分（#65）。review_log 已加 origin（探针）、按轮边际收益表与连续两轮 0 新增的「建议停止」；工作流已写停止出口；自动终止与 findi… |
-| [ENV-2026-12-13-02](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 高：机械规范仍在靠人工双轴审查兜底 | 部分 | 2026-12-13 | 部分（#58 A+B 完成）。提交守卫（whitespace/.meta）与公开成员 XML 检查已接入 hook/CI，ProjectChecks 21 项… |
+| [ENV-2026-12-13-02](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 高：机械规范仍在靠人工双轴审查兜底 | 部分 | 2026-12-13 | 部分（#58 A+B、#70 完成；#69 待做）。提交守卫、XML 检查、R24.1 回归测试与规范条款已落地；公共 API 删除/签名守卫见 #69。 |
 | [ENV-2026-12-13-03](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 高：成本不可见，预算口径分裂并打断任务 | 部分 | 2026-12-13 | 部分（#66）。预算段已统一为模型请求数、基线/增量、超限先跑完当前验证步骤、spend-guard ≤5 次/会话；spend-guard 技能与自动计量未… |
 | [ENV-2026-12-13-04](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 高：审批密度过高，同一路径重复授权 | 部分 | 2026-12-13 | 部分（#67）。口径修正：read-only 由 manual 模式自动批准，真实提示面（write+shell+other）为 810/754/808；同 … |
 | [ENV-2026-11-27-01](Bliss.AgentSessionRetrospective.2026-11-27.md) | 高：验证启动窗口的消息和失败行为 | 部分 | 2026-12-13 | 部分。#38/#39/#40 已关闭；仓库仍无 Server E2E 工程，真实进程退出码与 watchdog 证据未实现。 |
