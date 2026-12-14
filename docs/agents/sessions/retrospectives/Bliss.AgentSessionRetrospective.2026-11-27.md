@@ -90,7 +90,7 @@ R1 原始报告共 2 条：Standards 轴报告 1 条可能的重复逻辑判断�
 
 **验收：** 重构保持测试隔离、Root 更新顺序、超时诊断、资源清理和现有行为断言；运行受影响的测试和构建。基准继续调用真实生产路径，保持负载、参数、准备及计时边界，并按[性能敏感组件开发流程](../../workflows/Bliss.PerformanceSensitiveWorkflow.md)验证重构前后的可比性；如测量条件或工作负载改变，明确记录，不能直接比较新旧结果。
 
-**状态（2026-12-13）：** 部分。2026-12-12 抽出 `IntegrationRootTestHelper` 与 `RootTestHelper`，测试侧重复减少；基准侧重复未核实、未处理。
+**状态（2026-12-14）：** 待实施（#72）。2026-12-12 抽出 `IntegrationRootTestHelper` 与 `RootTestHelper` 后，复核剩余重复并拆分两片：测试侧 35 处 `SpinWait.SpinUntil` 中 24 处为同一泵帧形状（`RootScheduling` 19、`RootLifecycle` 15），11 处为帧内提前返回或跨线程等待、不适合统一；基准侧 13 处重复 `Root` 反射构造、9 处重复 `EarlyUpdate`/`Update` delegate，`World` 单例序列 3 处各异且不抽。跨工程共享 helper 与通用等待框架明确不做。
 
 ## 后续使用
 
