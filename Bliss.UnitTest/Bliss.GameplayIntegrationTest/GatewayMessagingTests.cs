@@ -551,15 +551,7 @@ public sealed class GatewayMessagingTests : MoverIntegrationTestBase
 
             ETTask<IResponse> call = session.Call(address, new ObjectAddRequest(), 0);
             Stopwatch deadline = Stopwatch.StartNew();
-            while (!call.IsCompleted && deadline.Elapsed < TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS))
-            {
-                TimeInfo.Instance.Update();
-                earlyUpdate(main);
-                update(main);
-                earlyUpdate(caller);
-                update(caller);
-                Thread.Sleep(MESSAGE_TEST_POLL_INTERVAL_MILLISECONDS);
-            }
+            pumpGatewayWhile(deadline, main, caller, () => !call.IsCompleted);
 
             Assert.That(call.IsCompleted, Is.True, "Main must reject the RPC while initializing.");
             Assert.That(call.GetAwaiter().GetResult().Error, Is.EqualTo(EXPECTED_ROOT_NOT_READY));
@@ -568,16 +560,7 @@ public sealed class GatewayMessagingTests : MoverIntegrationTestBase
                 .AllowMessage(typeof(ObjectAddRequest), ERootMessageIngress.Internal);
             ETTask<IResponse> allowlistedMainCall = session.Call(address, new ObjectAddRequest(), 0, needException: false);
             deadline.Restart();
-            while (!allowlistedMainCall.IsCompleted
-                && deadline.Elapsed < TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS))
-            {
-                TimeInfo.Instance.Update();
-                earlyUpdate(main);
-                update(main);
-                earlyUpdate(caller);
-                update(caller);
-                Thread.Sleep(MESSAGE_TEST_POLL_INTERVAL_MILLISECONDS);
-            }
+            pumpGatewayWhile(deadline, main, caller, () => !allowlistedMainCall.IsCompleted);
             Assert.That(allowlistedMainCall.IsCompleted, Is.True,
                 "Main must reject an allowlisted RPC while initializing.");
             Assert.That(allowlistedMainCall.GetAwaiter().GetResult().Error, Is.EqualTo(EXPECTED_ROOT_NOT_READY));
@@ -635,17 +618,7 @@ public sealed class GatewayMessagingTests : MoverIntegrationTestBase
             preRouteTarget.Scene.AddComponent<MailBoxComponent, EMailBoxType>(EMailBoxType.UnOrderedMessage);
             completeInitialization.Invoke(preRouteTarget, null);
             deadline.Restart();
-            while (!preRouteCall.IsCompleted && deadline.Elapsed < TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS))
-            {
-                TimeInfo.Instance.Update();
-                earlyUpdate(main);
-                update(main);
-                earlyUpdate(preRouteTarget);
-                update(preRouteTarget);
-                earlyUpdate(caller);
-                update(caller);
-                Thread.Sleep(MESSAGE_TEST_POLL_INTERVAL_MILLISECONDS);
-            }
+            pumpGatewayWhile(deadline, main, caller, () => !preRouteCall.IsCompleted, preRouteTarget);
             Assert.That(preRouteCall.IsCompleted, Is.True);
             Assert.That(preRouteCall.GetAwaiter().GetResult().Error, Is.EqualTo(EXPECTED_ROOT_NOT_READY),
                 "A message received before route registration must not execute after Ready.");
@@ -653,17 +626,7 @@ public sealed class GatewayMessagingTests : MoverIntegrationTestBase
             ActorAddress targetAddress = new ActorAddress(target.RootAddress);
             ETTask<IResponse> targetCall = session.Call(targetAddress, new ObjectAddRequest(), 0);
             deadline.Restart();
-            while (!targetCall.IsCompleted && deadline.Elapsed < TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS))
-            {
-                TimeInfo.Instance.Update();
-                earlyUpdate(main);
-                update(main);
-                earlyUpdate(target);
-                update(target);
-                earlyUpdate(caller);
-                update(caller);
-                Thread.Sleep(MESSAGE_TEST_POLL_INTERVAL_MILLISECONDS);
-            }
+            pumpGatewayWhile(deadline, main, caller, () => !targetCall.IsCompleted, target);
             Assert.That(targetCall.IsCompleted, Is.True, "Main must forward to the target Root.");
             Assert.That(targetCall.GetAwaiter().GetResult().Error, Is.EqualTo(EXPECTED_ROOT_NOT_READY));
             Assert.That(InternalRequestHandler.Count, Is.Zero, "A rejected RPC must not execute its handler.");
@@ -686,47 +649,17 @@ public sealed class GatewayMessagingTests : MoverIntegrationTestBase
             Assert.That(InternalPingHandler.Count, Is.Zero, "A message received before target Ready must not be replayed.");
             session.Send(targetAddress, new PingMessage());
             deadline.Restart();
-            while (InternalPingHandler.Count == 0 && deadline.Elapsed < TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS))
-            {
-                TimeInfo.Instance.Update();
-                earlyUpdate(main);
-                update(main);
-                earlyUpdate(target);
-                update(target);
-                earlyUpdate(caller);
-                update(caller);
-                Thread.Sleep(MESSAGE_TEST_POLL_INTERVAL_MILLISECONDS);
-            }
+            pumpGatewayWhile(deadline, main, caller, () => InternalPingHandler.Count == 0, target);
             Assert.That(InternalPingHandler.Count, Is.EqualTo(1), "Ready Main must route one-way traffic to the target.");
             session.Send(targetAddress, new C2M_CharacterMoveData());
             deadline.Restart();
-            while (InternalLocationHandler.Count == 0 && deadline.Elapsed < TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS))
-            {
-                TimeInfo.Instance.Update();
-                earlyUpdate(main);
-                update(main);
-                earlyUpdate(target);
-                update(target);
-                earlyUpdate(caller);
-                update(caller);
-                Thread.Sleep(MESSAGE_TEST_POLL_INTERVAL_MILLISECONDS);
-            }
+            pumpGatewayWhile(deadline, main, caller, () => InternalLocationHandler.Count == 0, target);
             Assert.That(InternalLocationHandler.Count, Is.EqualTo(1), "Location messages must remain one-way.");
             Assert.That(mainProxy.RpcInfos, Is.Empty, "One-way messages must not leave an outstanding internal RPC.");
 
             ETTask<IResponse> readyCall = session.Call(targetAddress, new ObjectAddRequest(), 0);
             deadline.Restart();
-            while (!readyCall.IsCompleted && deadline.Elapsed < TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS))
-            {
-                TimeInfo.Instance.Update();
-                earlyUpdate(main);
-                update(main);
-                earlyUpdate(target);
-                update(target);
-                earlyUpdate(caller);
-                update(caller);
-                Thread.Sleep(MESSAGE_TEST_POLL_INTERVAL_MILLISECONDS);
-            }
+            pumpGatewayWhile(deadline, main, caller, () => !readyCall.IsCompleted, target);
             Assert.That(readyCall.IsCompleted, Is.True, "Ready target must reply to the forwarded RPC.");
             Assert.That(readyCall.GetAwaiter().GetResult().Error, Is.Zero);
             Assert.That(InternalRequestHandler.Count, Is.EqualTo(1));
@@ -734,17 +667,7 @@ public sealed class GatewayMessagingTests : MoverIntegrationTestBase
             ActorAddress missingActor = new ActorAddress(target.RootAddress, long.MaxValue);
             ETTask<IResponse> missingCall = session.Call(missingActor, new ObjectAddRequest(), 0, needException: false);
             deadline.Restart();
-            while (!missingCall.IsCompleted && deadline.Elapsed < TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS))
-            {
-                TimeInfo.Instance.Update();
-                earlyUpdate(main);
-                update(main);
-                earlyUpdate(target);
-                update(target);
-                earlyUpdate(caller);
-                update(caller);
-                Thread.Sleep(MESSAGE_TEST_POLL_INTERVAL_MILLISECONDS);
-            }
+            pumpGatewayWhile(deadline, main, caller, () => !missingCall.IsCompleted, target);
             Assert.That(missingCall.IsCompleted, Is.True, "Main must relay an actor-not-found response.");
             Assert.That(missingCall.GetAwaiter().GetResult().Error, Is.EqualTo(ErrorCode.ERR_ACTOR_NOT_FOUND));
 
@@ -769,15 +692,7 @@ public sealed class GatewayMessagingTests : MoverIntegrationTestBase
                 ?? throw new InvalidOperationException("Root.FailInitialization was not found.");
             failInitialization.Invoke(failedTarget, null);
             deadline.Restart();
-            while (!failedCall.IsCompleted && deadline.Elapsed < TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS))
-            {
-                TimeInfo.Instance.Update();
-                earlyUpdate(main);
-                update(main);
-                earlyUpdate(caller);
-                update(caller);
-                Thread.Sleep(MESSAGE_TEST_POLL_INTERVAL_MILLISECONDS);
-            }
+            pumpGatewayWhile(deadline, main, caller, () => !failedCall.IsCompleted);
             Assert.That(failedCall.IsCompleted, Is.True, "Main must relay a target's failure rejection.");
             Assert.That(failedCall.GetAwaiter().GetResult().Error, Is.EqualTo(EXPECTED_ROOT_NOT_READY));
 
@@ -826,17 +741,7 @@ public sealed class GatewayMessagingTests : MoverIntegrationTestBase
             replacementTarget.Scene.AddComponent<ProcessInnerMessageProxy>();
             replacementTarget.Scene.AddComponent<MailBoxComponent, EMailBoxType>(EMailBoxType.UnOrderedMessage);
             deadline.Restart();
-            while (!replacedCall.IsCompleted && deadline.Elapsed < TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS))
-            {
-                TimeInfo.Instance.Update();
-                earlyUpdate(main);
-                update(main);
-                earlyUpdate(replacementTarget);
-                update(replacementTarget);
-                earlyUpdate(caller);
-                update(caller);
-                Thread.Sleep(MESSAGE_TEST_POLL_INTERVAL_MILLISECONDS);
-            }
+            pumpGatewayWhile(deadline, main, caller, () => !replacedCall.IsCompleted, replacementTarget);
             Assert.That(replacedCall.IsCompleted, Is.True);
             Assert.That(replacedCall.GetAwaiter().GetResult().Error, Is.EqualTo(ErrorCode.ERR_ACTOR_NOT_FOUND),
                 "A message must not be replayed into a replacement Root with the same ID.");
@@ -845,15 +750,7 @@ public sealed class GatewayMessagingTests : MoverIntegrationTestBase
             ETTask<IResponse> queuedBeforeReplacement = session.Call(new ActorAddress(replacementTarget.RootAddress),
                 new ObjectAddRequest(), 0, needException: false);
             deadline.Restart();
-            while (mainProxy.RpcInfos.Count == 0 && deadline.Elapsed < TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS))
-            {
-                TimeInfo.Instance.Update();
-                earlyUpdate(main);
-                update(main);
-                earlyUpdate(caller);
-                update(caller);
-                Thread.Sleep(MESSAGE_TEST_POLL_INTERVAL_MILLISECONDS);
-            }
+            pumpGatewayWhile(deadline, main, caller, () => mainProxy.RpcInfos.Count == 0);
             Assert.That(mainProxy.RpcInfos, Is.Not.Empty, "Main must have forwarded the RPC to the old Root.");
             replacementTarget.Dispose();
             replacementTarget = createManualRoot(CHILD_ROOT_ID + 3, ROOT_ZONE, ELogicSceneType.Map, "next-destination-test");
@@ -861,17 +758,7 @@ public sealed class GatewayMessagingTests : MoverIntegrationTestBase
             replacementTarget.Scene.AddComponent<ProcessInnerMessageProxy>();
             replacementTarget.Scene.AddComponent<MailBoxComponent, EMailBoxType>(EMailBoxType.UnOrderedMessage);
             deadline.Restart();
-            while (!queuedBeforeReplacement.IsCompleted && deadline.Elapsed < TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS))
-            {
-                TimeInfo.Instance.Update();
-                earlyUpdate(main);
-                update(main);
-                earlyUpdate(replacementTarget);
-                update(replacementTarget);
-                earlyUpdate(caller);
-                update(caller);
-                Thread.Sleep(MESSAGE_TEST_POLL_INTERVAL_MILLISECONDS);
-            }
+            pumpGatewayWhile(deadline, main, caller, () => !queuedBeforeReplacement.IsCompleted, replacementTarget);
             Assert.That(queuedBeforeReplacement.IsCompleted, Is.True,
                 "A request queued for a destroyed Root must not remain pending.");
             Assert.That(queuedBeforeReplacement.GetAwaiter().GetResult().Error, Is.EqualTo(ErrorCode.ERR_ACTOR_NOT_FOUND));
@@ -955,15 +842,7 @@ public sealed class GatewayMessagingTests : MoverIntegrationTestBase
             ETTask<IResponse> call = session.Call(new ActorAddress(main.RootAddress),
                 new ObjectAddRequest(), 0, needException: false);
             Stopwatch deadline = Stopwatch.StartNew();
-            while (!call.IsCompleted && deadline.Elapsed < TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS))
-            {
-                TimeInfo.Instance.Update();
-                earlyUpdate(main);
-                update(main);
-                earlyUpdate(caller);
-                update(caller);
-                Thread.Sleep(MESSAGE_TEST_POLL_INTERVAL_MILLISECONDS);
-            }
+            pumpGatewayWhile(deadline, main, caller, () => !call.IsCompleted);
 
             Assert.That(call.IsCompleted, Is.True, "A failed Main must process the internal ingress rejection.");
             Assert.That(call.GetAwaiter().GetResult().Error, Is.EqualTo(EXPECTED_ROOT_NOT_READY));
@@ -1103,13 +982,7 @@ public sealed class GatewayMessagingTests : MoverIntegrationTestBase
             client.Send(connectionId, MessageSerializer.MessageToNetStream(client,
                 new C2G_EnterLevel { RpcId = REQUEST_ID }), true);
             Stopwatch deadline = Stopwatch.StartNew();
-            while (received == null && deadline.Elapsed < TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS))
-            {
-                TimeInfo.Instance.Update();
-                client.Update();
-                earlyUpdate(externalRoot);
-                Thread.Sleep(MESSAGE_TEST_POLL_INTERVAL_MILLISECONDS);
-            }
+            pumpExternalWhile(deadline, client, externalRoot, () => received == null);
 
             Assert.That(received, Is.InstanceOf<G2C_EnterLevel>(), "The initializing Root did not reject the RPC.");
             G2C_EnterLevel response = (G2C_EnterLevel)received!;
@@ -1122,13 +995,7 @@ public sealed class GatewayMessagingTests : MoverIntegrationTestBase
                 client.Send(connectionId, MessageSerializer.MessageToNetStream(client,
                     new C2R_Login { RpcId = REQUEST_ID, Account = "test", Password = "test" }), true);
                 deadline.Restart();
-                while (received == null && deadline.Elapsed < TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS))
-                {
-                    TimeInfo.Instance.Update();
-                    client.Update();
-                    earlyUpdate(externalRoot);
-                    Thread.Sleep(MESSAGE_TEST_POLL_INTERVAL_MILLISECONDS);
-                }
+                pumpExternalWhile(deadline, client, externalRoot, () => received == null);
                 Assert.That(received, Is.InstanceOf<R2C_Login>());
                 Assert.That(((R2C_Login)received!).Error, Is.EqualTo(EXPECTED_ROOT_NOT_READY));
                 Assert.That(((R2C_Login)received!).Message, Is.Null.Or.Empty);
@@ -1139,13 +1006,7 @@ public sealed class GatewayMessagingTests : MoverIntegrationTestBase
             received = null;
             ETTask<IResponse> outboundCall = serverSession.Call(new C2G_EnterLevel(), null);
             deadline.Restart();
-            while (received == null && deadline.Elapsed < TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS))
-            {
-                TimeInfo.Instance.Update();
-                client.Update();
-                earlyUpdate(externalRoot);
-                Thread.Sleep(MESSAGE_TEST_POLL_INTERVAL_MILLISECONDS);
-            }
+            pumpExternalWhile(deadline, client, externalRoot, () => received == null);
             Assert.That(received, Is.InstanceOf<C2G_EnterLevel>());
             int outboundId = ((C2G_EnterLevel)received!).RpcId;
             received = null;
@@ -1163,13 +1024,7 @@ public sealed class GatewayMessagingTests : MoverIntegrationTestBase
             client.Send(connectionId, MessageSerializer.MessageToNetStream(client,
                 new G2C_EnterLevel { RpcId = outboundId }), true);
             deadline.Restart();
-            while (!outboundCall.IsCompleted && deadline.Elapsed < TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS))
-            {
-                TimeInfo.Instance.Update();
-                client.Update();
-                earlyUpdate(externalRoot);
-                Thread.Sleep(MESSAGE_TEST_POLL_INTERVAL_MILLISECONDS);
-            }
+            pumpExternalWhile(deadline, client, externalRoot, () => !outboundCall.IsCompleted);
             Assert.That(outboundCall.IsCompleted, Is.True, "A matching response must complete the outstanding RPC.");
             Assert.That(outboundCall.GetAwaiter().GetResult(), Is.InstanceOf<G2C_EnterLevel>());
 
@@ -1178,13 +1033,7 @@ public sealed class GatewayMessagingTests : MoverIntegrationTestBase
             received = null;
             client.Send(connectionId, MessageSerializer.MessageToNetStream(client, new PingMessage()), true);
             deadline.Restart();
-            while (received == null && deadline.Elapsed < TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS))
-            {
-                TimeInfo.Instance.Update();
-                client.Update();
-                earlyUpdate(externalRoot);
-                Thread.Sleep(MESSAGE_TEST_POLL_INTERVAL_MILLISECONDS);
-            }
+            pumpExternalWhile(deadline, client, externalRoot, () => received == null);
 
             Assert.That(received, Is.InstanceOf<S2C_RootNotReady>());
             S2C_RootNotReady notification = (S2C_RootNotReady)received!;
@@ -1195,13 +1044,7 @@ public sealed class GatewayMessagingTests : MoverIntegrationTestBase
             received = null;
             client.Send(connectionId, MessageSerializer.MessageToNetStream(client, new C2M_CharacterMoveData()), true);
             deadline.Restart();
-            while (received == null && deadline.Elapsed < TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS))
-            {
-                TimeInfo.Instance.Update();
-                client.Update();
-                earlyUpdate(externalRoot);
-                Thread.Sleep(MESSAGE_TEST_POLL_INTERVAL_MILLISECONDS);
-            }
+            pumpExternalWhile(deadline, client, externalRoot, () => received == null);
             Assert.That(received, Is.InstanceOf<S2C_RootNotReady>());
             Assert.That(((S2C_RootNotReady)received!).RejectedOpcode,
                 Is.EqualTo(OuterMessageOpcode.C2M_CharacterMoveData));
@@ -1212,13 +1055,7 @@ public sealed class GatewayMessagingTests : MoverIntegrationTestBase
             client.Send(connectionId, MessageSerializer.MessageToNetStream(client,
                 new PingMessage { PacketId = REQUEST_ID }), true);
             deadline.Restart();
-            while (received == null && deadline.Elapsed < TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS))
-            {
-                TimeInfo.Instance.Update();
-                client.Update();
-                earlyUpdate(externalRoot);
-                Thread.Sleep(MESSAGE_TEST_POLL_INTERVAL_MILLISECONDS);
-            }
+            pumpExternalWhile(deadline, client, externalRoot, () => received == null);
             Assert.That(received, Is.InstanceOf<PongMessage>(), "An explicitly allowed message must reach its handler.");
             Assert.That(((PongMessage)received!).PacketId, Is.EqualTo(REQUEST_ID));
 
@@ -1243,13 +1080,7 @@ public sealed class GatewayMessagingTests : MoverIntegrationTestBase
                 ?? throw new InvalidOperationException("Root.CompleteInitialization was not found.");
             completeInitialization.Invoke(externalRoot, null);
             deadline.Restart();
-            while (receivedMessages.Count < 2 && deadline.Elapsed < TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS))
-            {
-                TimeInfo.Instance.Update();
-                client.Update();
-                earlyUpdate(externalRoot);
-                Thread.Sleep(MESSAGE_TEST_POLL_INTERVAL_MILLISECONDS);
-            }
+            pumpExternalWhile(deadline, client, externalRoot, () => receivedMessages.Count < 2);
 
             Assert.That(receivedMessages.OfType<G2C_EnterLevel>().Single().Error, Is.EqualTo(EXPECTED_ROOT_NOT_READY),
                 "A request received before Ready must not be replayed as a business request.");
@@ -1260,13 +1091,7 @@ public sealed class GatewayMessagingTests : MoverIntegrationTestBase
             client.Send(connectionId, MessageSerializer.MessageToNetStream(client,
                 new PingMessage { PacketId = REQUEST_ID + 1 }), true);
             deadline.Restart();
-            while (received == null && deadline.Elapsed < TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS))
-            {
-                TimeInfo.Instance.Update();
-                client.Update();
-                earlyUpdate(externalRoot);
-                Thread.Sleep(MESSAGE_TEST_POLL_INTERVAL_MILLISECONDS);
-            }
+            pumpExternalWhile(deadline, client, externalRoot, () => received == null);
             Assert.That(received, Is.InstanceOf<PongMessage>(), "Ready Roots must retain their normal routing.");
             Assert.That(((PongMessage)received!).PacketId, Is.EqualTo(REQUEST_ID + 1));
         }
@@ -1415,6 +1240,39 @@ public sealed class GatewayMessagingTests : MoverIntegrationTestBase
             manager.Dispose();
             Log.Logger = previousLogger;
             Log.LogLevel = previousLogLevel;
+        }
+    }
+
+    private static void pumpGatewayWhile(Stopwatch deadline, Root main, Root caller, Func<bool> keepWaiting,
+        Root? intermediate = null, int timeoutSeconds = MESSAGE_TEST_TIMEOUT_SECONDS)
+    {
+        deadline.Restart();
+        while (keepWaiting() && deadline.Elapsed < TimeSpan.FromSeconds(timeoutSeconds))
+        {
+            TimeInfo.Instance.Update();
+            earlyUpdate(main);
+            update(main);
+            if (intermediate != null)
+            {
+                earlyUpdate(intermediate);
+                update(intermediate);
+            }
+            earlyUpdate(caller);
+            update(caller);
+            Thread.Sleep(MESSAGE_TEST_POLL_INTERVAL_MILLISECONDS);
+        }
+    }
+
+    private static void pumpExternalWhile(Stopwatch deadline, UdpNetDriver client, Root externalRoot,
+        Func<bool> keepWaiting, int timeoutSeconds = MESSAGE_TEST_TIMEOUT_SECONDS)
+    {
+        deadline.Restart();
+        while (keepWaiting() && deadline.Elapsed < TimeSpan.FromSeconds(timeoutSeconds))
+        {
+            TimeInfo.Instance.Update();
+            client.Update();
+            earlyUpdate(externalRoot);
+            Thread.Sleep(MESSAGE_TEST_POLL_INTERVAL_MILLISECONDS);
         }
     }
 }

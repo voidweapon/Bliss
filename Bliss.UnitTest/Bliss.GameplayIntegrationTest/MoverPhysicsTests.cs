@@ -462,10 +462,7 @@ public sealed class MoverPhysicsTests : MoverIntegrationTestBase
             PhysicalScene physicalScene = this.createBulletTestServices();
             Unit shooterHost = this.createPhysicalUnit(TEST_UNIT_ID, float3.zero);
             ShooterGear shooter = shooterHost.AddComponent<ShooterGear>();
-            Bullet bullet = BulletHelper.CreateBullet(
-                this.level, BULLET_CONFIG_ID, BULLET_ID, ENetRole.Authority, ENetRole.SimulatedProxy,
-                float3.zero, quaternion.identity, new GameplayTargetInfo { TargetDir = moveDirection },
-                shooter, isRaiseEvent: false);
+            Bullet bullet = this.createTestBullet(shooter);
 
             Assert.That(bullet, Is.InstanceOf<GamePlayEntity>());
             Assert.That(bullet.Parent, Is.SameAs(this.world));
@@ -505,10 +502,7 @@ public sealed class MoverPhysicsTests : MoverIntegrationTestBase
             Unit shooterHost = this.createPhysicalUnit(TEST_UNIT_ID, float3.zero);
             ShooterGear shooter = shooterHost.AddComponent<ShooterGear>();
             this.createPhysicalUnit(TEST_SECOND_UNIT_ID, float3.zero);
-            Bullet bullet = BulletHelper.CreateBullet(
-                this.level, BULLET_CONFIG_ID, BULLET_ID, ENetRole.Authority, ENetRole.SimulatedProxy,
-                float3.zero, quaternion.identity, new GameplayTargetInfo { TargetDir = moveDirection },
-                shooter, isRaiseEvent: false);
+            Bullet bullet = this.createTestBullet(shooter);
 
             earlyUpdate(this.root);
             setServerTime(FIRST_TICK_TIME);
@@ -537,10 +531,7 @@ public sealed class MoverPhysicsTests : MoverIntegrationTestBase
             ShooterGear shooter = shooterHost.AddComponent<ShooterGear>();
             this.createPhysicalUnit(TEST_SECOND_UNIT_ID,
                 new float3(PATH_COLLISION_TARGET_POSITION, ZERO_AXIS, ZERO_AXIS));
-            Bullet bullet = BulletHelper.CreateBullet(
-                this.level, BULLET_CONFIG_ID, BULLET_ID, ENetRole.Authority, ENetRole.SimulatedProxy,
-                float3.zero, quaternion.identity, new GameplayTargetInfo { TargetDir = moveDirection },
-                shooter, isRaiseEvent: false);
+            Bullet bullet = this.createTestBullet(shooter);
 
             earlyUpdate(this.root);
             setServerTime(FIRST_TICK_TIME);
@@ -618,10 +609,7 @@ public sealed class MoverPhysicsTests : MoverIntegrationTestBase
             this.createBulletTestServices();
             Unit shooterHost = this.createPhysicalUnit(TEST_UNIT_ID, float3.zero);
             ShooterGear shooter = shooterHost.AddComponent<ShooterGear>();
-            Bullet bullet = BulletHelper.CreateBullet(
-                this.level, BULLET_CONFIG_ID, BULLET_ID, ENetRole.Authority, ENetRole.SimulatedProxy,
-                float3.zero, quaternion.identity, new GameplayTargetInfo { TargetDir = moveDirection },
-                shooter, isRaiseEvent: false);
+            Bullet bullet = this.createTestBullet(shooter);
             M2C_CreateBullets message = M2C_CreateBullets.Create();
             message.Bullets.Add(bullet.CreateDTOBulletInfo());
 
@@ -666,10 +654,7 @@ public sealed class MoverPhysicsTests : MoverIntegrationTestBase
             this.createBulletTestServices();
             Unit shooterHost = this.createPhysicalUnit(TEST_UNIT_ID, float3.zero);
             ShooterGear shooter = shooterHost.AddComponent<ShooterGear>();
-            Bullet bullet = BulletHelper.CreateBullet(
-                this.level, BULLET_CONFIG_ID, BULLET_ID, ENetRole.Authority, ENetRole.SimulatedProxy,
-                float3.zero, quaternion.identity, new GameplayTargetInfo { TargetDir = moveDirection },
-                shooter, isRaiseEvent: false);
+            Bullet bullet = this.createTestBullet(shooter);
             long expirationTimeMS = bullet.ExpirationTimeMS;
 
             earlyUpdate(this.root);
@@ -1026,5 +1011,13 @@ public sealed class MoverPhysicsTests : MoverIntegrationTestBase
         {
             PxRigidActor_release_mut((PxRigidActor*)actor);
         }
+    }
+
+    private Bullet createTestBullet(ShooterGear shooter)
+    {
+        return BulletHelper.CreateBullet(
+            this.level, BULLET_CONFIG_ID, BULLET_ID, ENetRole.Authority, ENetRole.SimulatedProxy,
+            float3.zero, quaternion.identity, new GameplayTargetInfo { TargetDir = moveDirection },
+            shooter, isRaiseEvent: false);
     }
 }
