@@ -27,6 +27,17 @@ class CheckCommitTests(unittest.TestCase):
             check=False,
         )
 
+    def run_git(self, *arguments):
+        result = subprocess.run(
+            ["git", *arguments],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return result
+
     def test_clean_modified_file_passes(self):
         patch = (
             "diff --git a/src/App.cs b/src/App.cs\n"
@@ -158,6 +169,47 @@ class CheckCommitTests(unittest.TestCase):
         )
         result = self.run_check(patch)
         self.assertEqual(result.returncode, 1)
+
+    def test_staged_orphan_meta_deletion_passes(self):
+        self.run_git("init", "-q")
+        meta = self.root / "Unity" / "Assets" / "Orphan.meta"
+        meta.parent.mkdir(parents=True, exist_ok=True)
+        meta.write_text("fileFormatVersion: 2\n", encoding="utf-8")
+        self.run_git("add", "Unity/Assets/Orphan.meta")
+        self.run_git("-c", "user.name=test", "-c", "user.email=test@example.com",
+                     "commit", "-q", "-m", "add orphan meta")
+        meta.unlink()
+        self.run_git("add", "-A")
+        result = subprocess.run(
+            [sys.executable, str(CHECKER), "--staged"],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_staged_meta_deletion_with_existing_asset_fails(self):
+        self.run_git("init", "-q")
+        asset = self.root / "Unity" / "Assets" / "Foo.cs"
+        asset.parent.mkdir(parents=True, exist_ok=True)
+        asset.write_text("class Foo {}\n", encoding="utf-8")
+        meta = self.root / "Unity" / "Assets" / "Foo.cs.meta"
+        meta.write_text("fileFormatVersion: 2\n", encoding="utf-8")
+        self.run_git("add", "-A")
+        self.run_git("-c", "user.name=test", "-c", "user.email=test@example.com",
+                     "commit", "-q", "-m", "add asset")
+        meta.unlink()
+        self.run_git("add", "-A")
+        result = subprocess.run(
+            [sys.executable, str(CHECKER), "--staged"],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("meta deleted but asset remains", result.stdout)
 
     def test_json_output(self):
         patch = (

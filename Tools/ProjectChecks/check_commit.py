@@ -101,7 +101,7 @@ def parse_patch(patch):
     return {"added": added, "deleted": deleted, "renames": renames}, findings
 
 
-def pair_metadata(files):
+def pair_metadata(files, asset_present=None):
     added = files["added"]
     deleted = files["deleted"]
     renames = files["renames"]
@@ -117,7 +117,7 @@ def pair_metadata(files):
     for path in sorted(deleted):
         if path.endswith(".meta"):
             asset = path[: -len(".meta")]
-            if asset not in deleted:
+            if asset not in deleted and (asset_present is None or asset_present(asset)):
                 findings.append({"level": "error", "path": path, "line": None,
                                  "message": "meta deleted but asset remains"})
         elif path.startswith(UNITY_ASSET_PREFIX) and path + ".meta" not in deleted:
@@ -168,7 +168,14 @@ def main():
 
     patch = load_patch(arguments)
     files, findings = parse_patch(patch)
-    findings.extend(pair_metadata(files))
+
+    def asset_present(path):
+        if subprocess.run(["git", "cat-file", "-e", f"HEAD:{path}"], capture_output=True).returncode == 0:
+            return True
+        return arguments.staged and subprocess.run(
+            ["git", "cat-file", "-e", f":{path}"], capture_output=True).returncode == 0
+
+    findings.extend(pair_metadata(files, None if arguments.diff else asset_present))
     render(findings, arguments.json)
     has_error = any(finding["level"] == "error" for finding in findings)
     has_warning = any(finding["level"] == "warn" for finding in findings)
