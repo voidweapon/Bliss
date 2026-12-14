@@ -38,6 +38,7 @@ Unity 测试目录同样适用以上规则：共享夹具放对应测试目录�
 | 需求 | 入口 |
 |---|---|
 | 测试用 Root（手工、不注册调度器） | `RootTestHelper.createManualRoot` 或 `IntegrationRootTestHelper.createManualRoot` |
+| Unity EditMode 测试用 Root（手工、不注册调度器） | `UnityRootTestHelper.createManualRoot`（`Unity/Assets/Scripts/Tests/Support/`） |
 | 通过 World 帧完成 Root 创建 | `IntegrationRootTestHelper.completeRootCreation` |
 | 泵整帧直到条件成立 | `IntegrationRootTestHelper.pumpUntil` |
 | 基准用 Root | `BenchmarkRootAccess.createRoot` |
