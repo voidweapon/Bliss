@@ -37,6 +37,7 @@
 | [Bliss.AgentSessionSummary.2026-12-13.issue31.md](summaries/Bliss.AgentSessionSummary.2026-12-13.issue31.md) | 总结 | 2026-12-13（issue#31 三轮） |
 | [Bliss.RootOwnerSchedulingHandoff.md](handoffs/Bliss.RootOwnerSchedulingHandoff.md) | 交接 | #50 Root owner 调度 |
 | [Bliss.Sprint1RealLoginHandoff.md](handoffs/Bliss.Sprint1RealLoginHandoff.md) | 交接 | Sprint 1 真实登录 / #55 |
+| [Bliss.EnvironmentImprovements.2026-12-14.md](handoffs/Bliss.EnvironmentImprovements.2026-12-14.md) | 交接 | 环境改进工作流（2026-12-14） |
 
 ## 相关
 
