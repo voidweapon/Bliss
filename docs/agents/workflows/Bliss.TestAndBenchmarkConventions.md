@@ -48,4 +48,4 @@
 
 ## 机器检查
 
-上述新增违规计划由 diff 检查拦截（见 #74），只作用于新增行；存量代码不由该检查批量改写。
+上述新增违规由 `Tools/ProjectChecks/check_test_hygiene.py` 拦截（`--staged` 或 `--base`），只作用于新增行；存量代码不由该检查批量改写。规则：R1 直接构造 Root、R2 `[Test]` 内 `Thread.Sleep` 或裸 `SpinUntil`、R3 `[Benchmark]` 内 Root/World/驱动准备、R4 字面量超时。例外记录在 `Tools/ProjectChecks/test_hygiene_allowlist.txt`（路径|规则|原因），对应代码清理后应删除例外。

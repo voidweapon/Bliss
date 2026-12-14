@@ -1,0 +1,9 @@
+# Exceptions for check_test_hygiene.py.
+# Format: <path substring>|<rule>|<reason>
+# Example:
+#   Bliss.UnitTest/Foo.cs|R2|waits for an external process that cannot inject frames
+
+Bliss.UnitTest/Bliss.GameplayIntegrationTest/MoverIntegrationTests.Messaging.cs|R2|legacy Thread.Sleep in [Test] waits; replace when the fixture is touched
+Bliss.UnitTest/Bliss.GameplayIntegrationTest/MoverIntegrationTests.RootScheduling.cs|R2|legacy Thread.Sleep in [Test] waits; replace when the fixture is touched
+Bliss.UnitTest/Bliss.GameplayIntegrationTest/MoverIntegrationTests.RootLifecycle.cs|R2|legacy Thread.Sleep in [Test] waits; replace when the fixture is touched
+Bliss.UnitTest/Bliss.GameplayIntegrationTest/MoverIntegrationTests.Physics.cs|R2|legacy Thread.Sleep in [Test] waits; replace when the fixture is touched

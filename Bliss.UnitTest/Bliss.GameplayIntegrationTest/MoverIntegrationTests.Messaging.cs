@@ -1159,7 +1159,7 @@ public partial class MoverIntegrationTests
             client.Send(connectionId, MessageSerializer.MessageToNetStream(client,
                 new G2C_Login { RpcId = outboundId }), true);
             deadline.Restart();
-            while (deadline.Elapsed < TimeSpan.FromMilliseconds(200))
+            while (deadline.Elapsed < TimeSpan.FromMilliseconds(MESSAGE_TEST_DEADLINE_MILLISECONDS))
             {
                 TimeInfo.Instance.Update();
                 client.Update();

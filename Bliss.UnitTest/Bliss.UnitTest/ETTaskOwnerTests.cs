@@ -8,6 +8,8 @@ namespace Bliss.UnitTest;
 
 public class ETTaskOwnerTests
 {
+    private const int WORKER_JOIN_TIMEOUT_SECONDS = 5;
+
     private sealed class PoolMarker
     {
     }
@@ -30,7 +32,7 @@ public class ETTaskOwnerTests
         });
 
         worker.Start();
-        Assert.That(worker.Join(TimeSpan.FromSeconds(5)), Is.True);
+        Assert.That(worker.Join(TimeSpan.FromSeconds(WORKER_JOIN_TIMEOUT_SECONDS)), Is.True);
         Assert.That(failure, Is.TypeOf<InvalidOperationException>());
         Assert.That(task.IsCompleted, Is.False);
         task.SetResult();
@@ -55,7 +57,7 @@ public class ETTaskOwnerTests
         });
 
         worker.Start();
-        Assert.That(worker.Join(TimeSpan.FromSeconds(5)), Is.True);
+        Assert.That(worker.Join(TimeSpan.FromSeconds(WORKER_JOIN_TIMEOUT_SECONDS)), Is.True);
         Assert.That(failure, Is.TypeOf<InvalidOperationException>());
         Assert.That(task.IsCompleted, Is.False);
         task.SetResult(42);
@@ -125,7 +127,7 @@ public class ETTaskOwnerTests
             previousRental.GetResult();
         });
         worker.Start();
-        Assert.That(worker.Join(TimeSpan.FromSeconds(5)), Is.True);
+        Assert.That(worker.Join(TimeSpan.FromSeconds(WORKER_JOIN_TIMEOUT_SECONDS)), Is.True);
 
         ETTask<PoolMarker> task = ETTask<PoolMarker>.Create(true);
         Assert.That(task, Is.SameAs(previousRental));
@@ -148,7 +150,7 @@ public class ETTaskOwnerTests
             }
         });
         worker.Start();
-        Assert.That(worker.Join(TimeSpan.FromSeconds(5)), Is.True);
+        Assert.That(worker.Join(TimeSpan.FromSeconds(WORKER_JOIN_TIMEOUT_SECONDS)), Is.True);
         Assert.That(failure, Is.TypeOf<InvalidOperationException>());
         Assert.That(failure!.Message, Does.Contain(operation));
     }

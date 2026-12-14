@@ -77,6 +77,7 @@ public partial class MoverIntegrationTests
     private const int MAX_MESSAGES_PER_FETCH = 1000;
     private const int MESSAGE_TEST_RPC_TIMEOUT_MILLISECONDS = 3000;
     private const int MESSAGE_TEST_POLL_INTERVAL_MILLISECONDS = 1;
+    private const int MESSAGE_TEST_DEADLINE_MILLISECONDS = 200;
     private const int FATAL_PUBLICATION_LOCK_TEST_WAIT_MILLISECONDS = 50;
     private const int FATAL_CANCELLATION_GRACE_TEST_MARGIN_MILLISECONDS = 50;
     private static readonly float3 moveDirection = new float3(UNIT_AXIS, ZERO_AXIS, ZERO_AXIS);

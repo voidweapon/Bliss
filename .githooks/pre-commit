@@ -9,3 +9,4 @@ fi
 python3 Tools/ProjectChecks/check_commit.py --staged
 python3 Tools/ProjectChecks/check_public_docs.py --staged
 python3 Tools/ProjectChecks/check_public_api.py --staged --warn-only
+python3 Tools/ProjectChecks/check_test_hygiene.py --staged --warn-only
