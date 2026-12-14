@@ -39,4 +39,19 @@ internal static class IntegrationRootTestHelper
         World.Instance.Update();
         World.Instance.LateUpdate();
     }
+
+    /// <summary>
+    /// Pumps complete World frames until the condition holds, failing the assertion after the timeout.
+    /// Callers must not observe state between the frame phases; use an explicit loop when they do.
+    /// </summary>
+    internal static void pumpUntil(Func<bool> condition, int timeoutSeconds, string? description = null)
+    {
+        ArgumentNullException.ThrowIfNull(condition);
+        Assert.That(SpinWait.SpinUntil(() =>
+        {
+            pumpFrame();
+            return condition();
+        }, TimeSpan.FromSeconds(timeoutSeconds)), Is.True,
+            description ?? $"The pumped frame condition was not met within {timeoutSeconds} seconds.");
+    }
 }

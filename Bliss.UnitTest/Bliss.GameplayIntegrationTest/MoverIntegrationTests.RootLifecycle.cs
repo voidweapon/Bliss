@@ -100,13 +100,7 @@ public partial class MoverIntegrationTests
             ETTask<int> create = manager.Create(
                 FIRST_MANAGED_ROOT_ID, ROOT_ZONE, ELogicSceneType.None, "grace-period", useInitializationGate: true);
             Root root = manager.Get(FIRST_MANAGED_ROOT_ID);
-            Assert.That(SpinWait.SpinUntil(() =>
-            {
-                World.Instance.EarlyUpdate();
-                World.Instance.Update();
-                World.Instance.LateUpdate();
-                return TestRootInit.LastCreatedRoot == root;
-            }, TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS)), Is.True);
+            pumpUntil(() => TestRootInit.LastCreatedRoot == root, MESSAGE_TEST_TIMEOUT_SECONDS);
             manager.ReportFatal(new InvalidOperationException("stop while initialization is active."));
 
             rootManagerEarlyUpdate(manager);
@@ -233,11 +227,7 @@ public partial class MoverIntegrationTests
             TestRootInit.InitializationWithCancellation = initialize;
             ETTask<int> create = manager.Create(FIRST_MANAGED_ROOT_ID, ROOT_ZONE, ELogicSceneType.None,
                 nameof(FatalCancellationPreservesOwnerContextAndFirstFailure), mode, useInitializationGate: true);
-            Assert.That(SpinWait.SpinUntil(() =>
-            {
-                pumpFrame();
-                return started.IsSet;
-            }, TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS)), Is.True);
+            pumpUntil(() => started.IsSet, MESSAGE_TEST_TIMEOUT_SECONDS);
             Root root = manager.Get(FIRST_MANAGED_ROOT_ID);
             int ownerThreadId = root.OwnerThreadId;
             create = observeCreation(create, root);
@@ -313,13 +303,7 @@ public partial class MoverIntegrationTests
             ETTask<int> create = manager.Create(
                 FIRST_MANAGED_ROOT_ID, ROOT_ZONE, ELogicSceneType.None, "fatal", useInitializationGate: true);
             Root root = manager.Get(FIRST_MANAGED_ROOT_ID);
-            Assert.That(SpinWait.SpinUntil(() =>
-            {
-                World.Instance.EarlyUpdate();
-                World.Instance.Update();
-                World.Instance.LateUpdate();
-                return TestRootInit.LastCreatedRoot == root;
-            }, TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS)), Is.True);
+            pumpUntil(() => TestRootInit.LastCreatedRoot == root, MESSAGE_TEST_TIMEOUT_SECONDS);
             TestRootUpdateProbe probe = root.Scene.AddChild<TestRootUpdateProbe>();
             InvalidOperationException failure = new InvalidOperationException("initialization failed.");
             int ownerThreadId = Environment.CurrentManagedThreadId;
@@ -450,13 +434,7 @@ public partial class MoverIntegrationTests
             ETTask<int> create = manager.Create(
                 FIRST_MANAGED_ROOT_ID, ROOT_ZONE, ELogicSceneType.None, "timeout", useInitializationGate: true);
             Root root = manager.Get(FIRST_MANAGED_ROOT_ID);
-            Assert.That(SpinWait.SpinUntil(() =>
-            {
-                World.Instance.EarlyUpdate();
-                World.Instance.Update();
-                World.Instance.LateUpdate();
-                return TestRootInit.LastCreatedRoot == root;
-            }, TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS)), Is.True);
+            pumpUntil(() => TestRootInit.LastCreatedRoot == root, MESSAGE_TEST_TIMEOUT_SECONDS);
             // Invoke the registered timer callback without waiting a full minute in the suite.
             FieldInfo activeInitializationsField = typeof(RootManager).GetField("_activeInitializations",
                 BindingFlags.Instance | BindingFlags.NonPublic)
@@ -551,25 +529,15 @@ public partial class MoverIntegrationTests
             ETTask<int> firstCreate = manager.Create(
                 FIRST_MANAGED_ROOT_ID, ROOT_ZONE, ELogicSceneType.None, "first", useInitializationGate: true);
             Root first = manager.Get(FIRST_MANAGED_ROOT_ID);
-            Assert.That(SpinWait.SpinUntil(() =>
-            {
-                World.Instance.EarlyUpdate();
-                World.Instance.Update();
-                World.Instance.LateUpdate();
-                return first.InitializationState == ERootInitializationState.Initializing;
-            }, TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS)), Is.True);
+            pumpUntil(() => first.InitializationState == ERootInitializationState.Initializing,
+                MESSAGE_TEST_TIMEOUT_SECONDS);
             TestRootUpdateProbe firstProbe = first.Scene.AddChild<TestRootUpdateProbe>();
             TestRootInit.PendingInitialization = secondInitialization;
             ETTask<int> secondCreate = manager.Create(
                 SECOND_MANAGED_ROOT_ID, ROOT_ZONE, ELogicSceneType.None, "second", useInitializationGate: true);
             Root second = manager.Get(SECOND_MANAGED_ROOT_ID);
-            Assert.That(SpinWait.SpinUntil(() =>
-            {
-                World.Instance.EarlyUpdate();
-                World.Instance.Update();
-                World.Instance.LateUpdate();
-                return second.InitializationState == ERootInitializationState.Initializing;
-            }, TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS)), Is.True);
+            pumpUntil(() => second.InitializationState == ERootInitializationState.Initializing,
+                MESSAGE_TEST_TIMEOUT_SECONDS);
             TestRootUpdateProbe secondProbe = second.Scene.AddChild<TestRootUpdateProbe>();
 
             Assert.That(first.InitializationState, Is.EqualTo(ERootInitializationState.Initializing));
@@ -638,13 +606,8 @@ public partial class MoverIntegrationTests
             ETTask startup = EventSystem.Instance.Invoke<Invoke_CreateConfiguredServerRoots, ETTask>(
                 (long)ELogicSceneType.Main, new Invoke_CreateConfiguredServerRoots());
             Root first = manager.Get(FIRST_MANAGED_ROOT_ID);
-            Assert.That(SpinWait.SpinUntil(() =>
-            {
-                World.Instance.EarlyUpdate();
-                World.Instance.Update();
-                World.Instance.LateUpdate();
-                return first.InitializationState == ERootInitializationState.Initializing;
-            }, TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS)), Is.True);
+            pumpUntil(() => first.InitializationState == ERootInitializationState.Initializing,
+                MESSAGE_TEST_TIMEOUT_SECONDS);
             Assert.That(main.InitializationState, Is.EqualTo(ERootInitializationState.Ready));
             Assert.That(first.InitializationState, Is.EqualTo(ERootInitializationState.Initializing));
             Assert.That(manager.Get(SECOND_MANAGED_ROOT_ID), Is.Null);
@@ -660,14 +623,11 @@ public partial class MoverIntegrationTests
 
             TestRootInit.PendingInitialization = secondInitialization;
             firstInitialization.SetResult();
-            Assert.That(SpinWait.SpinUntil(() =>
+            pumpUntil(() =>
             {
-                World.Instance.EarlyUpdate();
-                World.Instance.Update();
-                World.Instance.LateUpdate();
                 Root? next = manager.Get(SECOND_MANAGED_ROOT_ID);
                 return next != null && next.InitializationState == ERootInitializationState.Initializing;
-            }, TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS)), Is.True);
+            }, MESSAGE_TEST_TIMEOUT_SECONDS);
             Root second = manager.Get(SECOND_MANAGED_ROOT_ID);
             Assert.That(first.InitializationState, Is.EqualTo(ERootInitializationState.Ready));
             Assert.That(second.InitializationState, Is.EqualTo(ERootInitializationState.Initializing));
@@ -675,13 +635,7 @@ public partial class MoverIntegrationTests
             if (initializationSucceeds)
             {
                 secondInitialization.SetResult();
-                Assert.That(SpinWait.SpinUntil(() =>
-                {
-                    World.Instance.EarlyUpdate();
-                    World.Instance.Update();
-                    World.Instance.LateUpdate();
-                    return startup.IsCompleted;
-                }, TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS)), Is.True);
+                pumpUntil(() => startup.IsCompleted, MESSAGE_TEST_TIMEOUT_SECONDS);
                 startup.GetAwaiter().GetResult();
                 Assert.That(second.InitializationState, Is.EqualTo(ERootInitializationState.Ready));
             }
@@ -691,13 +645,7 @@ public partial class MoverIntegrationTests
                 secondInitialization.SetException(failure);
                 Assert.That(second.InitializationState, Is.EqualTo(ERootInitializationState.Failed));
                 Assert.That(main.InitializationState, Is.EqualTo(ERootInitializationState.Ready));
-                Assert.That(SpinWait.SpinUntil(() =>
-                {
-                    World.Instance.EarlyUpdate();
-                    World.Instance.Update();
-                    World.Instance.LateUpdate();
-                    return startup.IsCompleted;
-                }, TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS)), Is.True);
+                pumpUntil(() => startup.IsCompleted, MESSAGE_TEST_TIMEOUT_SECONDS);
                 Assert.That(Assert.Throws<InvalidOperationException>(() => startup.GetAwaiter().GetResult()),
                     Is.SameAs(failure));
             }
@@ -730,13 +678,8 @@ public partial class MoverIntegrationTests
             ETTask<int> create = manager.Create(
                 FIRST_MANAGED_ROOT_ID, ROOT_ZONE, ELogicSceneType.None, "failed", useInitializationGate: true);
             Root root = manager.Get(FIRST_MANAGED_ROOT_ID);
-            Assert.That(SpinWait.SpinUntil(() =>
-            {
-                World.Instance.EarlyUpdate();
-                World.Instance.Update();
-                World.Instance.LateUpdate();
-                return root.InitializationState == ERootInitializationState.Initializing;
-            }, TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS)), Is.True);
+            pumpUntil(() => root.InitializationState == ERootInitializationState.Initializing,
+                MESSAGE_TEST_TIMEOUT_SECONDS);
             TestRootUpdateProbe probe = root.Scene.AddChild<TestRootUpdateProbe>();
             root.Scene.GetComponent<RootInitializationGateComponent>().AllowSystem(typeof(TestRootUpdateProbeSystem));
             InvalidOperationException failure = new InvalidOperationException("initialization failed.");
@@ -817,13 +760,8 @@ public partial class MoverIntegrationTests
             ETTask<int> create = manager.Create(
                 FIRST_MANAGED_ROOT_ID, ROOT_ZONE, ELogicSceneType.None, "failed", useInitializationGate: true);
             Root root = manager.Get(FIRST_MANAGED_ROOT_ID);
-            Assert.That(SpinWait.SpinUntil(() =>
-            {
-                World.Instance.EarlyUpdate();
-                World.Instance.Update();
-                World.Instance.LateUpdate();
-                return root.InitializationState == ERootInitializationState.Initializing;
-            }, TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS)), Is.True);
+            pumpUntil(() => root.InitializationState == ERootInitializationState.Initializing,
+                MESSAGE_TEST_TIMEOUT_SECONDS);
             TestRootUpdateProbe first = root.Scene.AddChild<TestRootUpdateProbe>();
             TestRootUpdateProbe second = root.Scene.AddChild<TestRootUpdateProbe>();
             first.InitializationToFail = initialization;
