@@ -17,13 +17,13 @@ public partial class TbServerZone
 {
     private readonly System.Collections.Generic.Dictionary<int, ServerZone> _dataMap;
     private readonly System.Collections.Generic.List<ServerZone> _dataList;
-    
+
     public TbServerZone(JsonElement _buf)
     {
         int count = _buf.GetArrayLength();
         _dataMap = new System.Collections.Generic.Dictionary<int, ServerZone>(count);
         _dataList = new System.Collections.Generic.List<ServerZone>(count);
-        
+
         foreach(JsonElement _ele in _buf.EnumerateArray())
         {
             ServerZone _v;
@@ -51,4 +51,3 @@ public partial class TbServerZone
 }
 
 }
-

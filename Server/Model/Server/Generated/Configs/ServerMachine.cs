@@ -15,7 +15,7 @@ namespace Bliss
 {
 public sealed partial class ServerMachine : Luban.BeanBase
 {
-    public ServerMachine(JsonElement _buf) 
+    public ServerMachine(JsonElement _buf)
     {
         Id = _buf.GetProperty("id").GetInt32();
         Name = _buf.GetProperty("Name").GetString();
@@ -41,7 +41,7 @@ public sealed partial class ServerMachine : Luban.BeanBase
     /// 外网IP
     /// </summary>
     public readonly string OuterIp;
-   
+
     public const int __ID__ = -1695368348;
     public override int GetTypeId() => __ID__;
 
@@ -60,4 +60,3 @@ public sealed partial class ServerMachine : Luban.BeanBase
     }
 }
 }
-

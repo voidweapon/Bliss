@@ -15,7 +15,7 @@ namespace Bliss
 {
 public sealed partial class MoverConfig : Luban.BeanBase
 {
-    public MoverConfig(JsonElement _buf) 
+    public MoverConfig(JsonElement _buf)
     {
         Id = _buf.GetProperty("id").GetInt32();
         Name = _buf.GetProperty("Name").GetString();
@@ -33,7 +33,7 @@ public sealed partial class MoverConfig : Luban.BeanBase
     public readonly int Id;
     public readonly string Name;
     public readonly System.Collections.Generic.List<MoverStageCfg> Stages;
-   
+
     public const int __ID__ = 254705987;
     public override int GetTypeId() => __ID__;
 
@@ -52,4 +52,3 @@ public sealed partial class MoverConfig : Luban.BeanBase
     }
 }
 }
-

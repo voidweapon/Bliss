@@ -17,13 +17,13 @@ public partial class TbUnitConfig
 {
     private readonly System.Collections.Generic.Dictionary<int, UnitConfig> _dataMap;
     private readonly System.Collections.Generic.List<UnitConfig> _dataList;
-    
+
     public TbUnitConfig(JsonElement _buf)
     {
         int count = _buf.GetArrayLength();
         _dataMap = new System.Collections.Generic.Dictionary<int, UnitConfig>(count);
         _dataList = new System.Collections.Generic.List<UnitConfig>(count);
-        
+
         foreach(JsonElement _ele in _buf.EnumerateArray())
         {
             UnitConfig _v;
@@ -51,4 +51,3 @@ public partial class TbUnitConfig
 }
 
 }
-

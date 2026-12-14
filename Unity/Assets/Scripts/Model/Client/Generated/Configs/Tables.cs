@@ -27,7 +27,7 @@ public partial class Tables
         TbMoverConfig = new TbMoverConfig(loader("tbmoverconfig"));
         ResolveRef();
     }
-    
+
     private void ResolveRef()
     {
         TbUnitConfig.ResolveRef(this);

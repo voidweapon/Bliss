@@ -15,7 +15,7 @@ namespace Bliss
 {
 public sealed partial class LevelConfig : Luban.BeanBase
 {
-    public LevelConfig(JsonElement _buf) 
+    public LevelConfig(JsonElement _buf)
     {
         Id = _buf.GetProperty("id").GetInt32();
         Name = _buf.GetProperty("Name").GetString();
@@ -41,7 +41,7 @@ public sealed partial class LevelConfig : Luban.BeanBase
     /// 是否测试用
     /// </summary>
     public readonly bool IsTest;
-   
+
     public const int __ID__ = -1308229690;
     public override int GetTypeId() => __ID__;
 
@@ -60,4 +60,3 @@ public sealed partial class LevelConfig : Luban.BeanBase
     }
 }
 }
-

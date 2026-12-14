@@ -15,7 +15,7 @@ namespace Bliss
 {
 public sealed partial class ServerZone : Luban.BeanBase
 {
-    public ServerZone(JsonElement _buf) 
+    public ServerZone(JsonElement _buf)
     {
         Id = _buf.GetProperty("id").GetInt32();
         DBConnection = _buf.GetProperty("DBConnection").GetString();
@@ -39,7 +39,7 @@ public sealed partial class ServerZone : Luban.BeanBase
     /// 数据库名字
     /// </summary>
     public readonly string DBName;
-   
+
     public const int __ID__ = 167725487;
     public override int GetTypeId() => __ID__;
 
@@ -57,4 +57,3 @@ public sealed partial class ServerZone : Luban.BeanBase
     }
 }
 }
-

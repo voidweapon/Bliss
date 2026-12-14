@@ -24,7 +24,7 @@ DECL_RE = re.compile(
 )
 EXEMPT_RE = re.compile(r"\boverride\b")
 EXPLICIT_IMPL_RE = re.compile(r"\b\w+\.\w+\s*\(")
-GENERATED_HINTS = ("obj/", "bin/", ".g.cs", ".designer.cs")
+GENERATED_HINTS = ("obj/", "bin/", ".g.cs", ".designer.cs", "generated/configs/")
 
 
 def unquote(path):

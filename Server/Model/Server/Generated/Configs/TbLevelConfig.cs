@@ -17,13 +17,13 @@ public partial class TbLevelConfig
 {
     private readonly System.Collections.Generic.Dictionary<int, LevelConfig> _dataMap;
     private readonly System.Collections.Generic.List<LevelConfig> _dataList;
-    
+
     public TbLevelConfig(JsonElement _buf)
     {
         int count = _buf.GetArrayLength();
         _dataMap = new System.Collections.Generic.Dictionary<int, LevelConfig>(count);
         _dataList = new System.Collections.Generic.List<LevelConfig>(count);
-        
+
         foreach(JsonElement _ele in _buf.EnumerateArray())
         {
             LevelConfig _v;
@@ -51,4 +51,3 @@ public partial class TbLevelConfig
 }
 
 }
-

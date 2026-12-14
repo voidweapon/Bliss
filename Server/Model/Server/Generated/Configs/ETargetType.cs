@@ -10,7 +10,7 @@
 
 
 namespace Bliss
-{ 
+{
     public enum ETargetType
     {
         Position = 0,
@@ -19,5 +19,4 @@ namespace Bliss
         PositionOrEntity = 3,
     }
 
-} 
-
+}

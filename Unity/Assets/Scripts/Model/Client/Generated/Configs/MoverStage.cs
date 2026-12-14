@@ -15,7 +15,7 @@ namespace Bliss
 {
 public abstract partial class MoverStage : Luban.BeanBase
 {
-    public MoverStage(JSONNode _buf) 
+    public MoverStage(JSONNode _buf)
     {
         { if(!_buf["duration"].IsNumber) { throw new SerializationException(); }  Duration = _buf["duration"]; }
     }
@@ -30,7 +30,7 @@ public abstract partial class MoverStage : Luban.BeanBase
     }
 
     public readonly float Duration;
-   
+
 
     public virtual void ResolveRef(Tables tables)
     {
@@ -44,4 +44,3 @@ public abstract partial class MoverStage : Luban.BeanBase
     }
 }
 }
-

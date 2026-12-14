@@ -49,7 +49,7 @@
 
 | ID | 候选 | 状态 | 状态日期 | 说明 |
 |---|---|---|---|---|
-| [ENV-2026-12-13-02](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 高：机械规范仍在靠人工双轴审查兜底 | 已实施 | 2026-12-13 | 已实施（#58 A+B、#69、#70）。机制：whitespace/.meta/XML/公共 API 检查（diff 启发式）+ R24.1 回归测试；Lu… |
+| [ENV-2026-12-13-02](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 高：机械规范仍在靠人工双轴审查兜底 | 已实施 | 2026-12-13 | 已实施（#58 A+B、#69、#70、#71）。机制：whitespace/.meta/XML/公共 API 检查（diff 启发式）+ R24.1 回归测… |
 | [ENV-2026-11-20-01](Bliss.AgentSessionRetrospective.2026-11-20.md) | 高：审查流程与提交审批不匹配 | 已实施 | 2026-12-13 | 已实施。2026-12-13 复核：工作区审查流程仍在 docs/agents/workflows/Bliss.WorktreeCodeReviewWorkf… |
 | [ENV-2026-11-20-02](Bliss.AgentSessionRetrospective.2026-11-20.md) | 高：已有检查缺少自动执行入口 | 已实施 | 2026-12-13 | 已实施。2026-12-13 复核：仓库已 PUBLIC；ruleset Main Branch Merge Rule（id 27744209）作用于默认分支… |
 | [ENV-2026-11-20-03](Bliss.AgentSessionRetrospective.2026-11-20.md) | 中：性能实验记录仍依赖人工 | 已实施 | 2026-12-13 | 已实施。2026-12-13 复核：BlissBenchMark 提供 explore/run 两个 CLI 入口，正式运行强制固定配置并写 manifest… |

@@ -12,6 +12,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+UNITY_ASSET_PREFIX = "Unity/Assets/"
+
 HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 
 
@@ -108,6 +110,8 @@ def pair_metadata(files):
     meta_renames = {old: new for old, new in renames if old and old.endswith(".meta")}
 
     for path in sorted(added):
+        if not path.startswith(UNITY_ASSET_PREFIX):
+            continue
         if not path.endswith(".meta") and path + ".meta" not in added:
             findings.append({"level": "warn", "path": path, "line": None, "message": "new file has no .meta"})
     for path in sorted(deleted):
@@ -116,7 +120,7 @@ def pair_metadata(files):
             if asset not in deleted:
                 findings.append({"level": "error", "path": path, "line": None,
                                  "message": "meta deleted but asset remains"})
-        elif path + ".meta" not in deleted:
+        elif path.startswith(UNITY_ASSET_PREFIX) and path + ".meta" not in deleted:
             findings.append({"level": "error", "path": path, "line": None,
                              "message": "asset deleted without deleting its .meta"})
 
@@ -125,6 +129,8 @@ def pair_metadata(files):
             findings.append({"level": "error", "path": new or old or "?", "line": None,
                              "message": "rename crosses asset/.meta boundary"})
     for old, new in asset_renames.items():
+        if not old.startswith(UNITY_ASSET_PREFIX):
+            continue
         expected = (old + ".meta", new + ".meta")
         if expected not in renames and old + ".meta" not in deleted and new + ".meta" not in added:
             findings.append({"level": "warn", "path": new, "line": None,

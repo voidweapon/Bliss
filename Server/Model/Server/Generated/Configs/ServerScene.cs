@@ -15,7 +15,7 @@ namespace Bliss
 {
 public sealed partial class ServerScene : Luban.BeanBase
 {
-    public ServerScene(JsonElement _buf) 
+    public ServerScene(JsonElement _buf)
     {
         Id = _buf.GetProperty("id").GetInt32();
         Process = _buf.GetProperty("Process").GetInt32();
@@ -64,7 +64,7 @@ public sealed partial class ServerScene : Luban.BeanBase
     /// 是否测试用
     /// </summary>
     public readonly bool IsTest;
-   
+
     public const int __ID__ = 897692393;
     public override int GetTypeId() => __ID__;
 
@@ -87,4 +87,3 @@ public sealed partial class ServerScene : Luban.BeanBase
     }
 }
 }
-

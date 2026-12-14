@@ -17,13 +17,13 @@ public partial class TbBulletConfig
 {
     private readonly System.Collections.Generic.Dictionary<int, BulletConfig> _dataMap;
     private readonly System.Collections.Generic.List<BulletConfig> _dataList;
-    
+
     public TbBulletConfig(JSONNode _buf)
     {
         int count = _buf.Count;
         _dataMap = new System.Collections.Generic.Dictionary<int, BulletConfig>(count);
         _dataList = new System.Collections.Generic.List<BulletConfig>(count);
-        
+
         foreach(JSONNode _ele in _buf.Children)
         {
             BulletConfig _v;
@@ -51,4 +51,3 @@ public partial class TbBulletConfig
 }
 
 }
-

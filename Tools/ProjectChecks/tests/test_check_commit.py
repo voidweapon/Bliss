@@ -69,10 +69,10 @@ class CheckCommitTests(unittest.TestCase):
 
     def test_deleted_meta_without_asset_fails(self):
         patch = (
-            "diff --git a/Assets/Foo.cs.meta b/Assets/Foo.cs.meta\n"
+            "diff --git a/Unity/Assets/Foo.cs.meta b/Unity/Assets/Foo.cs.meta\n"
             "deleted file mode 100644\n"
             "index 1111111..0000000\n"
-            "--- a/Assets/Foo.cs.meta\n"
+            "--- a/Unity/Assets/Foo.cs.meta\n"
             "+++ /dev/null\n"
             "@@ -1 +0,0 @@\n"
             "-fileFormatVersion: 2\n"
@@ -83,17 +83,17 @@ class CheckCommitTests(unittest.TestCase):
 
     def test_deleted_asset_and_meta_passes(self):
         patch = (
-            "diff --git a/Assets/Foo.cs b/Assets/Foo.cs\n"
+            "diff --git a/Unity/Assets/Foo.cs b/Unity/Assets/Foo.cs\n"
             "deleted file mode 100644\n"
             "index 1111111..0000000\n"
-            "--- a/Assets/Foo.cs\n"
+            "--- a/Unity/Assets/Foo.cs\n"
             "+++ /dev/null\n"
             "@@ -1 +0,0 @@\n"
             "-class Foo {}\n"
-            "diff --git a/Assets/Foo.cs.meta b/Assets/Foo.cs.meta\n"
+            "diff --git a/Unity/Assets/Foo.cs.meta b/Unity/Assets/Foo.cs.meta\n"
             "deleted file mode 100644\n"
             "index 1111111..0000000\n"
-            "--- a/Assets/Foo.cs.meta\n"
+            "--- a/Unity/Assets/Foo.cs.meta\n"
             "+++ /dev/null\n"
             "@@ -1 +0,0 @@\n"
             "-fileFormatVersion: 2\n"
@@ -103,11 +103,11 @@ class CheckCommitTests(unittest.TestCase):
 
     def test_added_asset_without_meta_warns(self):
         patch = (
-            "diff --git a/Assets/Bar.cs b/Assets/Bar.cs\n"
+            "diff --git a/Unity/Assets/Bar.cs b/Unity/Assets/Bar.cs\n"
             "new file mode 100644\n"
             "index 0000000..1111111\n"
             "--- /dev/null\n"
-            "+++ b/Assets/Bar.cs\n"
+            "+++ b/Unity/Assets/Bar.cs\n"
             "@@ -0,0 +1 @@\n"
             "+class Bar {}\n"
         )
@@ -119,18 +119,18 @@ class CheckCommitTests(unittest.TestCase):
 
     def test_added_asset_with_meta_passes(self):
         patch = (
-            "diff --git a/Assets/Bar.cs b/Assets/Bar.cs\n"
+            "diff --git a/Unity/Assets/Bar.cs b/Unity/Assets/Bar.cs\n"
             "new file mode 100644\n"
             "index 0000000..1111111\n"
             "--- /dev/null\n"
-            "+++ b/Assets/Bar.cs\n"
+            "+++ b/Unity/Assets/Bar.cs\n"
             "@@ -0,0 +1 @@\n"
             "+class Bar {}\n"
-            "diff --git a/Assets/Bar.cs.meta b/Assets/Bar.cs.meta\n"
+            "diff --git a/Unity/Assets/Bar.cs.meta b/Unity/Assets/Bar.cs.meta\n"
             "new file mode 100644\n"
             "index 0000000..1111111\n"
             "--- /dev/null\n"
-            "+++ b/Assets/Bar.cs.meta\n"
+            "+++ b/Unity/Assets/Bar.cs.meta\n"
             "@@ -0,0 +1 @@\n"
             "+fileFormatVersion: 2\n"
         )
@@ -140,10 +140,10 @@ class CheckCommitTests(unittest.TestCase):
 
     def test_asset_rename_without_meta_warns(self):
         patch = (
-            "diff --git a/Assets/Old.cs b/Assets/New.cs\n"
+            "diff --git a/Unity/Assets/Old.cs b/Unity/Assets/New.cs\n"
             "similarity index 100%\n"
-            "rename from Assets/Old.cs\n"
-            "rename to Assets/New.cs\n"
+            "rename from Unity/Assets/Old.cs\n"
+            "rename to Unity/Assets/New.cs\n"
         )
         result = self.run_check(patch)
         self.assertEqual(result.returncode, 0)
@@ -151,10 +151,10 @@ class CheckCommitTests(unittest.TestCase):
 
     def test_rename_crossing_meta_boundary_fails(self):
         patch = (
-            "diff --git a/Assets/Foo.cs b/Assets/Foo.cs.meta\n"
+            "diff --git a/Unity/Assets/Foo.cs b/Unity/Assets/Foo.cs.meta\n"
             "similarity index 100%\n"
-            "rename from Assets/Foo.cs\n"
-            "rename to Assets/Foo.cs.meta\n"
+            "rename from Unity/Assets/Foo.cs\n"
+            "rename to Unity/Assets/Foo.cs.meta\n"
         )
         result = self.run_check(patch)
         self.assertEqual(result.returncode, 1)

@@ -17,7 +17,7 @@ from pathlib import Path
 HUNK_RE = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 PUBLIC_RE = re.compile(r"^\s*public\b")
 OVERRIDE_RE = re.compile(r"\boverride\b")
-GENERATED_HINTS = ("obj/", "bin/", ".g.cs", ".designer.cs")
+GENERATED_HINTS = ("obj/", "bin/", ".g.cs", ".designer.cs", "generated/configs/")
 PROTECTED_PREFIX = "Unity/Assets/Scripts/Core/"
 DEFAULT_ALLOWLIST = ".github/api-breaking-allowlist.txt"
 

@@ -10,7 +10,7 @@
 
 
 namespace Bliss
-{ 
+{
     /// <summary>
     /// Owner scheduling mode for a top-level Server Root.
     /// </summary>
@@ -26,5 +26,4 @@ namespace Bliss
         DedicatedThread = 1,
     }
 
-} 
-
+}
