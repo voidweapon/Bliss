@@ -57,6 +57,8 @@ Apply this gate before an issue-related handoff, commit approval request, or com
 4. Check the final patch against the required review findings and verification results. Resolve findings that contradict acceptance criteria, or record them as remaining gaps. Evidence must apply to the delivered code; after a relevant change, repeat the affected verification and review.
 5. Claim the issue complete only when every current criterion is verified and no acceptance-blocking finding remains. Otherwise report **partial delivery** and list the remaining work, blockers, and required verification.
 
+`suggestion` findings and purely defensive hardening without a triggerable failure path are not acceptance-blocking. Only behavior, correctness, spec, or delivery-blocking defects that contradict acceptance criteria block completion. A risk the user explicitly accepts and records is not open.
+
 Use this checklist shape in the handoff or PR body; it extends the pre-work map with actual delivery status and evidence:
 
 | Acceptance outcome | Planned coverage and slice boundary | Verification plan (command/test, assertion, environment/platform) | Status | Implementation, actual evidence, or remaining gap |
