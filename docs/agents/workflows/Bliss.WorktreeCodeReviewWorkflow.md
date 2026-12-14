@@ -147,6 +147,7 @@ python3 Tools/CodeReview/review_log.py add-finding \
 - 清理在 `finally` / `Dispose` 中按反序执行，端口与临时目录已释放；
 - 基准的准备与计时边界未变，`[Benchmark]` 方法只做被测工作；
 - 报告给出实际执行的过滤条件与用例数，过滤 0 个测试不算通过。
+- 新增测试/基准文件位于约定目录，未在工程根新增辅助类或并行目录（见 `Bliss.TestAndBenchmarkConventions.md` 的「目录与放置规则」）。
 
 ## 提交前审查与验收
 

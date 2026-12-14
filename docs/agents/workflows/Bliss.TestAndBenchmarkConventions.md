@@ -2,6 +2,31 @@
 
 本文是测试工程（`Bliss.UnitTest`、`Bliss.UnitTest/Bliss.GameplayIntegrationTest`）与基准工程（`BlissBenchMark`、`BlissBenchMark.Test`）的操作约定。规则正文见根 [编码规范](../../../CODING_STANDARDS.md) 的「测试与基准」一节；本文只说明入口、边界与判定标准。
 
+## 目录与放置规则
+
+| 路径 | 只放 | 不放 |
+|---|---|---|
+| `Bliss.UnitTest/Support/` | 单元测试共享 helper（如 `RootTestHelper`） | 测试类、夹具状态 |
+| `Bliss.UnitTest/Bliss.UnitTest/Tests/` | `*Tests.cs` 单元测试类 | helper、探针 |
+| `Bliss.UnitTest/Bliss.GameplayIntegrationTest/` | 按主题拆分的 `*Tests.cs` 集成测试类 | helper、共享夹具 |
+| `Bliss.UnitTest/Bliss.GameplayIntegrationTest/Support/` | 夹具基类、helper、探针、观察器、handler | 测试类 |
+| `BlissBenchMark/Benchmarks/` | `[Benchmark]` 基准类 | 夹具、CLI |
+| `BlissBenchMark/Support/` | 基准夹具 helper（如 `BenchmarkRootAccess`） | 基准类 |
+| `BlissBenchMark/`（根） | harness 基础设施：`Program`、`BenchmarkCli`、manifest、环境采集、worktree 快照 | 夹具、基准类 |
+| `BlissBenchMark.Test/` | harness 自身的测试 | 业务基准 |
+
+新增文件按以下顺序判定：
+
+1. 是测试类 → 放同组测试目录，文件名与类名一致；只有单类过大（超过约 800 行）才按主题拆 partial，文件名 `<类名>.<主题>.cs`。
+2. 是 helper / 探针 / 观察器 / handler → 被 2 个及以上测试类使用放 `Support/`；只被 1 个使用放该测试类的私有成员。
+3. 需要 Root、World、注册表等共享实例状态 → 放对应 `Support/` 的夹具基类，不复制 `SetUp`。
+4. 是基准准备逻辑 → 放 `BlissBenchMark/Support/`，不得写进 `[Benchmark]` 方法。
+5. 需要新目录 → 先更新本文与 `AGENTS.md` 导航，否则不要新建。
+
+禁止：在 `obj/`、`bin/`、`TestResults/` 下放源码；在测试或基准工程根目录新增辅助类（上表 harness 文件除外）；绕过本表新建 `Helpers/`、`Common/` 等并行目录；把已有 helper 复制到新文件。
+
+命名：测试类 `XxxTests`，helper `XxxHelper`，探针 `XxxProbe`，观察器 `XxxObserver`；方法与字段沿用「非公有 lowerCamelCase」。
+
 ## 夹具唯一入口
 
 | 需求 | 入口 |
