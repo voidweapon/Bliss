@@ -6,7 +6,7 @@
 
 ## 总览
 
-- 候选 21 条：未实施 3、部分 12、已实施 6；需复核 0 条。
+- 候选 21 条：未实施 2、部分 12、已实施 7；需复核 0 条。
 
 ## 未完成（按优先级）
 
@@ -39,12 +39,6 @@
 | [ENV-2026-11-27-04](Bliss.AgentSessionRetrospective.2026-11-27.md) | 中：降低工作区审查和边界验证的重复成本 | 部分 | 2026-12-13 | 部分。Tools/CodeReview/ 已有 review_snapshot.py、review_log.py、check-local.sh；按审查流程的三… |
 | [ENV-2026-11-20-06](Bliss.AgentSessionRetrospective.2026-11-20.md) | 中：规范重复，已有指南缺少明确入口 | 部分 | 2026-12-13 | 部分（周期性任务 #56）。第一轮审计：已移除 Server/Unity AGENTS.md 中与根重复的规则段落，37 个文档 0 死链，新增目录均有入口；… |
 
-### 待评估
-
-| ID | 候选 | 状态 | 状态日期 | 说明 |
-|---|---|---|---|---|
-| [ENV-2026-11-27-05](Bliss.AgentSessionRetrospective.2026-11-27.md) | 待评估：提取测试与性能工程的重复逻辑 | 未实施 | 2026-12-14 | 待实施（#72）。2026-12-12 抽出 IntegrationRootTestHelper 与 RootTestHelper 后，复核剩余重复并拆分两片… |
-
 ## 已实施 / 已放弃
 
 | ID | 候选 | 状态 | 状态日期 | 说明 |
@@ -55,6 +49,7 @@
 | [ENV-2026-11-20-03](Bliss.AgentSessionRetrospective.2026-11-20.md) | 中：性能实验记录仍依赖人工 | 已实施 | 2026-12-13 | 已实施。2026-12-13 复核：BlissBenchMark 提供 explore/run 两个 CLI 入口，正式运行强制固定配置并写 manifest… |
 | [ENV-2026-11-20-04](Bliss.AgentSessionRetrospective.2026-11-20.md) | 中：普通 Release 构建会修改被跟踪的分析器 DLL | 已实施 | 2026-12-13 | 已实施。2026-12-13 复核：PublishUnityAnalyzer 为显式目标且要求 Release；CI 比对发布 DLL 的版本一致性。 |
 | [ENV-2026-11-20-05](Bliss.AgentSessionRetrospective.2026-11-20.md) | 中：技能加载失败被过早解释为未安装 | 已实施 | 2026-12-13 | 已实施。2026-12-13 复核：docs/agents/workflows/Bliss.AgentSkillTroubleshooting.md 已区分工… |
+| [ENV-2026-11-27-05](Bliss.AgentSessionRetrospective.2026-11-27.md) | 待评估：提取测试与性能工程的重复逻辑 | 已实施 | 2026-12-14 | 已实施（#72）。片 A 用 IntegrationRootTestHelper.pumpUntil 收敛 27 处泵帧循环，8 处自定义循环保留；片 B 用… |
 
 ## 需复核
 
