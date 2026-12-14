@@ -3,7 +3,7 @@
 
 Rules:
   R1  Do not construct Root directly in tests/benchmarks; use the fixture helper.
-  R2  Do not use Thread.Sleep or bare SpinWait.SpinUntil inside [Test]/[TestCase] bodies.
+  R2  Do not use Thread.Sleep or bare SpinWait.SpinUntil inside [Test]/[TestCase]/[UnityTest] bodies.
   R3  Do not construct or dispose Roots, Worlds or drivers inside [Benchmark] bodies.
   R4  Do not use literal timeouts (TimeSpan.FromSeconds(3) / FromMilliseconds(3)).
 
@@ -21,14 +21,21 @@ from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 ALLOWLIST = REPOSITORY_ROOT / "Tools" / "ProjectChecks" / "test_hygiene_allowlist.txt"
-SCOPE_PREFIXES = ("Bliss.UnitTest/", "BlissBenchMark/")
+SCOPE_PREFIXES = (
+    "Bliss.UnitTest/",
+    "BlissBenchMark/",
+    "Unity/Assets/Scripts/Tests/",
+    "Unity/Assets/Scripts/PlayModeTests/",
+    "Unity/Tests/",
+)
+UNITY_SCRIPTS_PREFIX = "Unity/Assets/Scripts/"
 
 HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 METHOD_RE = re.compile(
     r"^ {4,8}(?:public|private|internal|protected)\s+(?:static\s+)?(?:async\s+)?"
     r"[\w<>\[\],.?\s]+\s+\w+\s*\("
 )
-TEST_ATTRIBUTES = ("[Test]", "[TestCase")
+TEST_ATTRIBUTES = ("[Test]", "[TestCase", "[UnityTest")
 BENCHMARK_ATTRIBUTE = "[Benchmark]"
 BENCHMARK_TOKENS = (
     "new Root(",
@@ -46,6 +53,12 @@ FIXTURE_PATH_SUFFIXES = (
     "/MoverIntegrationTestBase.cs",
     "/MoverIntegrationTestBase.Types.cs",
 )
+
+
+def is_scoped(path):
+    if path.startswith(SCOPE_PREFIXES):
+        return True
+    return path.startswith(UNITY_SCRIPTS_PREFIX) and "/Tests/" in path
 
 
 def unquote(path):
@@ -177,7 +190,7 @@ def collect_findings(entries, arguments):
         return cache[path]
 
     for path, line_number, content in entries:
-        if not path.startswith(SCOPE_PREFIXES) or not path.endswith(".cs"):
+        if not is_scoped(path) or not path.endswith(".cs"):
             continue
         if allowlisted(allowlist, path, "R1") or is_fixture_path(path):
             pass

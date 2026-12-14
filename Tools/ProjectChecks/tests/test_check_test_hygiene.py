@@ -199,6 +199,58 @@ class CheckTestHygieneTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_unity_test_directory_is_scoped(self):
+        content = (
+            "public class Foo\n{\n    public void Build()\n    {\n"
+            '        this.root = new Root(1, 1, ELogicSceneType.Main, "x");\n    }\n}\n'
+        )
+        result = self.run_check("Unity/Assets/Scripts/Tests/Foo.cs", content)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("[R1]", result.stdout)
+
+    def test_unity_nested_tests_directory_is_scoped(self):
+        content = (
+            "public class Foo\n{\n    public void Build()\n    {\n"
+            '        this.root = new Root(1, 1, ELogicSceneType.Main, "x");\n    }\n}\n'
+        )
+        result = self.run_check("Unity/Assets/Scripts/Logic/Client/Tests/Foo.cs", content)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("[R1]", result.stdout)
+
+    def test_unity_test_sleep_in_unity_test_body_fails(self):
+        content = (
+            "public class Foo\n{\n    [UnityTest]\n    public IEnumerator Works()\n    {\n"
+            "        Thread.Sleep(10);\n    }\n}\n"
+        )
+        result = self.run_check("Unity/Assets/Scripts/PlayModeTests/Foo.cs", content)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("[R2]", result.stdout)
+
+    def test_unity_support_path_passes(self):
+        content = (
+            "public class Factory\n{\n    public void Build()\n    {\n"
+            '        this.root = new Root(1, 1, ELogicSceneType.Main, "x");\n    }\n}\n'
+        )
+        result = self.run_check("Unity/Assets/Scripts/Tests/Support/Factory.cs", content)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_unity_non_test_path_is_ignored(self):
+        content = (
+            "public class Foo\n{\n    public void Build()\n    {\n"
+            '        this.root = new Root(1, 1, ELogicSceneType.Main, "x");\n    }\n}\n'
+        )
+        result = self.run_check("Unity/Assets/Scripts/Core/Foo.cs", content)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_unity_literal_timeout_fails(self):
+        content = (
+            "public class Foo\n{\n    public void Wait()\n    {\n"
+            "        var span = TimeSpan.FromSeconds(3);\n    }\n}\n"
+        )
+        result = self.run_check("Unity/Assets/Scripts/Tests/Foo.cs", content)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("[R4]", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,6 @@
 # 测试与基准约定
 
-本文是测试工程（`Bliss.UnitTest`、`Bliss.UnitTest/Bliss.GameplayIntegrationTest`）与基准工程（`BlissBenchMark`、`BlissBenchMark.Test`）的操作约定。规则正文见根 [编码规范](../../../CODING_STANDARDS.md) 的「测试与基准」一节；本文只说明入口、边界与判定标准。
+本文是测试工程（`Bliss.UnitTest`、`Bliss.UnitTest/Bliss.GameplayIntegrationTest`）、基准工程（`BlissBenchMark`、`BlissBenchMark.Test`）以及 Unity 测试目录（`Unity/Assets/Scripts/Tests`、`Unity/Assets/Scripts/PlayModeTests`、`Unity/Tests`、`Unity/Assets/Scripts/**/Tests`）的操作约定。规则正文见根 [编码规范](../../../CODING_STANDARDS.md) 的「测试与基准」一节；本文只说明入口、边界与判定标准。
 
 ## 目录与放置规则
 
@@ -14,6 +14,10 @@
 | `BlissBenchMark/Support/` | 基准夹具 helper（如 `BenchmarkRootAccess`） | 基准类 |
 | `BlissBenchMark/`（根） | harness 基础设施：`Program`、`BenchmarkCli`、manifest、环境采集、worktree 快照 | 夹具、基准类 |
 | `BlissBenchMark.Test/` | harness 自身的测试 | 业务基准 |
+| `Unity/Assets/Scripts/Tests/`（含 `Support/`） | Unity EditMode 测试与共享夹具 | 生产逻辑 |
+| `Unity/Assets/Scripts/PlayModeTests/`（含 `Support/`） | Unity PlayMode 测试与共享夹具 | 生产逻辑 |
+| `Unity/Assets/Scripts/**/Tests/` | 测试专用组件、handler 与辅助 | 生产实现 |
+| `Unity/Tests/` | EditMode/PlayMode 测试运行脚本（`.sh`/`.py`/`.bat`） | C# 测试类 |
 
 新增文件按以下顺序判定：
 
@@ -24,6 +28,8 @@
 5. 需要新目录 → 先更新本文与 `AGENTS.md` 导航，否则不要新建。
 
 禁止：在 `obj/`、`bin/`、`TestResults/` 下放源码；在测试或基准工程根目录新增辅助类（上表 harness 文件除外）；绕过本表新建 `Helpers/`、`Common/` 等并行目录；把已有 helper 复制到新文件。
+
+Unity 测试目录同样适用以上规则：共享夹具放对应测试目录的 `Support/`（如 `Unity/Assets/Scripts/Tests/Support/`）；`[UnityTest]` 与 `[Test]`、`[TestCase]` 同等对待。现有 `Unity/Assets/Scripts/Tests/PhysicalSceneClientTests.cs` 的手工反射 Root 构造是遗留项（已记录在 `test_hygiene_allowlist.txt`），触及该文件时应抽取共享 helper 并移除例外。
 
 命名：测试类 `XxxTests`，helper `XxxHelper`，探针 `XxxProbe`，观察器 `XxxObserver`；方法与字段沿用「非公有 lowerCamelCase」。
 
@@ -43,7 +49,7 @@
 
 ## 等待、超时与确定性
 
-- 有界等待使用 `pumpUntil` / `completeRootCreation`；不在 `[Test]` 方法内 `Thread.Sleep` 或裸 `SpinWait.SpinUntil`。
+- 有界等待使用 `pumpUntil` / `completeRootCreation`；不在 `[Test]` / `[UnityTest]` 方法内 `Thread.Sleep` 或裸 `SpinWait.SpinUntil`。
 - 超时使用命名常量（如 `MESSAGE_TEST_TIMEOUT_SECONDS`），不写 `TimeSpan.FromSeconds(3)` 这类字面量。
 - 网络端口使用 `getAvailableUdpPorts`；不硬编码端口。
 - 不依赖未播种的随机源与 `DateTime.Now`；需要时间语义时使用 `TimeInfo`。
@@ -73,6 +79,6 @@
 
 ## 机器检查
 
-上述新增违规由 `Tools/ProjectChecks/check_test_hygiene.py` 拦截（`--staged` 或 `--base`），只作用于新增行；存量代码不由该检查批量改写。规则：R1 直接构造 Root、R2 `[Test]` 内 `Thread.Sleep` 或裸 `SpinUntil`、R3 `[Benchmark]` 内 Root/World/驱动准备、R4 字面量超时。例外记录在 `Tools/ProjectChecks/test_hygiene_allowlist.txt`（路径|规则|原因），对应代码清理后应删除例外。
+上述新增违规由 `Tools/ProjectChecks/check_test_hygiene.py` 拦截（`--staged` 或 `--base`），只作用于新增行；存量代码不由该检查批量改写。范围：`Bliss.UnitTest/`、`BlissBenchMark/`、`Unity/Assets/Scripts/Tests/`、`Unity/Assets/Scripts/PlayModeTests/`、`Unity/Tests/` 以及 `Unity/Assets/Scripts/**/Tests/`。规则：R1 直接构造 Root、R2 `[Test]`/`[UnityTest]` 内 `Thread.Sleep` 或裸 `SpinUntil`、R3 `[Benchmark]` 内 Root/World/驱动准备、R4 字面量超时。例外记录在 `Tools/ProjectChecks/test_hygiene_allowlist.txt`（路径|规则|原因），对应代码清理后应删除例外。
 
 去重扫描使用固定版本 jscpd：`python3 Tools/ProjectChecks/check_duplication.py`（`--max-percentage` 可选收紧）。CI 目前只报告、不阻断。基线（2026-12-14，两轮清理后）：`Bliss.UnitTest` + `BlissBenchMark` 共 126 个重复块、8.18% 重复行（初始 164 / 10.69%）；阈值待观察若干 PR 后再决定。

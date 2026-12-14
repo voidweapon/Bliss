@@ -7,3 +7,4 @@ Bliss.UnitTest/Bliss.GameplayIntegrationTest/GatewayMessagingTests.cs|R2|legacy 
 Bliss.UnitTest/Bliss.GameplayIntegrationTest/RootSchedulingTests.cs|R2|legacy Thread.Sleep in [Test] waits; replace when the fixture is touched
 Bliss.UnitTest/Bliss.GameplayIntegrationTest/RootLifecycleTests.cs|R2|legacy Thread.Sleep in [Test] waits; replace when the fixture is touched
 Bliss.UnitTest/Bliss.GameplayIntegrationTest/MoverPhysicsTests.cs|R2|legacy Thread.Sleep in [Test] waits; replace when the fixture is touched
+Unity/Assets/Scripts/Tests/PhysicalSceneClientTests.cs|R1|legacy reflection Root construction; replace with shared fixture when touched
