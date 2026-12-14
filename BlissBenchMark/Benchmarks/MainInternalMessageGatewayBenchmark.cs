@@ -56,7 +56,7 @@ public class MainInternalMessageGatewayBenchmark
     public void Initialize()
     {
         this.previousDirectory = Directory.GetCurrentDirectory();
-        this.changeToServerDirectory();
+        BenchmarkRootAccess.changeToServerDirectory();
         this.previousLogLevel = Log.LogLevel;
         Log.LogLevel = SUPPRESS_LOG_LEVEL;
         TimeInfo.Instance.Init();
@@ -86,7 +86,7 @@ public class MainInternalMessageGatewayBenchmark
         typeof(Options).GetProperty("InternalMessageForwardTimeoutMS")?.SetValue(options, RPC_TIMEOUT_MS);
         registerSingleton.Invoke(options, null);
 
-        int[] ports = getAvailableUdpPorts(3);
+        int[] ports = BenchmarkRootAccess.getAvailableUdpPorts(3);
         this.peer = new UdpNetDriver();
         this.peer.InitServer(new IPEndPoint(IPAddress.Loopback, ports[0]));
         this.peer.OnConnectionReceive += this.onPeerReceive;
@@ -300,44 +300,5 @@ public class MainInternalMessageGatewayBenchmark
         };
     }
 
-    private void changeToServerDirectory()
-    {
-        DirectoryInfo? directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory != null && !Directory.Exists(Path.Combine(directory.FullName, "ServerRes", "Configs")))
-        {
-            directory = directory.Parent;
-        }
 
-        if (directory == null)
-        {
-            throw new DirectoryNotFoundException("ServerRes/Configs was not found.");
-        }
-
-        Directory.SetCurrentDirectory(Path.Combine(directory.FullName, "Server"));
-    }
-
-    private static int[] getAvailableUdpPorts(int count)
-    {
-        List<Socket> reservations = new(count);
-        int[] ports = new int[count];
-        try
-        {
-            for (int index = 0; index < count; index++)
-            {
-                Socket socket = new(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-                reservations.Add(socket);
-                socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-                ports[index] = ((IPEndPoint)socket.LocalEndPoint!).Port;
-            }
-
-            return ports;
-        }
-        finally
-        {
-            foreach (Socket socket in reservations)
-            {
-                socket.Dispose();
-            }
-        }
-    }
 }

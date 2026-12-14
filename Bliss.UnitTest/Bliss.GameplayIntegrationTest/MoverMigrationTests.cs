@@ -10,14 +10,8 @@ public sealed class MoverMigrationTests : MoverIntegrationTestBase
     [Test]
     public void GameplaySubtreeMigratesBetweenLevelScenes()
     {
-        this.createBulletTestServices();
-        LogicScene destination = LevelSceneFactory.Create(
-            this.world, this.world, DESTINATION_LEVEL_ID, DESTINATION_LEVEL_ID, nameof(DESTINATION_LEVEL_ID))
-            .GetAwaiter().GetResult();
-        destination.AddComponent<PhysicalScene, PhysicalWorldComponent>(
-            this.root.Scene.GetComponent<PhysicalWorldComponent>());
-        Unit unit = UnitHelper.CreateMinimalUnit(this.level, UNIT_CONFIG_ID, TEST_UNIT_ID,
-            ENetRole.Authority, ENetRole.SimulatedProxy, float3.zero, quaternion.identity);
+        LogicScene destination = this.prepareMigrationDestination();
+        Unit unit = this.createMigrationUnit();
         GameplayLayer layer = unit.GetComponent<GameplayLayer>();
 
         GameplaySubtreeMigration.MigrateAsync(unit, destination).GetAwaiter().GetResult();
@@ -34,14 +28,8 @@ public sealed class MoverMigrationTests : MoverIntegrationTestBase
     [Test]
     public void GameplaySubtreeMigrationWaitsUntilAfterLogicUpdate()
     {
-        this.createBulletTestServices();
-        LogicScene destination = LevelSceneFactory.Create(
-            this.world, this.world, DESTINATION_LEVEL_ID, DESTINATION_LEVEL_ID, nameof(DESTINATION_LEVEL_ID))
-            .GetAwaiter().GetResult();
-        destination.AddComponent<PhysicalScene, PhysicalWorldComponent>(
-            this.root.Scene.GetComponent<PhysicalWorldComponent>());
-        Unit unit = UnitHelper.CreateMinimalUnit(this.level, UNIT_CONFIG_ID, TEST_UNIT_ID,
-            ENetRole.Authority, ENetRole.SimulatedProxy, float3.zero, quaternion.identity);
+        LogicScene destination = this.prepareMigrationDestination();
+        Unit unit = this.createMigrationUnit();
         MigrationTickObserver observer = new MigrationTickObserver(destination);
         this.world.LogicUpdate.Register(unit, nameof(GameplaySubtreeMigrationWaitsUntilAfterLogicUpdate),
             GameplayWorldLogicPriority.MOVEMENT, observer.Request);
@@ -63,14 +51,8 @@ public sealed class MoverMigrationTests : MoverIntegrationTestBase
     [Test]
     public void GameplaySubtreeMigrationRejectsOverlappingRequests()
     {
-        this.createBulletTestServices();
-        LogicScene destination = LevelSceneFactory.Create(
-            this.world, this.world, DESTINATION_LEVEL_ID, DESTINATION_LEVEL_ID, nameof(DESTINATION_LEVEL_ID))
-            .GetAwaiter().GetResult();
-        destination.AddComponent<PhysicalScene, PhysicalWorldComponent>(
-            this.root.Scene.GetComponent<PhysicalWorldComponent>());
-        Unit unit = UnitHelper.CreateMinimalUnit(this.level, UNIT_CONFIG_ID, TEST_UNIT_ID,
-            ENetRole.Authority, ENetRole.SimulatedProxy, float3.zero, quaternion.identity);
+        LogicScene destination = this.prepareMigrationDestination();
+        Unit unit = this.createMigrationUnit();
         MigrationTickObserver observer = new MigrationTickObserver(destination);
         this.world.LogicUpdate.Register(unit, nameof(GameplaySubtreeMigrationRejectsOverlappingRequests),
             GameplayWorldLogicPriority.MOVEMENT, observer.RequestTwice);
@@ -88,14 +70,8 @@ public sealed class MoverMigrationTests : MoverIntegrationTestBase
     [Test]
     public void GameplaySubtreeMigrationRejectsOverlappingDescendant()
     {
-        this.createBulletTestServices();
-        LogicScene destination = LevelSceneFactory.Create(
-            this.world, this.world, DESTINATION_LEVEL_ID, DESTINATION_LEVEL_ID, nameof(DESTINATION_LEVEL_ID))
-            .GetAwaiter().GetResult();
-        destination.AddComponent<PhysicalScene, PhysicalWorldComponent>(
-            this.root.Scene.GetComponent<PhysicalWorldComponent>());
-        Unit unit = UnitHelper.CreateMinimalUnit(this.level, UNIT_CONFIG_ID, TEST_UNIT_ID,
-            ENetRole.Authority, ENetRole.SimulatedProxy, float3.zero, quaternion.identity);
+        LogicScene destination = this.prepareMigrationDestination();
+        Unit unit = this.createMigrationUnit();
         TestCargo child = unit.AddChild<TestCargo>();
         MigrationTickObserver observer = new MigrationTickObserver(destination, child);
         this.world.LogicUpdate.Register(unit, nameof(GameplaySubtreeMigrationRejectsOverlappingDescendant),
@@ -115,16 +91,9 @@ public sealed class MoverMigrationTests : MoverIntegrationTestBase
     [Test]
     public void GameplaySubtreeMigrationRejectsRequestsThatBecomeOverlapping()
     {
-        this.createBulletTestServices();
-        LogicScene destination = LevelSceneFactory.Create(
-            this.world, this.world, DESTINATION_LEVEL_ID, DESTINATION_LEVEL_ID, nameof(DESTINATION_LEVEL_ID))
-            .GetAwaiter().GetResult();
-        destination.AddComponent<PhysicalScene, PhysicalWorldComponent>(
-            this.root.Scene.GetComponent<PhysicalWorldComponent>());
-        Unit first = UnitHelper.CreateMinimalUnit(this.level, UNIT_CONFIG_ID, TEST_UNIT_ID,
-            ENetRole.Authority, ENetRole.SimulatedProxy, float3.zero, quaternion.identity);
-        Unit second = UnitHelper.CreateMinimalUnit(this.level, UNIT_CONFIG_ID, TEST_SECOND_UNIT_ID,
-            ENetRole.Authority, ENetRole.SimulatedProxy, float3.zero, quaternion.identity);
+        LogicScene destination = this.prepareMigrationDestination();
+        Unit first = this.createMigrationUnit();
+        Unit second = this.createMigrationUnit(TEST_SECOND_UNIT_ID);
         MigrationTickObserver observer = new MigrationTickObserver(destination, second);
         this.world.LogicUpdate.Register(first, nameof(GameplaySubtreeMigrationRejectsRequestsThatBecomeOverlapping),
             GameplayWorldLogicPriority.MOVEMENT, observer.RequestThenOverlap);
@@ -246,16 +215,9 @@ public sealed class MoverMigrationTests : MoverIntegrationTestBase
     [Test]
     public void GameplaySubtreeMigrationRejectsOverlapFromCompletionCallback()
     {
-        this.createBulletTestServices();
-        LogicScene destination = LevelSceneFactory.Create(
-            this.world, this.world, DESTINATION_LEVEL_ID, DESTINATION_LEVEL_ID, nameof(DESTINATION_LEVEL_ID))
-            .GetAwaiter().GetResult();
-        destination.AddComponent<PhysicalScene, PhysicalWorldComponent>(
-            this.root.Scene.GetComponent<PhysicalWorldComponent>());
-        Unit first = UnitHelper.CreateMinimalUnit(this.level, UNIT_CONFIG_ID, TEST_UNIT_ID,
-            ENetRole.Authority, ENetRole.SimulatedProxy, float3.zero, quaternion.identity);
-        Unit second = UnitHelper.CreateMinimalUnit(this.level, UNIT_CONFIG_ID, TEST_SECOND_UNIT_ID,
-            ENetRole.Authority, ENetRole.SimulatedProxy, float3.zero, quaternion.identity);
+        LogicScene destination = this.prepareMigrationDestination();
+        Unit first = this.createMigrationUnit();
+        Unit second = this.createMigrationUnit(TEST_SECOND_UNIT_ID);
         MigrationTickObserver observer = new MigrationTickObserver(destination, second);
         this.world.LogicUpdate.Register(first, nameof(GameplaySubtreeMigrationRejectsOverlapFromCompletionCallback),
             GameplayWorldLogicPriority.MOVEMENT, observer.RequestWithCompletionOverlap);
@@ -274,16 +236,9 @@ public sealed class MoverMigrationTests : MoverIntegrationTestBase
     [Test]
     public void GameplaySubtreeMigrationCompletesRemainingRequestsWhenCallbackThrows()
     {
-        this.createBulletTestServices();
-        LogicScene destination = LevelSceneFactory.Create(
-            this.world, this.world, DESTINATION_LEVEL_ID, DESTINATION_LEVEL_ID, nameof(DESTINATION_LEVEL_ID))
-            .GetAwaiter().GetResult();
-        destination.AddComponent<PhysicalScene, PhysicalWorldComponent>(
-            this.root.Scene.GetComponent<PhysicalWorldComponent>());
-        Unit first = UnitHelper.CreateMinimalUnit(this.level, UNIT_CONFIG_ID, TEST_UNIT_ID,
-            ENetRole.Authority, ENetRole.SimulatedProxy, float3.zero, quaternion.identity);
-        Unit second = UnitHelper.CreateMinimalUnit(this.level, UNIT_CONFIG_ID, TEST_SECOND_UNIT_ID,
-            ENetRole.Authority, ENetRole.SimulatedProxy, float3.zero, quaternion.identity);
+        LogicScene destination = this.prepareMigrationDestination();
+        Unit first = this.createMigrationUnit();
+        Unit second = this.createMigrationUnit(TEST_SECOND_UNIT_ID);
         MigrationTickObserver observer = new MigrationTickObserver(destination, second);
         this.world.LogicUpdate.Register(first, nameof(GameplaySubtreeMigrationCompletesRemainingRequestsWhenCallbackThrows),
             GameplayWorldLogicPriority.MOVEMENT, observer.RequestWithThrowingContinuation);
@@ -302,14 +257,8 @@ public sealed class MoverMigrationTests : MoverIntegrationTestBase
     [Test]
     public void GameplaySubtreeMigrationFailsWhenTargetIsDestroyed()
     {
-        this.createBulletTestServices();
-        LogicScene destination = LevelSceneFactory.Create(
-            this.world, this.world, DESTINATION_LEVEL_ID, DESTINATION_LEVEL_ID, nameof(DESTINATION_LEVEL_ID))
-            .GetAwaiter().GetResult();
-        destination.AddComponent<PhysicalScene, PhysicalWorldComponent>(
-            this.root.Scene.GetComponent<PhysicalWorldComponent>());
-        Unit unit = UnitHelper.CreateMinimalUnit(this.level, UNIT_CONFIG_ID, TEST_UNIT_ID,
-            ENetRole.Authority, ENetRole.SimulatedProxy, float3.zero, quaternion.identity);
+        LogicScene destination = this.prepareMigrationDestination();
+        Unit unit = this.createMigrationUnit();
         MigrationTickObserver observer = new MigrationTickObserver(destination);
         this.world.LogicUpdate.Register(unit, nameof(GameplaySubtreeMigrationFailsWhenTargetIsDestroyed),
             GameplayWorldLogicPriority.MOVEMENT, observer.RequestThenDestroyTarget);
@@ -327,14 +276,8 @@ public sealed class MoverMigrationTests : MoverIntegrationTestBase
     [Test]
     public void GameplaySubtreeMigrationCancelsWhenSourceIsDestroyed()
     {
-        this.createBulletTestServices();
-        LogicScene destination = LevelSceneFactory.Create(
-            this.world, this.world, DESTINATION_LEVEL_ID, DESTINATION_LEVEL_ID, nameof(DESTINATION_LEVEL_ID))
-            .GetAwaiter().GetResult();
-        destination.AddComponent<PhysicalScene, PhysicalWorldComponent>(
-            this.root.Scene.GetComponent<PhysicalWorldComponent>());
-        Unit unit = UnitHelper.CreateMinimalUnit(this.level, UNIT_CONFIG_ID, TEST_UNIT_ID,
-            ENetRole.Authority, ENetRole.SimulatedProxy, float3.zero, quaternion.identity);
+        LogicScene destination = this.prepareMigrationDestination();
+        Unit unit = this.createMigrationUnit();
         MigrationTickObserver observer = new MigrationTickObserver(destination);
         this.world.LogicUpdate.Register(unit, nameof(GameplaySubtreeMigrationCancelsWhenSourceIsDestroyed),
             GameplayWorldLogicPriority.MOVEMENT, observer.RequestThenDestroySource);
@@ -351,14 +294,8 @@ public sealed class MoverMigrationTests : MoverIntegrationTestBase
     [Test]
     public void GameplaySubtreeMigrationCancelsWhenWorldIsDestroyed()
     {
-        this.createBulletTestServices();
-        LogicScene destination = LevelSceneFactory.Create(
-            this.world, this.world, DESTINATION_LEVEL_ID, DESTINATION_LEVEL_ID, nameof(DESTINATION_LEVEL_ID))
-            .GetAwaiter().GetResult();
-        destination.AddComponent<PhysicalScene, PhysicalWorldComponent>(
-            this.root.Scene.GetComponent<PhysicalWorldComponent>());
-        Unit unit = UnitHelper.CreateMinimalUnit(this.level, UNIT_CONFIG_ID, TEST_UNIT_ID,
-            ENetRole.Authority, ENetRole.SimulatedProxy, float3.zero, quaternion.identity);
+        LogicScene destination = this.prepareMigrationDestination();
+        Unit unit = this.createMigrationUnit();
         MigrationTickObserver observer = new MigrationTickObserver(destination);
         this.world.LogicUpdate.Register(unit, nameof(GameplaySubtreeMigrationCancelsWhenWorldIsDestroyed),
             GameplayWorldLogicPriority.MOVEMENT, observer.RequestThenDestroyWorld);
@@ -374,14 +311,8 @@ public sealed class MoverMigrationTests : MoverIntegrationTestBase
     [Test]
     public void GameplayWorldDisposesWhenMigrationCancellationContinuationThrows()
     {
-        this.createBulletTestServices();
-        LogicScene destination = LevelSceneFactory.Create(
-            this.world, this.world, DESTINATION_LEVEL_ID, DESTINATION_LEVEL_ID, nameof(DESTINATION_LEVEL_ID))
-            .GetAwaiter().GetResult();
-        destination.AddComponent<PhysicalScene, PhysicalWorldComponent>(
-            this.root.Scene.GetComponent<PhysicalWorldComponent>());
-        Unit unit = UnitHelper.CreateMinimalUnit(this.level, UNIT_CONFIG_ID, TEST_UNIT_ID,
-            ENetRole.Authority, ENetRole.SimulatedProxy, float3.zero, quaternion.identity);
+        LogicScene destination = this.prepareMigrationDestination();
+        Unit unit = this.createMigrationUnit();
         MigrationTickObserver observer = new MigrationTickObserver(destination);
         this.world.LogicUpdate.Register(unit,
             nameof(GameplayWorldDisposesWhenMigrationCancellationContinuationThrows),
@@ -401,14 +332,8 @@ public sealed class MoverMigrationTests : MoverIntegrationTestBase
     [Test]
     public void GameplaySubtreeMigrationCancelsWhenLogicUpdateFails()
     {
-        this.createBulletTestServices();
-        LogicScene destination = LevelSceneFactory.Create(
-            this.world, this.world, DESTINATION_LEVEL_ID, DESTINATION_LEVEL_ID, nameof(DESTINATION_LEVEL_ID))
-            .GetAwaiter().GetResult();
-        destination.AddComponent<PhysicalScene, PhysicalWorldComponent>(
-            this.root.Scene.GetComponent<PhysicalWorldComponent>());
-        Unit unit = UnitHelper.CreateMinimalUnit(this.level, UNIT_CONFIG_ID, TEST_UNIT_ID,
-            ENetRole.Authority, ENetRole.SimulatedProxy, float3.zero, quaternion.identity);
+        LogicScene destination = this.prepareMigrationDestination();
+        Unit unit = this.createMigrationUnit();
         MigrationTickObserver observer = new MigrationTickObserver(destination);
         this.world.LogicUpdate.Register(unit, nameof(GameplaySubtreeMigrationCancelsWhenLogicUpdateFails),
             GameplayWorldLogicPriority.MOVEMENT, observer.RequestThenFailTick);
@@ -523,14 +448,8 @@ public sealed class MoverMigrationTests : MoverIntegrationTestBase
     [Test]
     public void GameplaySubtreeMigrationRejectsDuplicateDestinationChild()
     {
-        this.createBulletTestServices();
-        LogicScene destination = LevelSceneFactory.Create(
-            this.world, this.world, DESTINATION_LEVEL_ID, DESTINATION_LEVEL_ID, nameof(DESTINATION_LEVEL_ID))
-            .GetAwaiter().GetResult();
-        destination.AddComponent<PhysicalScene, PhysicalWorldComponent>(
-            this.root.Scene.GetComponent<PhysicalWorldComponent>());
-        Unit sourceUnit = UnitHelper.CreateMinimalUnit(this.level, UNIT_CONFIG_ID, TEST_UNIT_ID,
-            ENetRole.Authority, ENetRole.SimulatedProxy, float3.zero, quaternion.identity);
+        LogicScene destination = this.prepareMigrationDestination();
+        Unit sourceUnit = this.createMigrationUnit();
         TestCargo existing = destination.AddChildWithId<TestCargo>(TEST_UNIT_ID);
 
         Assert.Throws<InvalidOperationException>(
@@ -553,8 +472,7 @@ public sealed class MoverMigrationTests : MoverIntegrationTestBase
             .GetAwaiter().GetResult();
         destination.AddComponent<PhysicalScene, PhysicalWorldComponent>(
             this.root.Scene.GetComponent<PhysicalWorldComponent>());
-        Unit unit = UnitHelper.CreateMinimalUnit(this.level, UNIT_CONFIG_ID, TEST_UNIT_ID,
-            ENetRole.Authority, ENetRole.SimulatedProxy, float3.zero, quaternion.identity);
+        Unit unit = this.createMigrationUnit();
 
         Assert.Throws<InvalidOperationException>(
             () => GameplaySubtreeMigration.MigrateAsync(unit, destination).GetAwaiter().GetResult());
@@ -575,8 +493,7 @@ public sealed class MoverMigrationTests : MoverIntegrationTestBase
             .GetAwaiter().GetResult();
         destination.AddComponent<PhysicalScene, PhysicalWorldComponent>(
             this.root.Scene.GetComponent<PhysicalWorldComponent>());
-        Unit unit = UnitHelper.CreateMinimalUnit(this.level, UNIT_CONFIG_ID, TEST_UNIT_ID,
-            ENetRole.Authority, ENetRole.SimulatedProxy, float3.zero, quaternion.identity);
+        Unit unit = this.createMigrationUnit();
         MigrationWorldMutationObserver observer = new MigrationWorldMutationObserver(
             this.world, otherWorld, this.level, destination);
         this.world.LogicUpdate.Register(unit, nameof(GameplaySubtreeMigrationRejectsWorldChangedWhileQueued),
@@ -608,8 +525,7 @@ public sealed class MoverMigrationTests : MoverIntegrationTestBase
     public void DirectGameplayComponentReparentIsRejected()
     {
         this.createBulletTestServices();
-        Unit unit = UnitHelper.CreateMinimalUnit(this.level, UNIT_CONFIG_ID, TEST_UNIT_ID,
-            ENetRole.Authority, ENetRole.SimulatedProxy, float3.zero, quaternion.identity);
+        Unit unit = this.createMigrationUnit();
         GameplayLayer layer = unit.GetComponent<GameplayLayer>();
         LogicScene destination = LevelSceneFactory.Create(
             this.world, this.world, DESTINATION_LEVEL_ID, DESTINATION_LEVEL_ID, nameof(DESTINATION_LEVEL_ID))
@@ -627,8 +543,7 @@ public sealed class MoverMigrationTests : MoverIntegrationTestBase
     public void GameplaySubtreeMigrationRejectsDescendantDestination()
     {
         this.createBulletTestServices();
-        Unit unit = UnitHelper.CreateMinimalUnit(this.level, UNIT_CONFIG_ID, TEST_UNIT_ID,
-            ENetRole.Authority, ENetRole.SimulatedProxy, float3.zero, quaternion.identity);
+        Unit unit = this.createMigrationUnit();
         LogicScene nested = LevelSceneFactory.Create(
             unit, this.world, DESTINATION_LEVEL_ID, DESTINATION_LEVEL_ID, nameof(DESTINATION_LEVEL_ID))
             .GetAwaiter().GetResult();
@@ -646,8 +561,7 @@ public sealed class MoverMigrationTests : MoverIntegrationTestBase
     public void GameplaySubtreeMigrationStopsAtNestedLevelScene()
     {
         this.createBulletTestServices();
-        Unit unit = UnitHelper.CreateMinimalUnit(this.level, UNIT_CONFIG_ID, TEST_UNIT_ID,
-            ENetRole.Authority, ENetRole.SimulatedProxy, float3.zero, quaternion.identity);
+        Unit unit = this.createMigrationUnit();
         LogicScene nested = LevelSceneFactory.Create(
             unit, this.world, NESTED_LEVEL_ID, NESTED_LEVEL_ID, nameof(NESTED_LEVEL_ID))
             .GetAwaiter().GetResult();
@@ -666,5 +580,22 @@ public sealed class MoverMigrationTests : MoverIntegrationTestBase
         Assert.That(nested.Scene(), Is.SameAs(nested));
         Assert.That(nestedUnit.Scene(), Is.SameAs(nested));
         Assert.That(nested.GetComponent<LevelGameWorldComponent>().GameplayWorld, Is.SameAs(this.world));
+    }
+
+    private LogicScene prepareMigrationDestination()
+    {
+        this.createBulletTestServices();
+        LogicScene destination = LevelSceneFactory.Create(
+            this.world, this.world, DESTINATION_LEVEL_ID, DESTINATION_LEVEL_ID, nameof(DESTINATION_LEVEL_ID))
+            .GetAwaiter().GetResult();
+        destination.AddComponent<PhysicalScene, PhysicalWorldComponent>(
+            this.root.Scene.GetComponent<PhysicalWorldComponent>());
+        return destination;
+    }
+
+    private Unit createMigrationUnit(long unitId = TEST_UNIT_ID)
+    {
+        return UnitHelper.CreateMinimalUnit(this.level, UNIT_CONFIG_ID, unitId,
+            ENetRole.Authority, ENetRole.SimulatedProxy, float3.zero, quaternion.identity);
     }
 }
