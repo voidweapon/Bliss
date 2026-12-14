@@ -8,3 +8,4 @@ if [[ "${SKIP_MECHANICAL:-0}" == "1" ]]; then
 fi
 python3 Tools/ProjectChecks/check_commit.py --staged
 python3 Tools/ProjectChecks/check_public_docs.py --staged
+python3 Tools/ProjectChecks/check_public_api.py --staged --warn-only

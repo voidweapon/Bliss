@@ -33,7 +33,7 @@ git status --short --branch
 
 记录分支和已有修改；保留他人的未提交内容。每次独立 shell 调用重新切换到根目录，或使用已解析的绝对路径。
 
-本地可选：`git config core.hooksPath .githooks` 启用提交守卫（whitespace、`.meta` 配对与新增 public 成员的 XML 注释；CI 仍为权威）。
+本地可选：`git config core.hooksPath .githooks` 启用提交守卫（whitespace、`.meta` 配对、新增 public 成员的 XML 注释与公共 API 删除/签名检查；API 检查在本地只警告，CI 为权威）。破坏性 API 变更需在 `.github/api-breaking-allowlist.txt` 登记或给 PR 打 `api-breaking` 标签。
 
 ## 2. 加载任务上下文
 
