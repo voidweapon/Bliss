@@ -48,6 +48,8 @@ Unity 与 Server 的新增、修改及审查代码统一遵循仓库根目录 `C
 
 涉及 issue 的交付、提交批准请求或完成声明，先按 `docs/agents/issue-tracker.md#completion-gate` 逐项核对验收与证据；部分交付须列明缺口，提交批准不等于 issue 验收或关闭批准。
 
+跨代理的 issue 标题/正文模板、commit message 与提交批准格式见 `docs/agents/workflows/Bliss.CommitProtocol.md`。
+
 # 每次做出决定时请务必检查代码是否符合上述规范，确保代码的可读性和维护性,执行完毕后再次检测查代码是否符合上述规范
 # 做Plane时显示将要提交或修改的代码
 

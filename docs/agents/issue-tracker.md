@@ -12,6 +12,7 @@ Issues and specs for this repository live in GitHub Issues. Use the `gh` CLI for
 - Close an issue with `gh issue close <number>`; add an explanation with `gh issue comment` first.
 - Represent parent-child work using GitHub sub-issues where available. Otherwise, add `Part of #<parent>` to the child issue body.
 - Represent blocking with GitHub issue dependencies where available. Otherwise, add `Blocked by: #<number>` to the blocked issue body. A ticket is unblocked when all blockers are closed.
+- Issue title/body template, commit message format and the approval format are defined in [Bliss.CommitProtocol.md](workflows/Bliss.CommitProtocol.md); this file keeps the operational rules.
 
 ## Associating implementation commits
 
