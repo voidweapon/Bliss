@@ -68,3 +68,20 @@ Both confidence intervals overlap (single-message baseline 44.13–45.61 ns, can
 
 Root benchmarks create their Roots through `BenchmarkRootAccess.createRoot`, which binds each Root to the creating thread with `AssignScheduling(MainThread, current thread)` during setup, matching the unmanaged test fixtures. The ownership binding belongs to preparation: measured methods, parameters, and the timing boundary are unchanged. When no logger is installed, the helper installs a silent logger so setup logging does not fail with a null reference.
 
+
+## Root setup refactor results for #72
+
+Formal comparison: `char-sched-before-b72` against `char-sched-after-b72`. Both runs used the workload “character scheduling update with 100 and 1000 characters” and the preparation “Root, World and characters constructed outside the measured method”. The baseline is commit `4529901` in a temporary worktree with a minimal patch that only binds Root ownership and installs a silent logger during setup (the same preparation the #73 fix introduced), because `4529901` alone cannot run Root benchmarks. Configuration was BenchmarkDotNet 0.15.2 on .NET 8.0.19, three launches, five warmups, and ten measurement iterations, with `MemoryDiagnoser`.
+
+Environment: macOS Darwin 25.6.0, Apple M1 Pro (10 processors), .NET SDK 8.0.413.
+
+| Benchmark | Baseline mean (99.9% CI) | Candidate mean (99.9% CI) | Mean change |
+|---|---:|---:|---:|
+| Frame, 100 characters | 167,964 ns (158,069–177,860) | 161,140 ns (151,619–170,661) | -4.06% |
+| FrameWithMotors, 100 characters | 519,181 ns (499,903–538,458) | 487,589 ns (471,929–503,249) | -6.08% |
+| CreateAndDispose, 100 characters | 2,914,274 ns (2,849,135–2,979,412) | 2,869,978 ns (2,789,900–2,950,055) | -1.52% |
+| Frame, 1000 characters | 1,712,009 ns (1,609,450–1,814,568) | 1,628,587 ns (1,496,105–1,761,069) | -4.87% |
+| FrameWithMotors, 1000 characters | 4,994,943 ns (4,604,665–5,385,221) | 4,617,951 ns (4,374,456–4,861,447) | -7.55% |
+| CreateAndDispose, 1000 characters | 28,070,806 ns (22,028,244–34,113,368) | 27,609,231 ns (21,215,480–34,002,982) | -1.64% |
+
+Every 99.9% confidence interval overlaps between the two runs. The setup-boundary refactor shows no measurable timing change; the lower candidate means are inside the observed noise and must not be reported as an improvement. This comparison covers `CharacterSchedulingBenchmark` only; the other benchmarks were reviewed for code movement and were not formally compared.
