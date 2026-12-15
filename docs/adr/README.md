@@ -4,6 +4,7 @@
 |---|---|---|---|---|
 | [0001](0001-public-repository-for-required-dotnet-ci.md) | Make the repository public for required .NET CI checks | accepted | 2026-11-20 | none |
 | [0002](0002-root-thread-scheduling.md) | Root Thread Scheduling and Ownership | accepted | 2026-11-22 | #31, #50 |
+| [0003](0003-tree-access-constraints.md) | 实体树与场景树的访问约束 | proposed | 2026-12-16 | #6, #85–#89 |
 
 ## 状态词表
 
