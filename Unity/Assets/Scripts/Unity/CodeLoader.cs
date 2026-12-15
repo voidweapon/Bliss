@@ -49,6 +49,17 @@ namespace Bliss
 
         public void Start()
         {
+            Start(Array.Empty<Assembly>());
+        }
+
+        /// <summary>Starts the production assemblies and appends editor test assemblies for event discovery.</summary>
+        /// <param name="additionalAssemblies">Editor-only assemblies to append after the production assemblies.</param>
+        public void Start(IReadOnlyCollection<Assembly> additionalAssemblies)
+        {
+            if (additionalAssemblies == null)
+            {
+                throw new ArgumentNullException(nameof(additionalAssemblies));
+            }
             LoadAOT();
             LoadModels();
             List<Assembly> logicAssemblies = LoadLogics();
@@ -60,6 +71,7 @@ namespace Bliss
             assemblies.Add(typeof(CoreAssembly).Assembly);
             assemblies.AddRange(_modelAssemblies);
             assemblies.AddRange(logicAssemblies);
+            assemblies.AddRange(additionalAssemblies);
             
             World.Instance.AddSingleton<TypeManager, List<Assembly>>(assemblies);
             
