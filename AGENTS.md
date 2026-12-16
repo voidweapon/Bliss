@@ -7,6 +7,7 @@
 ## 仓库结构
 ### 1. Unity 目录
  - 用途: Unity客户端工程
+ - 测试共享夹具: `Assets/Scripts/PlayModeTests/Support/`；放置规则见 `docs/agents/workflows/Bliss.TestAndBenchmarkConventions.md`。
 
 ### 2. Server 目录
  - 用途: 服务器工程
@@ -37,6 +38,9 @@
 
 ### 11. Doc 目录
 - 内容: 项目文档
+
+### 12. SpintTest 目录
+- 内容: 真实服务器联调编排；`real-server-login/Sprint-1/` 的测试与探针位置见 `docs/agents/workflows/Bliss.TestAndBenchmarkConventions.md`。
 
 ## 共享编码规范
 

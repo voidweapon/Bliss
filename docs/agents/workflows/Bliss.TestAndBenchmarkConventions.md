@@ -16,8 +16,11 @@
 | `BlissBenchMark.Test/` | harness 自身的测试 | 业务基准 |
 | `Unity/Assets/Scripts/Tests/`（含 `Support/`） | Unity EditMode 测试与共享夹具 | 生产逻辑 |
 | `Unity/Assets/Scripts/PlayModeTests/`（含 `Support/`） | Unity PlayMode 测试与共享夹具 | 生产逻辑 |
+| `Unity/Assets/Scripts/PlayModeTests/Support/` | PlayMode 测试共享夹具和 Unity 帧等待 helper | 测试类、生产逻辑 |
+| `Unity/Assets/Scripts/PlayModeTests/RealServerLoginProbe/` | 真实登录测试使用的独立 Editor-only 探针程序集 | 测试类、生产逻辑 |
 | `Unity/Assets/Scripts/**/Tests/` | 测试专用组件、handler 与辅助 | 生产实现 |
 | `Unity/Tests/` | EditMode/PlayMode 测试运行脚本（`.sh`/`.py`/`.bat`） | C# 测试类 |
+| `SpintTest/real-server-login/Sprint-1/` | 真实 Server 登录联调编排及其测试 | 生产逻辑、运行日志 |
 
 新增文件按以下顺序判定：
 
@@ -41,6 +44,7 @@ Unity 测试目录同样适用以上规则：共享夹具放对应测试目录�
 | Unity EditMode 测试用 Root（手工、不注册调度器） | `UnityRootTestHelper.createManualRoot`（`Unity/Assets/Scripts/Tests/Support/`） |
 | 通过 World 帧完成 Root 创建 | `IntegrationRootTestHelper.completeRootCreation` |
 | 泵整帧直到条件成立 | `IntegrationRootTestHelper.pumpUntil` |
+| 等待 Unity PlayMode 帧直到条件成立 | `RealServerLoginTestHelper.pumpUntil` |
 | 基准用 Root | `BenchmarkRootAccess.createRoot` |
 | 基准 Root 阶段调用 | `BenchmarkRootAccess.earlyUpdate` / `BenchmarkRootAccess.update` |
 | 可用 UDP 端口 | `BenchmarkRootAccess.getAvailableUdpPorts` |

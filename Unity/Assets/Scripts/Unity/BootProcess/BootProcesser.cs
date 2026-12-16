@@ -97,6 +97,7 @@ namespace Bliss.BootProcess
 #if UNITY_EDITOR
         /// <summary>Configures one-shot editor test assemblies for the next framework initialization.</summary>
         /// <param name="assemblies">Assemblies to append after the production assembly collection.</param>
+        /// <exception cref="ArgumentNullException">The assembly collection is null.</exception>
         public static void SetTestAssemblies(IReadOnlyCollection<Assembly> assemblies)
         {
             if (assemblies == null)

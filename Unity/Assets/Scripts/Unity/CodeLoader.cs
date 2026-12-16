@@ -47,6 +47,7 @@ namespace Bliss
             _aotDlls = await SimpleResourcesComponent.Instance.LoadAllAssetsAsync<TextAsset>($"{GlobalDefine.AOTCodeDir}/mscorlib.dll.bytes");
         }
 
+        /// <summary>Starts production assemblies without additional test assemblies.</summary>
         public void Start()
         {
             Start(Array.Empty<Assembly>());
@@ -54,6 +55,7 @@ namespace Bliss
 
         /// <summary>Starts the production assemblies and appends editor test assemblies for event discovery.</summary>
         /// <param name="additionalAssemblies">Editor-only assemblies to append after the production assemblies.</param>
+        /// <exception cref="ArgumentNullException">The additional assembly collection is null.</exception>
         public void Start(IReadOnlyCollection<Assembly> additionalAssemblies)
         {
             if (additionalAssemblies == null)

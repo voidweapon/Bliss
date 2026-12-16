@@ -29,15 +29,29 @@ public static class RealServerLoginProbe
         Interlocked.Exchange(ref clientSceneInstanceId, 0);
     }
 
-    /// <summary>Directly observes login-success events on Client scenes.</summary>
+    /// <summary>Records a login-success event for the specified Client scene.</summary>
+    /// <param name="instanceId">Instance id of the Client scene.</param>
+    public static void Record(long instanceId)
+    {
+        Interlocked.Exchange(ref clientSceneInstanceId, instanceId);
+        Interlocked.Increment(ref loginSuccessCount);
+    }
+
+    /// <summary>Checks that exactly one login-success event came from the specified Client scene.</summary>
+    /// <param name="instanceId">Expected Client scene instance id.</param>
+    /// <returns>Whether the observation matches.</returns>
+    public static bool Matches(long instanceId)
+    {
+        return LoginSuccessCount == 1 && ClientSceneInstanceId == instanceId;
+    }
+
     /// <summary>Receives production login-success events on Client scenes.</summary>
     [Event(ELogicSceneType.Client)]
     public class EventHandler : AEvent<LogicScene, Event_LoginSuccess>
     {
         protected override async ETTask Run(LogicScene scene, Event_LoginSuccess eventInfo)
         {
-            Interlocked.Exchange(ref clientSceneInstanceId, scene.InstanceId);
-            Interlocked.Increment(ref loginSuccessCount);
+            Record(scene.InstanceId);
             await ETTask.CompletedTask;
         }
     }

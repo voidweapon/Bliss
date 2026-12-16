@@ -1,18 +1,13 @@
 #if UNITY_EDITOR
-using System;
 using System.Collections;
 using System.Linq;
 using Bliss;
 using Bliss.BootProcess;
-using Bliss.Core;
 using Bliss.Core.Network;
-using Bliss.SimpleUI;
-using Bliss.Timer;
 using Bliss.ViewModel;
 using ET;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
 /// <summary>Exercises the production Unity boot chain against the real Server.</summary>
@@ -22,6 +17,7 @@ public class RealServerLoginTests
     private const float LOGIN_TIMEOUT_SECONDS = 75f;
     private const string SYNTHETIC_ACCOUNT = "sprint1-real-login";
     private const string SYNTHETIC_PASSWORD = "sprint1-synthetic-password";
+    private ETCancellationToken loginCancellation;
 
     /// <summary>Configures the isolated login-success probe before production boot.</summary>
     [SetUp]
@@ -36,88 +32,44 @@ public class RealServerLoginTests
     [TearDown]
     public void TearDown()
     {
+        loginCancellation?.Cancel();
+        loginCancellation = null;
         BootProcesser.ClearTestAssemblies();
         RealServerLoginProbe.Reset();
     }
 
     /// <summary>Verifies real login state and login-success event observation.</summary>
     [UnityTest]
-    public IEnumerator RealServerLoginSucceeds()
+    public IEnumerator RealLoginSucceeds()
     {
-        AsyncOperation load = SceneManager.LoadSceneAsync("Init", LoadSceneMode.Single);
-        Assert.That(load, Is.Not.Null);
-        while (!load.isDone)
-        {
-            yield return null;
-        }
+        RealServerLoginTestHelper.assertCleanWorld();
+        yield return RealServerLoginTestHelper.loadProductionInit();
 
-        float readyDeadline = Time.realtimeSinceStartup + CLIENT_READY_TIMEOUT_SECONDS;
-        LogicScene clientScene = null;
-        while (Time.realtimeSinceStartup < readyDeadline)
-        {
-            Root mainRoot = RootManager.Instance?.Get(0);
-            LogicScene mainScene = mainRoot?.Scene;
-            clientScene = mainScene?.Children.Values
-                .OfType<LogicScene>()
-                .FirstOrDefault(scene => scene.Id == 1 || scene.SceneType == ELogicSceneType.Client);
-            if (IsClientReady(clientScene))
-            {
-                break;
-            }
-            yield return null;
-            clientScene = null;
-        }
-
-        Assert.That(clientScene, Is.Not.Null, "The production Main/Client scene barrier did not become ready.");
-        Assert.That(clientScene.IsDisposed, Is.False);
-        Assert.That(clientScene.GetComponent<NetworkComponent>(), Is.Not.Null);
-        Assert.That(clientScene.GetComponent<ObjectWait>(), Is.Not.Null);
-        Assert.That(clientScene.GetComponent<TimerComponent>(), Is.Not.Null);
-        Assert.That(clientScene.GetComponent<CoroutineLockComponent>(), Is.Not.Null);
-        UIComponent uiComponent = clientScene.GetComponent<UIComponent>();
-        Assert.That(uiComponent, Is.Not.Null);
-        Assert.That(uiComponent.UIs.ContainsKey(UIType.Login), Is.True);
-        Assert.That(uiComponent.UIs[UIType.Login], Is.Not.Null);
-        Assert.That(clientScene.GetComponent<UILoginComponent>(), Is.Not.Null);
-
-        ETCancellationToken loginCancellation = new ETCancellationToken();
-        ETTask login = LoginHelper.Login(clientScene, SYNTHETIC_ACCOUNT, SYNTHETIC_PASSWORD, loginCancellation);
+        loginCancellation = new ETCancellationToken();
+        var attempt = new RealServerLoginTestHelper.LoginAttempt(loginCancellation, LoginToServer);
+        yield return RealServerLoginTestHelper.waitAndStartLogin(
+            RealServerLoginTestHelper.getMainRoot, CLIENT_READY_TIMEOUT_SECONDS, attempt);
+        LogicScene clientScene = attempt.Client;
+        ETTask login = attempt.Task;
         float loginDeadline = Time.realtimeSinceStartup + LOGIN_TIMEOUT_SECONDS;
-        while (!login.IsCompleted && Time.realtimeSinceStartup < loginDeadline)
-        {
-            yield return null;
-        }
-
-        Assert.That(login.IsCompleted, Is.True, "The real Server login did not complete within the bounded deadline.");
+        yield return RealServerLoginTestHelper.pumpUntil(() => login.IsCompleted, loginDeadline,
+            "The real Server login did not complete within the bounded deadline.");
         login.GetResult();
+        yield return RealServerLoginTestHelper.pumpUntil(() => RealServerLoginProbe.LoginSuccessCount != 0,
+            loginDeadline, "The login-success event did not arrive within the bounded deadline.");
         ClientSessionComponent sessionComponent = clientScene.GetComponent<ClientSessionComponent>();
         Assert.That(sessionComponent, Is.Not.Null);
-        Assert.That((Session)sessionComponent.Session, Is.Not.Null);
-        Assert.That(clientScene.Children.Values.OfType<Player>(), Is.Not.Empty);
-        Assert.That(RealServerLoginProbe.LoginSuccessCount, Is.EqualTo(1));
-        Assert.That(RealServerLoginProbe.ClientSceneInstanceId, Is.EqualTo(clientScene.InstanceId));
+        Session session = (Session)sessionComponent.Session;
+        Assert.That(session, Is.Not.Null);
+        Assert.That(session.IsDisposed, Is.False);
+        Assert.That(clientScene.Children.Values.OfType<Player>().Any(player => !player.IsDisposed), Is.True);
+        Assert.That(RealServerLoginProbe.Matches(clientScene.InstanceId), Is.True,
+            "Expected exactly one login-success event on the same Client scene.");
     }
 
-    private static bool IsClientReady(LogicScene clientScene)
+    private static ETTask LoginToServer(LogicScene clientScene, ETCancellationToken cancellation)
     {
-        if (clientScene == null || clientScene.IsDisposed)
-        {
-            return false;
-        }
-        if (clientScene.GetComponent<NetworkComponent>() == null
-            || clientScene.GetComponent<ObjectWait>() == null
-            || clientScene.GetComponent<TimerComponent>() == null
-            || clientScene.GetComponent<CoroutineLockComponent>() == null)
-        {
-            return false;
-        }
-        UIComponent uiComponent = clientScene.GetComponent<UIComponent>();
-        if (uiComponent == null || !uiComponent.UIs.TryGetValue(UIType.Login, out UI ui)
-            || ui == null || ui.IsDisposed)
-        {
-            return false;
-        }
-        return clientScene.GetComponent<UILoginComponent>() != null;
+        return LoginHelper.Login(clientScene, SYNTHETIC_ACCOUNT, SYNTHETIC_PASSWORD, cancellation);
     }
 }
 #endif
