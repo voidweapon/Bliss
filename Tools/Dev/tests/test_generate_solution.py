@@ -62,6 +62,7 @@ class GenerateSolutionTests(unittest.TestCase):
         self.create_unity_solution()
         (self.root / "src/Untracked.csproj").write_text("<Project />\n", encoding="utf-8")
         (self.root / "Unity/Stale.csproj").write_text("<Project />\n", encoding="utf-8")
+        self.run_git("add", "Unity/Stale.csproj")
         unity_sln = self.root / "Unity/Unity.sln"
         first = next(line for line in unity_sln.read_text().splitlines() if line.startswith("Project("))
         with unity_sln.open("a") as output:
