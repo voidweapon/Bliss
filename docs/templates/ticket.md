@@ -41,7 +41,7 @@
 ## 完成定义（DoD）
 
 - [ ] 验收命令通过
-- [ ] 变更 ≤ 300 行
+- [ ] 变更不超过本票确认的行数上限（模板默认目标 ≤ 300 行；如本票另行确认更高上限，以票面记录为准，超出前先重新确认）
 - [ ] 无静默 TODO（延期项写 `TODO(slice-N): ...`）
 - [ ] `bash scripts/check-ticket.sh <n>` 通过
 - [ ] 按 `docs/agents/issue-tracker.md` 的 completion gate 核对证据
