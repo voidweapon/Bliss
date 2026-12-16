@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -29,6 +30,11 @@ class LocalCheckEntryTests(unittest.TestCase):
         shutil.copy2(
             REPOSITORY_ROOT / "Tools" / "CodeReview" / "tests" / "test_review_log.py",
             test_directory,
+        )
+        shutil.copytree(
+            REPOSITORY_ROOT / "Tools" / "ProjectChecks",
+            self.temp_root / "Tools" / "ProjectChecks",
+            ignore=shutil.ignore_patterns("__pycache__", "duplication-report"),
         )
         self.local_check = code_review / "check-local.sh"
 
@@ -91,13 +97,19 @@ class LocalCheckEntryTests(unittest.TestCase):
         result = self.run_check()
 
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Running ProjectChecks tooling tests...", result.stdout)
+        test_summaries = re.findall(r"Ran ([0-9]+) tests?", result.stderr)
+        self.assertGreaterEqual(len(test_summaries), 2, result.stderr)
+        self.assertGreater(int(test_summaries[-1]), 0, result.stderr)
         commands = self.dotnet_log.read_text(encoding="utf-8").splitlines()
-        self.assertEqual(len(commands), 4)
+        self.assertEqual(len(commands), 6)
         self.assertIn("build Server/Server.sln", commands[0])
         self.assertIn("Bliss.ProjectRule.Test.csproj", commands[1])
         self.assertIn("Bliss.UnitTest.csproj", commands[2])
         self.assertIn("Bliss.GameplayIntegrationTest.csproj", commands[3])
-        for index in (0, 2, 3):
+        self.assertIn("build BlissBenchMark/BlissBenchmark.csproj", commands[4])
+        self.assertIn("BlissBenchMark.Test.csproj", commands[5])
+        for index in (0, 2, 3, 4):
             self.assertIn("UnityMathematicsPackagePath=", commands[index])
             self.assertIn(str(self.mathematics_package), commands[index])
 
