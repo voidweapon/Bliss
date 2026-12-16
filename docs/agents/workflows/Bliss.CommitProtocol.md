@@ -59,6 +59,7 @@
 - 引用 issue 用 `#<issue>`；禁止 `Fixes`、`Closes`、`Resolves` 等关闭关键词；
 - 一个切片一个 commit，不混入其他切片或无关改动；
 - partial commit 必须在批准请求中标明剩余验收项；提交批准不等于 issue 验收或关闭。
+- 每次部分交付 commit 创建后，按 [Issue tracker 的部分提交留痕流程](../issue-tracker.md#completion-gate)在对应 issue 评论记录完整 commit SHA、交付范围、验证结果及剩余验收项；确认评论创建成功后再报告交付。
 
 ## 提交批准请求（Summary / Description）
 

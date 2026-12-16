@@ -73,6 +73,8 @@ Build success, an unrelated green suite, a running process, or historical test r
 
 **Partial commits are allowed with explicit approval.** State their scope and outstanding criteria before requesting approval; approval to commit is not acceptance of the whole issue, permission to waive criteria, or permission to close it. Deferring a requirement to a follow-up issue does not satisfy it: obtain explicit agreement to change the scope and record that decision in the issue before using the revised criteria.
 
+After creating a partial-delivery commit, record it on the corresponding issue with `gh issue comment <issue> --body ...`. Include the full commit SHA, commit subject, delivered scope and verification, and the remaining acceptance criteria or blockers. Confirm the comment was created before reporting the partial delivery; if the issue comment fails, report that failure explicitly and do not claim the issue has been updated. Repeat this for every partial-delivery commit. Keep the issue open unless closure is explicitly requested.
+
 Completion and closure are separate decisions. Even when the gate passes, close the issue only when explicitly requested, using the existing issue-comment convention above. An explicit request to cancel or close incomplete work must be recorded as such, not described as verified completion.
 
 ## Pull requests as a triage surface
