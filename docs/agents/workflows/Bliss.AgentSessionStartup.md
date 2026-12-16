@@ -30,8 +30,11 @@ git status --short --branch
 | `Bliss.UnitTest/` | 共享代码单元测试与 Server 进程内业务集成测试 |
 | `Unity/Tests/` | 客户端 EditMode 和协议模拟 PlayMode 命令入口 |
 | `Bliss.ProjectRule/` | 共享代码分析器及其测试 |
+| `Bliss.sln`（本地生成，忽略） | Rider 聚合入口；不作为默认 `dotnet build` / `dotnet test` 入口 |
 
 记录分支和已有修改；保留他人的未提交内容。每次独立 shell 调用重新切换到根目录，或使用已解析的绝对路径。
+
+使用根 `Bliss.sln` 作为 Rider 聚合入口前，先启动 Unity Editor 生成被忽略的 `Unity/Unity.sln`，再从仓库根运行 `python3 Tools/Dev/generate_solution.py`；用 `python3 Tools/Dev/generate_solution.py --check` 检查是否同步。生成器按路径排序，要求 15 个已跟踪的非 Unity `.csproj` 与 `Unity/Unity.sln` 中的 30 个工程合计 45 个；验收记录中保存 `dotnet sln Bliss.sln list` 的完整输出并注明实际工程数。工程集合变化时，须同步更新生成器的预期计数和相应用例。`Bliss.sln` 仅供 Rider 聚合使用且不会提交；避免在仓库根目录直接运行未指定项目的 `dotnet build` 或 `dotnet test`，以免默认发现聚合解决方案。
 
 本地可选：`git config core.hooksPath .githooks` 启用提交守卫（whitespace、`.meta` 配对、新增 public 成员的 XML 注释与公共 API 删除/签名检查；API 检查在本地只警告，CI 为权威）。破坏性 API 变更需在 `.github/api-breaking-allowlist.txt` 登记或给 PR 打 `api-breaking` 标签。
 
