@@ -165,6 +165,55 @@ class Sprint1RealLoginTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "already open"):
                 runner.check_editor(Path("/Unity"))
 
+    def test_preflight_rejects_incomplete_editor_responses(self):
+        version = subprocess.CompletedProcess([], 0, stdout="6000.3.6f1\n", stderr="")
+        for response in ('{"success": true}', '{"success": true, "data": {}}',
+                         '{"success": true, "data": {"partial": false, "instances": [{}]}}',
+                         '{"success": true, "data": {"partial": false, "instances": [{"projectPath": ""}]}}'):
+            running = subprocess.CompletedProcess([], 0, stdout=response, stderr="")
+            with self.subTest(response=response), \
+                    mock.patch.object(runner.subprocess, "run", side_effect=[version, running]):
+                with self.assertRaisesRegex(RuntimeError, "running Unity Editors"):
+                    runner.check_editor(Path("/Unity"))
+
+    def test_resource_mode_parsing(self):
+        settings = self.output / "BootSetting.asset"
+        for content in ("  PlayMode: 0\n  TestABInEditor: 1\n",
+                        "    PlayMode : 0  \n    TestABInEditor: 1\n",
+                        "  PlayMode: 1\n  TestABInEditor: 0\n"):
+            with self.subTest(content=content):
+                settings.write_text(content, encoding="utf-8")
+                runner.check_resource_mode(settings)
+        for content in ("  PlayMode: 1\n  TestABInEditor: 1\n",
+                        "  PlayMode: 0\n", "  PlayMode: 0\n  PlayMode: 1\n  TestABInEditor: 1\n"):
+            with self.subTest(content=content):
+                settings.write_text(content, encoding="utf-8")
+                with self.assertRaisesRegex(RuntimeError, "BootSetting"):
+                    runner.check_resource_mode(settings)
+
+    def test_readiness_deadline_does_not_pass_negative_queue_timeout(self):
+        server = mock.Mock(pid=1234, stdout=io.StringIO(""))
+        server.poll.return_value = None
+        server.output_directory = self.output
+        with mock.patch.object(runner.time, "monotonic", side_effect=[0, 59, 61, 61]), \
+                mock.patch.object(runner.threading, "Thread"), \
+                mock.patch.object(runner.queue.Queue, "get", side_effect=queue.Empty) as get:
+            self.assertFalse(runner.wait_for_server_ready(server))
+        get.assert_called_once_with(timeout=0)
+
+    def test_cleanup_reader_timeout_keeps_original_exception(self):
+        server = mock.Mock(pid=1234)
+        server.poll.return_value = None
+        server.output_thread = mock.Mock()
+        server.output_thread.is_alive.return_value = True
+        with mock.patch.object(runner, "preflight"), \
+                mock.patch.object(runner.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)), \
+                mock.patch.object(runner, "start_server", return_value=server), \
+                mock.patch.object(runner, "wait_for_server_ready", side_effect=RuntimeError("original failure")):
+            with self.assertRaisesRegex(RuntimeError, "original failure") as failure:
+                runner.run_sprint1(Path("/Unity"), self.output)
+        self.assertIn("output reader did not finish", str(failure.exception))
+
     def test_preflight_rejects_inactive_unity_license(self):
         response = subprocess.CompletedProcess(
             [], 0, stdout='{"success": true, "data": {"active": false}}', stderr=""

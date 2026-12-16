@@ -59,7 +59,7 @@ def wait_for_server_ready(server):
             return False
         remaining = deadline - time.monotonic()
         try:
-            line = lines.get(timeout=min(0.1, remaining))
+            line = lines.get(timeout=max(0, min(0.1, remaining)))
         except queue.Empty:
             continue
         if line is None:
@@ -208,9 +208,14 @@ def check_editor(editor):
     running = subprocess.run(["unity", "editors", "running", "--format", "json"],
                              capture_output=True, text=True, timeout=PREFLIGHT_TIMEOUT_SECONDS, check=True)
     data = json.loads(running.stdout)
-    if not data.get("success") or data["data"].get("partial"):
+    details = data.get("data") if isinstance(data, dict) else None
+    if (not isinstance(details, dict) or data.get("success") is not True
+            or details.get("partial") is not False or not isinstance(details.get("instances"), list)
+            or any(not isinstance(item, dict) or not isinstance(item.get("projectPath"), str)
+                   or not item["projectPath"].strip()
+                   for item in details["instances"])):
         raise RuntimeError("Unable to confirm running Unity Editors")
-    if any(Path(item["projectPath"]).resolve() == UNITY_PROJECT for item in data["data"]["instances"]):
+    if any(Path(item["projectPath"]).resolve() == UNITY_PROJECT for item in details["instances"]):
         raise RuntimeError(f"Unity project is already open: {UNITY_PROJECT}")
 
 
@@ -220,6 +225,20 @@ def check_license():
     status = json.loads(result.stdout)
     if not status.get("success") or not status.get("data", {}).get("active"):
         raise RuntimeError("Unity license is not active")
+
+
+def check_resource_mode(settings_path):
+    values = {}
+    for line in settings_path.read_text(encoding="utf-8").splitlines():
+        key, separator, value = line.strip().partition(":")
+        key = key.strip()
+        if separator and key in ("PlayMode", "TestABInEditor"):
+            if key in values:
+                raise RuntimeError(f"Duplicate {key} in BootSetting: {settings_path}")
+            values[key] = value.strip()
+    if (values.get("TestABInEditor") not in ("0", "1") or not values.get("PlayMode", "").isdigit()
+            or (values["TestABInEditor"] != "0" and values["PlayMode"] != "0")):
+        raise RuntimeError(f"BootSetting requires EditorSimulateMode resources: {settings_path}")
 
 
 def preflight(editor):
@@ -237,9 +256,7 @@ def preflight(editor):
     missing = [str(path) for path in required_resources if not path.is_file()]
     if missing:
         raise RuntimeError("Missing real-login resources: " + ", ".join(missing))
-    settings = (ROOT / "Unity" / "Assets" / "Resources" / "BootSetting.asset").read_text(encoding="utf-8").splitlines()
-    if "  TestABInEditor: 0" not in settings and "  PlayMode: 0" not in settings:
-        raise RuntimeError("Real login requires the configured EditorSimulateMode resources")
+    check_resource_mode(ROOT / "Unity" / "Assets" / "Resources" / "BootSetting.asset")
     print("Resource paths exist; resource version compatibility will be checked by the production run.")
     config_directory = ROOT / "ServerRes" / "Configs"
     processes = json.loads((config_directory / "tbserverprocess.json").read_text(encoding="utf-8"))
@@ -303,7 +320,11 @@ def run_sprint1(editor, output_directory):
         if thread is not None:
             thread.join(timeout=SERVER_CLEANUP_TIMEOUT_SECONDS)
             if thread.is_alive():
-                raise RuntimeError(f"Server output reader did not finish: PID {server.pid}")
+                original = sys.exc_info()[1]
+                message = f"Server output reader did not finish: PID {server.pid}"
+                if original is not None:
+                    message += f"; original failure: {original}"
+                raise RuntimeError(message) from original
         output_error = server.__dict__.get("output_error")
         if output_error is not None:
             raise RuntimeError(f"Server output logging failed: {output_error}") from output_error

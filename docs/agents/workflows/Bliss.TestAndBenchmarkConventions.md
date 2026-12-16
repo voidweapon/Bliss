@@ -22,6 +22,10 @@
 | `Unity/Tests/` | EditMode/PlayMode 测试运行脚本（`.sh`/`.py`/`.bat`） | C# 测试类 |
 | `SpintTest/real-server-login/Sprint-1/` | 真实 Server 登录联调编排及其测试 | 生产逻辑、运行日志 |
 
+`RealServerInjectionTests` 和 `RealServerLoginTests` 依赖独立 Editor 进程与生产 Init，真实登录还需要 Server。通过 `python3 SpintTest/real-server-login/Sprint-1/run.py --editor <Editor可执行文件>` 串行运行五个精确过滤器，不与普通 PlayMode 全套放在同一进程执行。
+
+`RealServerLoginTestHelper.assertCleanWorld` 在 `Support/` 中受控反射读取 `World.instance`，因为 `World.Instance` 会创建实例；字段缺失时报明检查入口需更新，不销毁已有 World。
+
 新增文件按以下顺序判定：
 
 1. 是测试类 → 放同组测试目录，文件名与类名一致；只有单类过大（超过约 800 行）才按主题拆 partial，文件名 `<类名>.<主题>.cs`。

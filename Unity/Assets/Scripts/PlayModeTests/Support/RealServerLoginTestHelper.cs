@@ -17,6 +17,8 @@ using UnityEngine.SceneManagement;
 internal static class RealServerLoginTestHelper
 {
     private const float SCENE_LOAD_TIMEOUT_SECONDS = 30f;
+    private const int MAIN_ROOT_ID = 0;
+    private const int CLIENT_SCENE_ID = 1;
 
     internal static IEnumerator pumpUntil(Func<bool> condition, float deadline, string failureMessage)
     {
@@ -44,14 +46,14 @@ internal static class RealServerLoginTestHelper
     internal static void assertCleanWorld()
     {
         FieldInfo worldField = typeof(World).GetField("instance", BindingFlags.Static | BindingFlags.NonPublic);
-        Assert.That(worldField, Is.Not.Null);
+        Assert.That(worldField, Is.Not.Null, "World.instance field not found; update the clean-World check.");
         Assert.That(worldField.GetValue(null), Is.Null, "A World already exists.");
         Assert.That(UnityEngine.Object.FindObjectsByType<Init>(FindObjectsSortMode.None), Is.Empty);
     }
 
     internal static Root getMainRoot()
     {
-        return RootManager.Instance?.Get(0);
+        return RootManager.Instance?.Get(MAIN_ROOT_ID);
     }
 
     internal static bool isClientReady(LogicScene clientScene)
@@ -92,7 +94,7 @@ internal static class RealServerLoginTestHelper
         {
             MainRoot = findRoot();
             Client = MainRoot?.Scene?.Children.Values.OfType<LogicScene>()
-                .FirstOrDefault(scene => scene.Id == 1 && scene.SceneType == ELogicSceneType.Client);
+                .FirstOrDefault(scene => scene.Id == CLIENT_SCENE_ID && scene.SceneType == ELogicSceneType.Client);
             return MainRoot != null && !MainRoot.IsDisposed && isClientReady(Client);
         }
     }
@@ -135,10 +137,10 @@ internal static class RealServerLoginTestHelper
         Func<LogicScene, ETCancellationToken, ETTask> login)
     {
         if (mainRoot == null || mainRoot.IsDisposed || mainRoot.Scene == null || mainRoot.Scene.IsDisposed
-            || mainRoot.Scene.Id != 0 || mainRoot.Scene.SceneType != ELogicSceneType.Main
-            || RootManager.Instance?.Get(0) != mainRoot || clientScene == null
+            || mainRoot.Scene.Id != MAIN_ROOT_ID || mainRoot.Scene.SceneType != ELogicSceneType.Main
+            || RootManager.Instance?.Get(MAIN_ROOT_ID) != mainRoot || clientScene == null
             || clientScene.Parent != mainRoot.Scene || clientScene.Root != mainRoot
-            || clientScene.Id != 1 || clientScene.SceneType != ELogicSceneType.Client || !isClientReady(clientScene))
+            || clientScene.Id != CLIENT_SCENE_ID || clientScene.SceneType != ELogicSceneType.Client || !isClientReady(clientScene))
         {
             throw new InvalidOperationException("The production Client scene is no longer ready for login.");
         }
