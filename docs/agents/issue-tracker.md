@@ -40,6 +40,8 @@ Agree on these checkpoints before starting:
 
 **Budget unit:** model requests — each model call counts as one. Session usage records are the authoritative counter. `spend-guard` credits are an auxiliary reading: when the two cannot be converted, report both at the checkpoint and label the auxiliary value; never compare mixed units or present a planning estimate as measured usage.
 
+**Unmeasurable environments:** If the current agent environment cannot expose a model-request counter or session usage records, record the measurement as `unmeasurable / 不可计量 / 未实测`. Do not substitute a planning estimate, do not state the ceiling as verified, and do not treat the missing measurement as an unresolved blocker or repeatedly ask the user to decide the same measurement question. Continue within the approved slice and record the limitation in the delivery checklist. This rule does not waive slice approval, verification, review, or any other acceptance requirement; if the platform later exposes usage, resume using the authoritative counter.
+
 At session start record `start_requests` (or the current available counter). Checkpoints report the delta since that baseline, not the cumulative total.
 
 1. **Start gate:** Confirm the accepted slice, budget ceiling, acceptance map, verification environments, and expected evidence. Do not start implementation while any of these is unresolved.
