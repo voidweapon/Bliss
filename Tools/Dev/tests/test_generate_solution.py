@@ -7,6 +7,126 @@ from pathlib import Path
 
 
 GENERATOR = Path(__file__).resolve().parents[1] / "generate_solution.py"
+CSHARP_PROJECT_TYPE = "{9A19103F-16F7-4668-BE54-9A1E7A4F7556}"
+SOLUTION_FOLDER_TYPE = "{2150E333-8FDC-42A3-9474-1A3956D46DE8}"
+
+TRACKED_PROJECTS = [
+    "Bliss.ProjectRule/Bliss.ProjectRule.Test/Bliss.ProjectRule.Test.csproj",
+    "Bliss.ProjectRule/Bliss.ProjectRule.TestData/Bliss.ProjectRule.TestData.csproj",
+    "Bliss.ProjectRule/Bliss.ProjectRule/Bliss.ProjectRule.csproj",
+    "Bliss.UnitTest/Bliss.GameplayIntegrationTest/Bliss.GameplayIntegrationTest.csproj",
+    "Bliss.UnitTest/Bliss.UnitTest/Bliss.UnitTest.csproj",
+    "BlissBenchMark.Test/BlissBenchMark.Test.csproj",
+    "BlissBenchMark/BlissBenchmark.csproj",
+    "Server/App/App.csproj",
+    "Server/Base/Base.csproj",
+    "Server/Core/Core.csproj",
+    "Server/Logic/Logic.csproj",
+    "Server/Model/Model.csproj",
+    "Server/ThirdParty/ThirdParty.csproj",
+    "Tools/FileServer/FileServer.csproj",
+    "Tools/ProtoGenerator/ProtoGenerator/ProtoGenerator.csproj",
+]
+
+UNITY_PROJECTS = [
+    "Bliss.Core",
+    "Bliss.Base",
+    "QFSW.QC",
+    "QFSW.QC.UI",
+    "Bliss.Model",
+    "Bliss.BuildTool",
+    "Bliss.ViewModel",
+    "QFSW.QC.Serializers",
+    "QFSW.QC.Extras",
+    "Bliss.ViewLogic",
+    "Assembly-CSharp",
+    "QFSW.QC.Parsers",
+    "QFSW.QC.Grammar",
+    "Bliss.ThirdParty",
+    "QFSW.QC.Suggestors",
+    "Bliss.Logic",
+    "Bliss.Unity",
+    "QFSW.QC.Editor",
+    "Bliss.Tool.LevelEditor",
+    "Bliss.UnityTests",
+    "Bliss.RealServerLoginProbe",
+    "Assembly-CSharp-Editor",
+    "QFSW.QC.QGUI",
+    "QFSW.QC.ScanRules",
+    "Sirenix.OdinInspector.Modules.UnityMathematics",
+    "Bliss.ProtocolPlayModeTests",
+    "Bliss.Tool.LevelEditor.Editor",
+    "QFSW.QC.Editor.Tools",
+    "Assembly-CSharp-firstpass",
+    "Assembly-CSharp-Editor-firstpass",
+]
+
+EXPECTED_PROJECT_FOLDERS = {
+    "Bliss.ProjectRule/Bliss.ProjectRule.Test/Bliss.ProjectRule.Test.csproj": "Shared/Tests",
+    "Bliss.ProjectRule/Bliss.ProjectRule.TestData/Bliss.ProjectRule.TestData.csproj": "Shared/Tests",
+    "Bliss.ProjectRule/Bliss.ProjectRule/Bliss.ProjectRule.csproj": "Shared",
+    "Bliss.UnitTest/Bliss.GameplayIntegrationTest/Bliss.GameplayIntegrationTest.csproj": "Server/Tests/Integration",
+    "Bliss.UnitTest/Bliss.UnitTest/Bliss.UnitTest.csproj": "Client/Tests/Unit",
+    "BlissBenchMark.Test/BlissBenchMark.Test.csproj": "Benchmarks",
+    "BlissBenchMark/BlissBenchmark.csproj": "Benchmarks",
+    "Server/App/App.csproj": "Server",
+    "Server/Base/Base.csproj": "Server",
+    "Server/Core/Core.csproj": "Server",
+    "Server/Logic/Logic.csproj": "Server",
+    "Server/Model/Model.csproj": "Server",
+    "Server/ThirdParty/ThirdParty.csproj": "Server/ThirdParty",
+    "Tools/FileServer/FileServer.csproj": "Tools",
+    "Tools/ProtoGenerator/ProtoGenerator/ProtoGenerator.csproj": "Tools",
+    "Unity/Bliss.Core.csproj": "Client",
+    "Unity/Bliss.Base.csproj": "Client",
+    "Unity/Bliss.Model.csproj": "Client",
+    "Unity/Bliss.ViewModel.csproj": "Client",
+    "Unity/Bliss.ViewLogic.csproj": "Client",
+    "Unity/Bliss.ThirdParty.csproj": "Client",
+    "Unity/Bliss.Logic.csproj": "Client",
+    "Unity/Bliss.Unity.csproj": "Client",
+    "Unity/Assembly-CSharp.csproj": "Client/Generated",
+    "Unity/Assembly-CSharp-Editor.csproj": "Client/Generated",
+    "Unity/Assembly-CSharp-firstpass.csproj": "Client/Generated",
+    "Unity/Assembly-CSharp-Editor-firstpass.csproj": "Client/Generated",
+    "Unity/QFSW.QC.csproj": "Client/ThirdParty",
+    "Unity/QFSW.QC.UI.csproj": "Client/ThirdParty",
+    "Unity/QFSW.QC.Serializers.csproj": "Client/ThirdParty",
+    "Unity/QFSW.QC.Extras.csproj": "Client/ThirdParty",
+    "Unity/QFSW.QC.Parsers.csproj": "Client/ThirdParty",
+    "Unity/QFSW.QC.Grammar.csproj": "Client/ThirdParty",
+    "Unity/QFSW.QC.Suggestors.csproj": "Client/ThirdParty",
+    "Unity/QFSW.QC.Editor.csproj": "Client/ThirdParty",
+    "Unity/QFSW.QC.QGUI.csproj": "Client/ThirdParty",
+    "Unity/QFSW.QC.ScanRules.csproj": "Client/ThirdParty",
+    "Unity/QFSW.QC.Editor.Tools.csproj": "Client/ThirdParty",
+    "Unity/Sirenix.OdinInspector.Modules.UnityMathematics.csproj": "Client/ThirdParty",
+    "Unity/Bliss.BuildTool.csproj": "Client/Tools",
+    "Unity/Bliss.Tool.LevelEditor.csproj": "Client/Tools",
+    "Unity/Bliss.Tool.LevelEditor.Editor.csproj": "Client/Tools",
+    "Unity/Bliss.UnityTests.csproj": "Client/Tests/Unit",
+    "Unity/Bliss.ProtocolPlayModeTests.csproj": "Client/Tests/PlayMode",
+    "Unity/Bliss.RealServerLoginProbe.csproj": "Client/Tests/RealServerLoginProbe",
+}
+
+EXPECTED_FOLDER_PARENTS = {
+    "Server": None,
+    "Server/ThirdParty": "Server",
+    "Server/Tests": "Server",
+    "Server/Tests/Integration": "Server/Tests",
+    "Client": None,
+    "Client/Generated": "Client",
+    "Client/ThirdParty": "Client",
+    "Client/Tools": "Client",
+    "Client/Tests": "Client",
+    "Client/Tests/Unit": "Client/Tests",
+    "Client/Tests/PlayMode": "Client/Tests",
+    "Client/Tests/RealServerLoginProbe": "Client/Tests",
+    "Shared": None,
+    "Shared/Tests": "Shared",
+    "Tools": None,
+    "Benchmarks": None,
+}
 
 
 class GenerateSolutionTests(unittest.TestCase):
@@ -17,13 +137,11 @@ class GenerateSolutionTests(unittest.TestCase):
         tool.mkdir(parents=True)
         shutil.copy2(GENERATOR, tool / GENERATOR.name)
         self.run_git("init", "-q")
-        for path in [f"src/Project{i:02}.csproj" for i in range(14)] + [
-            "BlissBenchMark.Test/BlissBenchMark.Test.csproj"
-        ]:
+        for path in TRACKED_PROJECTS:
             project = self.root / path
             project.parent.mkdir(parents=True, exist_ok=True)
             project.write_text("<Project />\n", encoding="utf-8")
-        self.run_git("add", "src", "BlissBenchMark.Test")
+        self.run_git("add", *TRACKED_PROJECTS)
 
     def tearDown(self):
         self.temporary_directory.cleanup()
@@ -40,12 +158,12 @@ class GenerateSolutionTests(unittest.TestCase):
             cwd=self.root, capture_output=True, text=True, check=False
         )
 
-    def create_unity_solution(self, count=30):
+    def create_unity_solution(self, projects=None):
         unity = self.root / "Unity"
         unity.mkdir(exist_ok=True)
         entries = []
-        for i in range(count):
-            name, path = f"UnityProject{i:02}", f"UnityProject{i:02}.csproj"
+        for i, name in enumerate(projects or UNITY_PROJECTS):
+            path = f"{name}.csproj"
             guid = f"{{00000000-0000-0000-0000-{i + 1:012X}}}"
             (unity / path).write_text("<Project />\n", encoding="utf-8")
             entries.append(
@@ -58,9 +176,73 @@ class GenerateSolutionTests(unittest.TestCase):
             encoding="utf-8",
         )
 
+    def parse_solution(self):
+        projects = {}
+        folders_by_guid = {}
+        nested_projects = {}
+        in_nested_projects = False
+        text = (self.root / "Bliss.sln").read_text(encoding="utf-8")
+        for line in text.splitlines():
+            if line == "\tGlobalSection(NestedProjects) = preSolution":
+                in_nested_projects = True
+                continue
+            if in_nested_projects and line == "\tEndGlobalSection":
+                in_nested_projects = False
+                continue
+            if in_nested_projects:
+                child, parent = line.strip().split(" = ")
+                nested_projects[child] = parent
+                continue
+            if not line.startswith("Project("):
+                continue
+            fields = line.split('"')
+            entry = {
+                "type": fields[1],
+                "name": fields[3],
+                "path": fields[5].replace("\\", "/"),
+                "guid": fields[7],
+            }
+            if entry["type"].upper() == SOLUTION_FOLDER_TYPE:
+                folders_by_guid[entry["guid"]] = entry
+            else:
+                projects[entry["path"]] = entry
+
+        def folder_path(guid):
+            entry = folders_by_guid[guid]
+            parent_guid = nested_projects.get(guid)
+            if parent_guid is None:
+                return entry["name"]
+            return f"{folder_path(parent_guid)}/{entry['name']}"
+
+        folders = {
+            folder_path(guid): entry for guid, entry in folders_by_guid.items()
+        }
+        return text, projects, folders, nested_projects
+
+    def assert_solution_grouping(self):
+        _, projects, folders, nested_projects = self.parse_solution()
+        folder_guids = {path: entry["guid"] for path, entry in folders.items()}
+        folder_paths = set(EXPECTED_FOLDER_PARENTS)
+        self.assertEqual(set(folders), folder_paths)
+        self.assertEqual(set(projects), set(EXPECTED_PROJECT_FOLDERS))
+        self.assertEqual(len(projects), 45)
+        self.assertEqual(len({entry["guid"] for entry in projects.values()} |
+                             {entry["guid"] for entry in folders.values()}), 45 + len(folders))
+
+        for path, expected_folder in EXPECTED_PROJECT_FOLDERS.items():
+            self.assertEqual(nested_projects[projects[path]["guid"]], folder_guids[expected_folder])
+
+        for path, parent_path in EXPECTED_FOLDER_PARENTS.items():
+            if parent_path is None:
+                self.assertNotIn(folder_guids[path], nested_projects)
+            else:
+                self.assertEqual(nested_projects[folder_guids[path]], folder_guids[parent_path])
+
+        return projects, folders, nested_projects
+
     def test_generation_is_deterministic_and_selects_expected_projects(self):
         self.create_unity_solution()
-        (self.root / "src/Untracked.csproj").write_text("<Project />\n", encoding="utf-8")
+        (self.root / "Server/Untracked.csproj").write_text("<Project />\n", encoding="utf-8")
         (self.root / "Unity/Stale.csproj").write_text("<Project />\n", encoding="utf-8")
         self.run_git("add", "Unity/Stale.csproj")
         unity_sln = self.root / "Unity/Unity.sln"
@@ -73,22 +255,48 @@ class GenerateSolutionTests(unittest.TestCase):
         repeated = self.run_generator()
         check = self.run_generator("--check")
         text = solution.decode("utf-8")
-        entries = [line for line in text.splitlines() if line.startswith("Project(")]
-        paths = [line.split('"')[5] for line in entries]
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(repeated.returncode, 0, repeated.stderr)
         self.assertEqual(check.returncode, 0, check.stderr)
         self.assertEqual((self.root / "Bliss.sln").read_bytes(), solution)
-        self.assertEqual(len(entries), 45)
-        self.assertEqual(paths, sorted(paths, key=lambda path: path.replace("\\", "/")))
-        self.assertIn("BlissBenchMark.Test.csproj", text)
-        self.assertNotIn("Untracked.csproj", text)
-        self.assertNotIn("Stale.csproj", text)
-        for entry in entries:
-            path, guid = entry.split('"')[5], entry.split('"')[7]
-            build_entries = [line for line in text.splitlines() if guid in line and ".Build.0" in line]
-            self.assertEqual(bool(build_entries), not path.startswith("Unity\\"))
+        projects, folders, nested_projects = self.assert_solution_grouping()
+        self.assertNotIn("Server/Untracked.csproj", projects)
+        self.assertNotIn("Unity/Stale.csproj", projects)
+        for path, project in projects.items():
+            build_entries = [line for line in text.splitlines()
+                             if project["guid"] in line and ".Build.0" in line]
+            self.assertEqual(bool(build_entries), not path.startswith("Unity/"))
+
+    def test_unclassified_project_fails_closed_without_overwriting_output(self):
+        self.create_unity_solution(UNITY_PROJECTS[:-1] + ["Unknown.UnityProject"])
+        output = self.root / "Bliss.sln"
+        output.write_text("existing solution\n", encoding="utf-8")
+
+        result = self.run_generator()
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Unknown.UnityProject.csproj", result.stderr)
+        self.assertEqual(output.read_text(encoding="utf-8"), "existing solution\n")
+
+    def test_check_rejects_stale_solution_folder_relationship(self):
+        self.create_unity_solution()
+        self.assertEqual(self.run_generator().returncode, 0)
+        _, projects, folders, nested_projects = self.parse_solution()
+        project_guid = projects["Unity/Bliss.Core.csproj"]["guid"]
+        client_folder_guid = folders["Client"]["guid"]
+        old_relationship = f"\t\t{project_guid} = {client_folder_guid}"
+        replacement = f"\t\t{project_guid} = {folders['Server']['guid']}"
+        output = self.root / "Bliss.sln"
+        output.write_text(
+            output.read_text(encoding="utf-8").replace(old_relationship, replacement),
+            encoding="utf-8",
+        )
+
+        result = self.run_generator("--check")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("out of date", result.stderr)
 
     def test_missing_or_inconsistent_unity_solution_fails_without_overwriting(self):
         output = self.root / "Bliss.sln"
@@ -99,7 +307,7 @@ class GenerateSolutionTests(unittest.TestCase):
             self.assertIn("Unity/Unity.sln", result.stderr)
             self.assertEqual(output.read_text(encoding="utf-8"), "existing solution\n")
 
-        self.create_unity_solution(count=29)
+        self.create_unity_solution(UNITY_PROJECTS[:-1])
         result = self.run_generator()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("found 15 and 29", result.stderr)
