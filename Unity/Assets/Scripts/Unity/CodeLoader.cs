@@ -21,6 +21,11 @@ namespace Bliss
         private const string _entryClassName = "Bliss.Entry";
         private const string _entryMethodName = "Start";
         
+        /// <summary>
+        /// Supplies additional non-null assemblies during type-discovery collection.
+        /// Each provider is called once per collection; null sequences and null entries are ignored.
+        /// </summary>
+        public static event Func<IEnumerable<Assembly>> AdditionalAssembliesProvider;
 
         private readonly HashSet<string> _modelDlls = new HashSet<string>
         {
@@ -47,38 +52,56 @@ namespace Bliss
             _aotDlls = await SimpleResourcesComponent.Instance.LoadAllAssetsAsync<TextAsset>($"{GlobalDefine.AOTCodeDir}/mscorlib.dll.bytes");
         }
 
-        /// <summary>Starts production assemblies without additional test assemblies.</summary>
+        /// <summary>Starts the production assembly set with any registered extensions.</summary>
         public void Start()
         {
-            Start(Array.Empty<Assembly>());
-        }
-
-        /// <summary>Starts the production assemblies and appends editor test assemblies for event discovery.</summary>
-        /// <param name="additionalAssemblies">Editor-only assemblies to append after the production assemblies.</param>
-        /// <exception cref="ArgumentNullException">The additional assembly collection is null.</exception>
-        public void Start(IReadOnlyCollection<Assembly> additionalAssemblies)
-        {
-            if (additionalAssemblies == null)
-            {
-                throw new ArgumentNullException(nameof(additionalAssemblies));
-            }
             LoadAOT();
             LoadModels();
             List<Assembly> logicAssemblies = LoadLogics();
-            
-            List<Assembly> assemblies = new List<Assembly>();
-            
-            assemblies.Add(typeof(CodeLoader).Assembly);
-            assemblies.Add(typeof(BaseAssembly).Assembly);
-            assemblies.Add(typeof(CoreAssembly).Assembly);
-            assemblies.AddRange(_modelAssemblies);
-            assemblies.AddRange(logicAssemblies);
-            assemblies.AddRange(additionalAssemblies);
-            
+
+            List<Assembly> assemblies = BuildAssemblies(logicAssemblies);
             World.Instance.AddSingleton<TypeManager, List<Assembly>>(assemblies);
             
             StaticMethod entryStartMethod = new StaticMethod(_modelAssembly, _entryClassName, _entryMethodName);
             entryStartMethod.Run();
+        }
+
+        private List<Assembly> BuildAssemblies(List<Assembly> logicAssemblies)
+        {
+            List<Assembly> assemblies = new List<Assembly>
+            {
+                typeof(CodeLoader).Assembly,
+                typeof(BaseAssembly).Assembly,
+                typeof(CoreAssembly).Assembly,
+            };
+            assemblies.AddRange(_modelAssemblies);
+            assemblies.AddRange(logicAssemblies);
+
+            Func<IEnumerable<Assembly>> providerSnapshot = AdditionalAssembliesProvider;
+            if (providerSnapshot == null)
+            {
+                return assemblies;
+            }
+
+            Delegate[] providers = providerSnapshot.GetInvocationList();
+            foreach (Func<IEnumerable<Assembly>> provider in providers)
+            {
+                IEnumerable<Assembly> additionalAssemblies = provider();
+                if (additionalAssemblies == null)
+                {
+                    continue;
+                }
+
+                foreach (Assembly assembly in additionalAssemblies)
+                {
+                    if (assembly != null)
+                    {
+                        assemblies.Add(assembly);
+                    }
+                }
+            }
+
+            return assemblies;
         }
 
 
@@ -230,13 +253,7 @@ namespace Bliss
         public void Reload()
         {
             List<Assembly> logicAssemblies = LoadLogics();
-            List<Assembly> assemblies = new List<Assembly>();
-            
-            assemblies.Add(typeof(CodeLoader).Assembly);
-            assemblies.Add(typeof(BaseAssembly).Assembly);
-            assemblies.Add(typeof(CoreAssembly).Assembly);
-            assemblies.AddRange(_modelAssemblies);
-            assemblies.AddRange(logicAssemblies);
+            List<Assembly> assemblies = BuildAssemblies(logicAssemblies);
 
             World.Instance.AddSingleton<TypeManager, List<Assembly>>(assemblies);
             TypeManager.Instance.CreateAutoSingletonManager();

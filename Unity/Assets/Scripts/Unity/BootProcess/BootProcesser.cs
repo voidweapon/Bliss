@@ -16,10 +16,6 @@ namespace Bliss.BootProcess
     public class BootProcesser : Singleton<BootProcesser>, ISingletonInit<BootSetting>
     {
         private string _bootPackageName = "BootPackage";
-#if UNITY_EDITOR
-        private static readonly object testAssemblyLock = new object();
-        private static Assembly[] testAssemblies = Array.Empty<Assembly>();
-#endif
 
         public void Init(BootSetting bootSetting)
         {
@@ -28,9 +24,6 @@ namespace Bliss.BootProcess
         
         public async ETTask InitFramework()
         {
-#if UNITY_EDITOR
-            Assembly[] capturedTestAssemblies = ConsumeTestAssemblies();
-#endif
             Application.targetFrameRate = GlobalDefine.BootSetting.TargetFPS;
             Application.runInBackground = true;
             var mainCamera = Camera.main;
@@ -80,58 +73,8 @@ namespace Bliss.BootProcess
             World.Instance.AddSingleton<CodeLoader>();
             await CodeLoader.Instance.DownloadDllsAsync();
 
-#if UNITY_EDITOR
-            if (capturedTestAssemblies.Length == 0)
-            {
-                CodeLoader.Instance.Start();
-            }
-            else
-            {
-                CodeLoader.Instance.Start(capturedTestAssemblies);
-            }
-#else
             CodeLoader.Instance.Start();
-#endif
         }
-
-#if UNITY_EDITOR
-        /// <summary>Configures one-shot editor test assemblies for the next framework initialization.</summary>
-        /// <param name="assemblies">Assemblies to append after the production assembly collection.</param>
-        /// <exception cref="ArgumentNullException">The assembly collection is null.</exception>
-        public static void SetTestAssemblies(IReadOnlyCollection<Assembly> assemblies)
-        {
-            if (assemblies == null)
-            {
-                throw new ArgumentNullException(nameof(assemblies));
-            }
-            Assembly[] copiedAssemblies = new List<Assembly>(assemblies).ToArray();
-            lock (testAssemblyLock)
-            {
-                testAssemblies = copiedAssemblies;
-            }
-        }
-
-        /// <summary>Captures and clears the pending one-shot editor test assemblies.</summary>
-        /// <returns>The pending assemblies, or an empty array when none were configured.</returns>
-        public static Assembly[] ConsumeTestAssemblies()
-        {
-            lock (testAssemblyLock)
-            {
-                Assembly[] consumedAssemblies = testAssemblies;
-                testAssemblies = Array.Empty<Assembly>();
-                return consumedAssemblies;
-            }
-        }
-
-        /// <summary>Clears any pending one-shot editor test assemblies.</summary>
-        public static void ClearTestAssemblies()
-        {
-            lock (testAssemblyLock)
-            {
-                testAssemblies = Array.Empty<Assembly>();
-            }
-        }
-#endif
 
         private static EPlayMode GetPlayModel(EPlayMode playMode)
         {

@@ -1,9 +1,9 @@
 #if UNITY_EDITOR
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Reflection;
 using Bliss;
-using Bliss.BootProcess;
 using Bliss.Core;
 using ET;
 using NUnit.Framework;
@@ -16,20 +16,23 @@ public class RealServerInjectionTests
     private const float READY_TIMEOUT_SECONDS = 30f;
     private const float NEGATIVE_TIMEOUT_SECONDS = 0.1f;
     private static int loginCalls;
+    private static int additionalAssembliesProviderCalls;
 
-    /// <summary>Clears pending injection and probe state before a test.</summary>
+    /// <summary>Clears provider and probe state before a test.</summary>
     [SetUp]
     public void SetUp()
     {
-        BootProcesser.ClearTestAssemblies();
+        CodeLoader.AdditionalAssembliesProvider -= ProvideProbeAssembly;
+        additionalAssembliesProviderCalls = 0;
         RealServerLoginProbe.Reset();
     }
 
-    /// <summary>Clears pending injection and probe state after a test.</summary>
+    /// <summary>Clears provider and probe state after a test.</summary>
     [TearDown]
     public void TearDown()
     {
-        BootProcesser.ClearTestAssemblies();
+        CodeLoader.AdditionalAssembliesProvider -= ProvideProbeAssembly;
+        additionalAssembliesProviderCalls = 0;
         RealServerLoginProbe.Reset();
     }
 
@@ -44,22 +47,19 @@ public class RealServerInjectionTests
     [UnityTest]
     public IEnumerator InjectionRegistersProbeAndPreservesProductionHandlers()
     {
+        CodeLoader.AdditionalAssembliesProvider += ProvideProbeAssembly;
         yield return VerifyProductionHandlers(true);
     }
 
     private static IEnumerator VerifyProductionHandlers(bool inject)
     {
         RealServerLoginTestHelper.assertCleanWorld();
-        if (inject)
-        {
-            BootProcesser.SetTestAssemblies(new[] { typeof(RealServerLoginProbe).Assembly });
-        }
-
         yield return RealServerLoginTestHelper.loadProductionInit();
         float deadline = Time.realtimeSinceStartup + READY_TIMEOUT_SECONDS;
         var barrier = new RealServerLoginTestHelper.ClientSceneBarrier(RealServerLoginTestHelper.getMainRoot);
         yield return RealServerLoginTestHelper.pumpUntil(barrier.isReady, deadline,
             "Production Client scene did not become ready.");
+        Assert.That(additionalAssembliesProviderCalls, Is.EqualTo(inject ? 1 : 0));
         LogicScene client = barrier.Client;
         ETTask published = EventSystem.Instance.PushAsync(client, new Event_LoginSuccess());
         yield return RealServerLoginTestHelper.pumpUntil(() => published.IsCompleted, deadline,
@@ -75,17 +75,19 @@ public class RealServerInjectionTests
         }
     }
 
-    /// <summary>Verifies that injected assembly state is consumed once and then cleared.</summary>
+    /// <summary>Verifies that an unsubscribed provider is not called during assembly collection.</summary>
     [UnityTest]
-    public IEnumerator InjectionIsConsumedOnceAndCleared()
+    public IEnumerator ProviderIsNotCalledAfterUnsubscription()
     {
-        RealServerLoginTestHelper.assertCleanWorld();
-        Assembly probeAssembly = typeof(RealServerLoginProbe).Assembly;
-        BootProcesser.SetTestAssemblies(new[] { probeAssembly });
-        yield return RealServerLoginTestHelper.loadProductionInit();
-        Assert.That(BootProcesser.Instance, Is.Not.Null);
-        Assert.That(BootProcesser.ConsumeTestAssemblies(), Is.Empty);
-        Assert.That(BootProcesser.ConsumeTestAssemblies(), Is.Empty);
+        CodeLoader.AdditionalAssembliesProvider += ProvideProbeAssembly;
+        CodeLoader.AdditionalAssembliesProvider -= ProvideProbeAssembly;
+        yield return VerifyProductionHandlers(false);
+    }
+
+    private static IEnumerable<Assembly> ProvideProbeAssembly()
+    {
+        ++additionalAssembliesProviderCalls;
+        return new[] { typeof(RealServerLoginProbe).Assembly };
     }
 
     /// <summary>Verifies invalid probe observations and login readiness failures are rejected.</summary>

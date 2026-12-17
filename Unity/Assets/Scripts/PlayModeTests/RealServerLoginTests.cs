@@ -1,8 +1,9 @@
 #if UNITY_EDITOR
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Bliss;
-using Bliss.BootProcess;
 using Bliss.Core.Network;
 using Bliss.ViewModel;
 using ET;
@@ -17,24 +18,27 @@ public class RealServerLoginTests
     private const float LOGIN_TIMEOUT_SECONDS = 75f;
     private const string SYNTHETIC_ACCOUNT = "sprint1-real-login";
     private const string SYNTHETIC_PASSWORD = "sprint1-synthetic-password";
+    private static int additionalAssembliesProviderCalls;
     private ETCancellationToken loginCancellation;
 
-    /// <summary>Configures the isolated login-success probe before production boot.</summary>
+    /// <summary>Subscribes the isolated login-success probe before production boot.</summary>
     [SetUp]
     public void SetUp()
     {
-        BootProcesser.ClearTestAssemblies();
+        CodeLoader.AdditionalAssembliesProvider -= ProvideProbeAssembly;
         RealServerLoginProbe.Reset();
-        BootProcesser.SetTestAssemblies(new[] { typeof(RealServerLoginProbe).Assembly });
+        additionalAssembliesProviderCalls = 0;
+        CodeLoader.AdditionalAssembliesProvider += ProvideProbeAssembly;
     }
 
-    /// <summary>Clears the probe and pending injection state after the test.</summary>
+    /// <summary>Unsubscribes the probe and clears its state after the test.</summary>
     [TearDown]
     public void TearDown()
     {
         loginCancellation?.Cancel();
         loginCancellation = null;
-        BootProcesser.ClearTestAssemblies();
+        CodeLoader.AdditionalAssembliesProvider -= ProvideProbeAssembly;
+        additionalAssembliesProviderCalls = 0;
         RealServerLoginProbe.Reset();
     }
 
@@ -65,6 +69,13 @@ public class RealServerLoginTests
         Assert.That(clientScene.Children.Values.OfType<Player>().Any(player => !player.IsDisposed), Is.True);
         Assert.That(RealServerLoginProbe.Matches(clientScene.InstanceId), Is.True,
             "Expected exactly one login-success event on the same Client scene.");
+        Assert.That(additionalAssembliesProviderCalls, Is.EqualTo(1));
+    }
+
+    private static IEnumerable<Assembly> ProvideProbeAssembly()
+    {
+        ++additionalAssembliesProviderCalls;
+        return new[] { typeof(RealServerLoginProbe).Assembly };
     }
 
     private static ETTask LoginToServer(LogicScene clientScene, ETCancellationToken cancellation)

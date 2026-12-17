@@ -41,7 +41,7 @@ class Sprint1RealLoginTests(unittest.TestCase):
         unity.assert_has_calls([
             mock.call(Path("/Unity"), self.output, "RealServerInjectionTests.NoInjectionKeepsProductionHandlers", server),
             mock.call(Path("/Unity"), self.output, "RealServerInjectionTests.InjectionRegistersProbeAndPreservesProductionHandlers", server),
-            mock.call(Path("/Unity"), self.output, "RealServerInjectionTests.InjectionIsConsumedOnceAndCleared", server),
+            mock.call(Path("/Unity"), self.output, "RealServerInjectionTests.ProviderIsNotCalledAfterUnsubscription", server),
             mock.call(Path("/Unity"), self.output, "RealServerInjectionTests.ObservationRejectsMissingDuplicateOrWrongScene", server),
             mock.call(Path("/Unity"), self.output, "RealServerLoginTests.RealLoginSucceeds", server),
         ])

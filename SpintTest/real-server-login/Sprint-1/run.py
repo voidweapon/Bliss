@@ -299,7 +299,7 @@ def run_sprint1(editor, output_directory):
         test_filters = (
             "RealServerInjectionTests.NoInjectionKeepsProductionHandlers",
             "RealServerInjectionTests.InjectionRegistersProbeAndPreservesProductionHandlers",
-            "RealServerInjectionTests.InjectionIsConsumedOnceAndCleared",
+            "RealServerInjectionTests.ProviderIsNotCalledAfterUnsubscription",
             "RealServerInjectionTests.ObservationRejectsMissingDuplicateOrWrongScene",
             "RealServerLoginTests.RealLoginSucceeds",
         )
