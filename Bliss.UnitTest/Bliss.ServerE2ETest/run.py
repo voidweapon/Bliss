@@ -180,13 +180,119 @@ def validate_nunit_report(report_path, expected_test_names, *, test_started_ns):
         raise RunnerError(f"NUnit XML report has inconsistent test counts: {report_path}")
 
 
+def validate_server_lifecycle_events(events_path):
+    events_path = Path(events_path)
+    try:
+        lines = events_path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeError) as error:
+        raise RunnerError(f"Unable to read Server lifecycle events {events_path}: {error}") from error
+    if not lines:
+        raise RunnerError(f"Server lifecycle events are empty: {events_path}")
+
+    server_pid = None
+    ready = False
+    for line_number, line in enumerate(lines, start=1):
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError as error:
+            raise RunnerError(
+                f"Malformed Server lifecycle event at {events_path}:{line_number}: {error}"
+            ) from error
+        if not isinstance(event, dict):
+            raise RunnerError(f"Invalid Server lifecycle event at {events_path}:{line_number}.")
+
+        event_name = event.get("event")
+        event_pid = event.get("pid")
+        if event_name == "server_started":
+            if server_pid is not None or not isinstance(event_pid, int) or event_pid <= 0:
+                raise RunnerError(f"Invalid or duplicate server_started event at {events_path}:{line_number}.")
+            server_pid = event_pid
+            continue
+        if server_pid is None:
+            raise RunnerError(f"Lifecycle event {event_name!r} occurred before server_started.")
+        if event_pid != server_pid:
+            raise RunnerError(f"Lifecycle event {event_name!r} has a different Server PID.")
+        if event_name == "server_exited_before_readiness":
+            raise RunnerError(
+                f"Server PID {server_pid} exited before readiness with exit code "
+                f"{event.get('exit_code')}."
+            )
+        if event_name == "readiness_timeout":
+            raise RunnerError(f"Server PID {server_pid} readiness timed out.")
+        if event_name == "readiness_succeeded" and not ready:
+            ready = True
+            continue
+        raise RunnerError(f"Unexpected Server lifecycle event {event_name!r}.")
+
+    if not ready:
+        raise RunnerError(f"Server PID {server_pid} never reported readiness.")
+    return server_pid
+
+
+def validate_client_protocol_events(events_path):
+    events_path = Path(events_path)
+    try:
+        lines = events_path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeError) as error:
+        raise RunnerError(f"Unable to read client protocol events {events_path}: {error}") from error
+    if not lines:
+        raise RunnerError(f"Client protocol events are empty: {events_path}")
+
+    required_events = {
+        "protocol_trace_started",
+        "enter_map_request_started",
+        "change_map_received",
+        "create_my_unit_received",
+        "enter_map_response_completed",
+    }
+    found_events = set()
+    previous_sequence = 0
+    for line_number, line in enumerate(lines, start=1):
+        try:
+            event = json.loads(line)
+            timestamp = datetime.fromisoformat(
+                event["timestamp_utc"].replace("Z", "+00:00")
+            )
+        except (json.JSONDecodeError, KeyError, TypeError, ValueError, AttributeError) as error:
+            raise RunnerError(
+                f"Malformed client protocol event at {events_path}:{line_number}: {error}"
+            ) from error
+        if not isinstance(event, dict):
+            raise RunnerError(f"Invalid client protocol event at {events_path}:{line_number}.")
+        sequence = event.get("sequence")
+        event_name = event.get("event")
+        elapsed_ms = event.get("elapsed_ms")
+        if (
+            not isinstance(sequence, int)
+            or sequence <= previous_sequence
+            or not isinstance(event_name, str)
+            or not event_name
+            or timestamp.tzinfo is None
+            or not isinstance(elapsed_ms, (int, float))
+            or elapsed_ms < 0
+        ):
+            raise RunnerError(f"Invalid client protocol event at {events_path}:{line_number}.")
+        previous_sequence = sequence
+        found_events.add(event_name)
+
+    missing_events = required_events - found_events
+    if missing_events:
+        raise RunnerError(
+            f"Client protocol trace is missing events: {sorted(missing_events)}."
+        )
+
+
 def validate_run_evidence(output_directory):
     output_directory = Path(output_directory)
-    required_files = ("results.xml", "runner.log", "server.log", "environment.json")
+    required_files = (
+        "results.xml", "runner.log", "server.log", "environment.json",
+        "server-lifecycle.jsonl", "client-protocol-events.jsonl",
+    )
     for name in required_files:
         path = output_directory / name
         if not path.is_file() or path.stat().st_size == 0:
             raise RunnerError(f"Required run evidence is missing or empty: {path}")
+    validate_client_protocol_events(output_directory / "client-protocol-events.jsonl")
     runner_log = (output_directory / "runner.log").read_text(encoding="utf-8")
     for stage in ("build", "dotnet_test", "nunit_validation"):
         if f"{stage}_exit_code=0" not in runner_log:
@@ -227,6 +333,7 @@ def _create_environment(output_directory, configuration, mathematics_path, mathe
         ["dotnet", "--version"], cwd=ROOT, capture_output=True, text=True, check=True
     ).stdout.strip()
     manifest = {
+        "capture_status": "complete",
         "os": platform.platform(),
         "architecture": platform.machine(),
         "dotnet_sdk": sdk,
@@ -241,6 +348,51 @@ def _create_environment(output_directory, configuration, mathematics_path, mathe
     }
     (output_directory / "environment.json").write_text(
         json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+
+
+def _initialize_run_evidence(output_directory, configuration):
+    (output_directory / "runner.log").write_text(
+        f"run_started_utc={datetime.now(timezone.utc).isoformat()}\n", encoding="utf-8"
+    )
+    (output_directory / "server.log").write_text(
+        "Server process has not started.\n", encoding="utf-8"
+    )
+    (output_directory / "server-lifecycle.jsonl").write_text("", encoding="utf-8")
+    (output_directory / "client-protocol-events.jsonl").write_text("", encoding="utf-8")
+    environment = {
+        "capture_status": "in_progress",
+        "run_status": "in_progress",
+        "os": platform.platform(),
+        "architecture": platform.machine(),
+        "dotnet_sdk": None,
+        "unity_mathematics": {"version": None, "path_source": None},
+        "build_configuration": configuration,
+        "server_resources": {"configuration_sha256": {}},
+    }
+    (output_directory / "environment.json").write_text(
+        json.dumps(environment, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+
+
+def _record_run_failure(output_directory, stage, error, *, exit_code=1):
+    message = str(error).replace("\n", " ")
+    with (output_directory / "runner.log").open("a", encoding="utf-8") as log:
+        log.write(f"{stage}_error={message}\n")
+        if exit_code is not None:
+            log.write(f"{stage}_exit_code={exit_code}\n")
+    report_path = output_directory / "results.xml"
+    if not report_path.exists():
+        report_path.write_text('<test-run result="NotRun" />\n', encoding="utf-8")
+    environment_path = output_directory / "environment.json"
+    environment = json.loads(environment_path.read_text(encoding="utf-8"))
+    environment["run_status"] = "failed"
+    if environment.get("capture_status") == "in_progress":
+        environment["capture_status"] = "failed"
+    environment["failure_stage"] = stage
+    environment["failure"] = message
+    environment_path.write_text(
+        json.dumps(environment, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
 
 
@@ -302,62 +454,110 @@ def _run_command(command, output_directory, stage, environment, timeout=None):
 
 def run_e2e(configuration):
     output_directory = _new_output_directory()
+    _initialize_run_evidence(output_directory, configuration)
     runner_log = output_directory / "runner.log"
     print(f"Server E2E evidence: {output_directory}", flush=True)
-    mathematics_path, mathematics_version = _unity_mathematics_package()
-    endpoints = discover_process_endpoints(CONFIG_DIRECTORY, 1)
-    check_udp_endpoints(endpoints)
-    _create_environment(output_directory, configuration, mathematics_path, mathematics_version)
-    environment = os.environ.copy()
-    environment["BLISS_SERVER_E2E_OUTPUT_DIRECTORY"] = str(output_directory)
-    environment["BLISS_SERVER_E2E_REPOSITORY_ROOT"] = str(ROOT)
-    realm_endpoint = next(
-        (endpoint for endpoint in endpoints if endpoint.source == "Realm.OuterIpOuterPort"),
-        None,
-    )
-    if realm_endpoint is None:
-        raise RunnerError("Process 1 has no configured Realm UDP endpoint.")
-    environment["BLISS_SERVER_E2E_REALM_IP"] = realm_endpoint.address
-    environment["BLISS_SERVER_E2E_REALM_PORT"] = str(realm_endpoint.port)
-    mathematics_property = f"UnityMathematicsPackagePath={mathematics_path}"
-    build_command = [
-        "dotnet", "build", SERVER_SOLUTION, "--configuration", configuration,
-        f"-p:{mathematics_property}",
-    ]
-    build_result = _run_command(build_command, output_directory, "build", environment)
-    if build_result:
-        return build_result
+    stage = "preflight"
+    try:
+        mathematics_path, mathematics_version = _unity_mathematics_package()
+        endpoints = discover_process_endpoints(CONFIG_DIRECTORY, 1)
+        check_udp_endpoints(endpoints)
+        _create_environment(output_directory, configuration, mathematics_path, mathematics_version)
+        environment = os.environ.copy()
+        environment["BLISS_SERVER_E2E_OUTPUT_DIRECTORY"] = str(output_directory)
+        environment["BLISS_SERVER_E2E_REPOSITORY_ROOT"] = str(ROOT)
+        realm_endpoint = next(
+            (endpoint for endpoint in endpoints if endpoint.source == "Realm.OuterIpOuterPort"),
+            None,
+        )
+        if realm_endpoint is None:
+            raise RunnerError("Process 1 has no configured Realm UDP endpoint.")
+        environment["BLISS_SERVER_E2E_REALM_IP"] = realm_endpoint.address
+        environment["BLISS_SERVER_E2E_REALM_PORT"] = str(realm_endpoint.port)
+        mathematics_property = f"UnityMathematicsPackagePath={mathematics_path}"
+        build_command = [
+            "dotnet", "build", SERVER_SOLUTION, "--configuration", configuration,
+            f"-p:{mathematics_property}",
+        ]
+        stage = "build"
+        build_result = _run_command(build_command, output_directory, "build", environment)
+        if build_result:
+            _record_run_failure(
+                output_directory, "build", f"dotnet build exited {build_result}", exit_code=None
+            )
+            return build_result
 
-    report_path = output_directory / "results.xml"
-    if report_path.exists() or report_path.is_symlink():
-        raise RunnerError(f"NUnit XML report path already exists before dotnet test: {report_path}")
-    test_command = [
-        "dotnet", "test", TEST_PROJECT, "--configuration", configuration,
-        "--logger", f"nunit;LogFilePath={report_path}",
-    ]
-    test_started_ns = time.time_ns()
-    test_result = _run_command(
-        test_command,
-        output_directory,
-        "dotnet_test",
-        environment,
-        timeout=TEST_TIMEOUT_SECONDS,
-    )
-    if test_result:
-        return test_result
-    with runner_log.open("a", encoding="utf-8") as log:
+        report_path = output_directory / "results.xml"
+        if report_path.exists() or report_path.is_symlink():
+            raise RunnerError(f"NUnit XML report path already exists before dotnet test: {report_path}")
+        test_command = [
+            "dotnet", "test", TEST_PROJECT, "--configuration", configuration,
+            "--logger", f"nunit;LogFilePath={report_path}",
+        ]
+        test_started_ns = time.time_ns()
+        stage = "dotnet_test"
+        test_result = _run_command(
+            test_command,
+            output_directory,
+            "dotnet_test",
+            environment,
+            timeout=TEST_TIMEOUT_SECONDS,
+        )
+        lifecycle_error = None
+        with runner_log.open("a", encoding="utf-8") as log:
+            try:
+                validate_server_lifecycle_events(output_directory / "server-lifecycle.jsonl")
+                log.write("server_lifecycle_validation_exit_code=0\n")
+            except RunnerError as error:
+                lifecycle_error = error
+                log.write(f"server_lifecycle_validation_error={error}\n")
+                log.write("server_lifecycle_validation_exit_code=1\n")
+        if lifecycle_error is not None:
+            print(str(lifecycle_error), file=sys.stderr)
+        if test_result:
+            _record_run_failure(
+                output_directory, "dotnet_test",
+                f"dotnet test exited {test_result}", exit_code=None,
+            )
+            return test_result
+        if lifecycle_error is not None:
+            _record_run_failure(output_directory, "server_lifecycle_validation", lifecycle_error)
+            return 1
+        with runner_log.open("a", encoding="utf-8") as log:
+            try:
+                validate_nunit_report(report_path, EXPECTED_TESTS, test_started_ns=test_started_ns)
+            except RunnerError as error:
+                log.write(f"nunit_validation_error={error}\nnunit_validation_exit_code=1\n")
+                print(str(error), file=sys.stderr)
+                _record_run_failure(output_directory, "nunit_validation", error, exit_code=None)
+                return 1
+            log.write("nunit_validation_exit_code=0\n")
+        stage = "evidence_validation"
         try:
-            validate_nunit_report(report_path, EXPECTED_TESTS, test_started_ns=test_started_ns)
+            validate_run_evidence(output_directory)
         except RunnerError as error:
-            log.write(f"nunit_validation_error={error}\nnunit_validation_exit_code=1\n")
+            _record_run_failure(output_directory, stage, error)
             print(str(error), file=sys.stderr)
             return 1
-        log.write("nunit_validation_exit_code=0\n")
-    try:
-        validate_run_evidence(output_directory)
     except RunnerError as error:
+        _record_run_failure(output_directory, stage, error)
         print(str(error), file=sys.stderr)
         return 1
+    except (OSError, subprocess.SubprocessError) as error:
+        _record_run_failure(output_directory, stage, error)
+        print(f"Server E2E failed: {error}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt as error:
+        _record_run_failure(output_directory, "interrupted", error)
+        raise
+    with runner_log.open("a", encoding="utf-8") as log:
+        log.write("evidence_validation_exit_code=0\n")
+    environment_path = output_directory / "environment.json"
+    environment = json.loads(environment_path.read_text(encoding="utf-8"))
+    environment["run_status"] = "passed"
+    environment_path.write_text(
+        json.dumps(environment, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
     return 0
 
 

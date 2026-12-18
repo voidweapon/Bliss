@@ -36,6 +36,81 @@ class ServerE2ERunnerTests(unittest.TestCase):
         path.write_text(f"<test-run {fields}><test-suite>{nodes}</test-suite></test-run>", encoding="utf-8")
         return path
 
+    def write_lifecycle_events(self, events):
+        path = self.directory / "server-lifecycle.jsonl"
+        path.write_text(
+            "".join(json.dumps(event) + "\n" for event in events), encoding="utf-8"
+        )
+        return path
+
+    def write_protocol_events(self):
+        names = (
+            "protocol_trace_started",
+            "enter_map_request_started",
+            "enter_map_response_completed",
+            "change_map_received",
+            "create_my_unit_received",
+        )
+        path = self.directory / "client-protocol-events.jsonl"
+        events = [
+            {
+                "sequence": sequence,
+                "event": name,
+                "timestamp_utc": f"2026-01-01T00:00:00.{sequence:06d}+00:00",
+                "elapsed_ms": float(sequence),
+            }
+            for sequence, name in enumerate(names, start=1)
+        ]
+        path.write_text(
+            "".join(json.dumps(event) + "\n" for event in events), encoding="utf-8"
+        )
+        return path
+
+    def test_accepts_started_server_that_reports_readiness(self):
+        events = [
+            {"event": "server_started", "pid": 42},
+            {"event": "readiness_succeeded", "pid": 42},
+        ]
+        self.assertEqual(run.validate_server_lifecycle_events(
+            self.write_lifecycle_events(events)
+        ), 42)
+
+    def test_reports_server_exit_before_readiness(self):
+        events = [
+            {"event": "server_started", "pid": 42},
+            {"event": "server_exited_before_readiness", "pid": 42, "exit_code": 2},
+        ]
+        with self.assertRaisesRegex(run.RunnerError, "exited before readiness.*exit code 2"):
+            run.validate_server_lifecycle_events(self.write_lifecycle_events(events))
+
+    def test_reports_readiness_timeout(self):
+        events = [
+            {"event": "server_started", "pid": 42},
+            {"event": "readiness_timeout", "pid": 42},
+        ]
+        with self.assertRaisesRegex(run.RunnerError, "readiness timed out"):
+            run.validate_server_lifecycle_events(self.write_lifecycle_events(events))
+
+    def test_rejects_lifecycle_events_out_of_order(self):
+        events = [{"event": "readiness_succeeded", "pid": 42}]
+        with self.assertRaisesRegex(run.RunnerError, "before server_started"):
+            run.validate_server_lifecycle_events(self.write_lifecycle_events(events))
+
+    def test_validates_timestamped_client_protocol_events(self):
+        events_path = self.write_protocol_events()
+        run.validate_client_protocol_events(events_path)
+
+        events = [
+            json.loads(line)
+            for line in events_path.read_text(encoding="utf-8").splitlines()
+        ]
+        events[1]["sequence"] = 1
+        events_path.write_text(
+            "".join(json.dumps(event) + "\n" for event in events), encoding="utf-8"
+        )
+        with self.assertRaisesRegex(run.RunnerError, "Invalid client protocol event"):
+            run.validate_client_protocol_events(events_path)
+
     def test_discovers_only_process_one_udp_binds(self):
         self.write_config("tbserverprocess.json", [
             {"id": 1, "MachineId": 1, "Port": 9001},
@@ -96,6 +171,11 @@ class ServerE2ERunnerTests(unittest.TestCase):
         )
         (self.directory / "server.log").write_text("Server Init Success\n", encoding="utf-8")
         (self.directory / "environment.json").write_text('{"architecture":"arm64"}\n', encoding="utf-8")
+        self.write_lifecycle_events([
+            {"event": "server_started", "pid": 42},
+            {"event": "readiness_succeeded", "pid": 42},
+        ])
+        self.write_protocol_events()
         cases = [("Valid", "Passed"), ("Invalid", "Passed")]
         self.write_report(cases)
         run.validate_run_evidence(self.directory)
@@ -123,6 +203,53 @@ class ServerE2ERunnerTests(unittest.TestCase):
                     self.assertEqual(run.run_e2e("Debug"), codes[-1])
                     self.assertEqual([call.args[2] for call in command.call_args_list],
                                      ["build", "dotnet_test"][:len(codes)])
+
+    def test_preflight_failure_keeps_run_evidence_and_diagnostic(self):
+        results_root = self.directory / "results"
+        with mock.patch.object(run, "RESULTS_ROOT", results_root), \
+                mock.patch.object(
+                    run, "_unity_mathematics_package",
+                    side_effect=run.RunnerError("Unity.Mathematics package unavailable"),
+                ):
+            self.assertEqual(run.run_e2e("Debug"), 1)
+
+        output_directory = next(results_root.iterdir())
+        self.assertIn("Unity.Mathematics package unavailable",
+                      (output_directory / "runner.log").read_text())
+        for name in (
+            "runner.log", "server.log", "environment.json", "server-lifecycle.jsonl",
+            "client-protocol-events.jsonl",
+        ):
+            self.assertTrue((output_directory / name).is_file(), name)
+        self.assertIn('"run_status": "failed"',
+                      (output_directory / "environment.json").read_text())
+
+    def test_final_evidence_failure_is_logged_with_nonzero_result(self):
+        results_root = self.directory / "results"
+        patches = (
+            mock.patch.object(run, "RESULTS_ROOT", results_root),
+            mock.patch.object(run, "_unity_mathematics_package",
+                              return_value=(self.directory, "1.3.3")),
+            mock.patch.object(run, "discover_process_endpoints",
+                              return_value=[run.Endpoint(
+                                  "127.0.0.1", 30300, "Realm.OuterIpOuterPort"
+                              )]),
+            mock.patch.object(run, "check_udp_endpoints"),
+            mock.patch.object(run, "_create_environment"),
+            mock.patch.object(run, "_run_command", side_effect=[0, 0]),
+            mock.patch.object(run, "validate_server_lifecycle_events", return_value=42),
+            mock.patch.object(run, "validate_nunit_report"),
+            mock.patch.object(run, "validate_run_evidence",
+                              side_effect=run.RunnerError("environment proof missing")),
+        )
+        with patches[0], patches[1], patches[2], patches[3], patches[4], \
+                patches[5], patches[6], patches[7], patches[8]:
+            self.assertEqual(run.run_e2e("Debug"), 1)
+
+        output_directory = next(results_root.iterdir())
+        runner_log = (output_directory / "runner.log").read_text()
+        self.assertIn("evidence_validation_error=environment proof missing", runner_log)
+        self.assertIn("evidence_validation_exit_code=1", runner_log)
 
     def test_rejects_stale_report_and_link_to_previous_run(self):
         report = self.write_report([("Valid", "Passed")])
