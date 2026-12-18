@@ -14,6 +14,17 @@ Issues and specs for this repository live in GitHub Issues. Use the `gh` CLI for
 - Represent blocking with GitHub issue dependencies where available. Otherwise, add `Blocked by: #<number>` to the blocked issue body. A ticket is unblocked when all blockers are closed.
 - Issue title/body template, commit message format and the approval format are defined in [Bliss.CommitProtocol.md](workflows/Bliss.CommitProtocol.md); this file keeps the operational rules.
 
+## Wayfinding operations
+
+`/wayfinder` 的 map 与决策票是规划工件，不是实现 ticket（见 [large-task-workflow.md](large-task-workflow.md) 的入口分流）。
+
+- **Map**：带 `wayfinder:map` 标签的 issue，正文使用 `## Destination`、`## Notes`、`## Decisions so far`、`## Not yet specified`、`## Out of scope` 五节。
+- **决策票**：map 的子 issue（GitHub sub-issues；不可用时正文写 `Part of #<map>`），标签恰为 `wayfinder:research`、`wayfinder:prototype`、`wayfinder:grilling`、`wayfinder:task` 之一，不带 triage 标签。
+- **认领**：assignee 即认领，用 `gh issue edit <n> --add-assignee @me`；只有 open 且无 assignee 的子票可领。
+- **阻塞**：用 GitHub issue dependencies 表达，全部 blocker closed 才算 unblocked；原生依赖不可用时在正文写 `Blocked by: #<n>`。
+- **Frontier 查询**：该 map 的 open、unblocked、unassigned 子 issue。用 GitHub API 的 sub-issues 与 issue dependencies 端点交叉过滤（`gh api`）；`gh issue list --state open --label wayfinder:<type>` 只按类型粗筛，不能代替 frontier 判定。
+- **解决一张票**：在该票 comment 写答案并 close，再在 map 的 `## Decisions so far` 下加一行 `[<票标题>](<链接>): <一句话>`；把已可写清的雾从 `## Not yet specified` 变成新子票并接线。
+
 ## Associating implementation commits
 
 When implementing a numbered issue, include its reference (for example, `#123`) in the commit message so GitHub links the pushed commit to the issue. Keep the issue open unless closure is explicitly requested: do not use closing keywords such as `Fixes`, `Closes`, or `Resolves` in commit messages or pull request descriptions.

@@ -1,5 +1,11 @@
 # 大任务工作流（模板 + 切片 + 门禁）
 
+### 入口分流：雾重先 wayfinder
+
+- 若 grill 之后仍看不清目的地或路线，或连规划本身都装不进一个上下文窗口，先走 `/wayfinder`：在 issue tracker 上用 map 与决策票把雾推开。雾散后，把 `Decisions so far` 的裁决折成 `docs/templates/PRD.md` 的 PRD（需要时另落 `docs/templates/design.md` 设计文档或 ADR），再回到本工作流拆票、排 Sprint。
+- 若方向已清楚，只是满足下面「何时算大任务」的任一条件，直接走本工作流，不经过 wayfinder。
+- wayfinder 的 map 与决策票（`wayfinder:*` 标签）是规划工件，不是实现票：不要求 ticket Meta，不走 `check-ticket.sh` 开工前门禁，不排 Sprint，也不进入 meta-audit 门禁。到 PRD 为止；之后新建的实现票一律使用 `docs/templates/ticket.md`。
+
 ### 何时算大任务
 
 grill 之后，满足任一条件即视为大任务：跨 >1 个 Sprint、预计 >5 张 ticket、跨仓库/跨端，或单张 ticket 装不进一个上下文窗口。
@@ -53,6 +59,7 @@ grill 之后，满足任一条件即视为大任务：跨 >1 个 Sprint、预计
 
 ### 豁免与过渡
 
+- wayfinder 的 map 与决策票（`wayfinder:*` 标签）：规划工件，不是实现票，不要求 ticket Meta（见「入口分流」）。
 - 不要求 ticket Meta 的 issue：已关闭、标签 `epic`、`legacy`、`icebox`、`needs-triage`、`ready-for-human`。
 - `docs/workflow/meta-audit.yml` 的 `cutoff` 之前的 issue 只报告不阻断。
 - 旧 issue 补完 Meta 后移除 `legacy` 标签；`legacy` 标签应带到期日。
