@@ -37,7 +37,7 @@
 
 本阶段方案已通过讨论确认。客户端协议模拟组已实现；生产启动与真实 Server 联调及完整入口仍属后续工作。它扩展第一阶段的 EditMode 环境，不改变共享代码由 `Bliss.UnitTest/` 覆盖的边界。
 
-Server 进程内业务集成测试和 .NET 驱动的 Server 端到端测试另见 [Server 测试环境计划](Bliss.ServerTestEnvironmentPlan.md)；两类测试与 Unity 客户端联调互为补充，不相互替代。
+Server 进程内业务集成测试和 .NET 驱动的服务端端到端测试（Server E2E）另见 [Server 测试环境计划](Bliss.ServerTestEnvironmentPlan.md)；两类测试与 Unity 客户端联调互为补充，不相互替代。
 
 ### 测试组织与范围
 

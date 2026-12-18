@@ -39,7 +39,7 @@
 
 ### 切片策略
 
-- 第一张 ticket #55（Sprint 1 tracer bullet）已完成并于 2026-12-16 关闭；Sprint 2 按依赖先完成 #32 Server 真实进程 E2E，再完成 #34 Unity 生产启动真实登录。
+- 第一张 ticket #55（Sprint 1 tracer bullet）已完成并于 2026-12-16 关闭；Sprint 2 按依赖先完成 #32 Server E2E，再完成 #34 Unity 生产启动真实登录。
 - Sprint 2 先在 macOS Apple Silicon 验证功能主路径；#32/#34 的 Windows/Ubuntu 要求不删除，拆为 Sprint 4 的 #98（Windows：#32 与 #34）和 #99（Ubuntu：#32）。
 - Sprint 3 补齐调度、失败/关停和防御性验证；Sprint 4 完成平台证据与性能工作。直接阻塞主流程的问题优先处理。
 - 单张 ticket 目标为一个 agent 上下文窗口，默认 diff 目标 ≤ 300 行，具体以 ticket 确认的上限为准；若首个完整窄路径无法满足，重新讨论切片，不截断端到端行为。
@@ -52,7 +52,7 @@
 | Sprint | 目标 | 包含 ticket | Demo 命令 |
 |---|---|---|---|
 | Sprint 1 | 真实 Server 与 Unity 生产启动链登录（已完成） | #55（closed） | `python3 SpintTest/real-server-login/Sprint-1/run.py --editor "$UNITY_EDITOR"` → #55 收尾记录五份 XML 均 1/1 Passed、runner exit 0，Server 就绪及真实登录屏障日志齐全 |
-| Sprint 2 | 在 macOS Apple Silicon 完成 Server 真实进程登录/进图 E2E 与 Unity 生产登录 | #32 → #34 | `export UNITY_EDITOR="<项目匹配的 Editor 可执行文件>"; dotnet test Bliss.UnitTest/Bliss.ServerE2ETest/Bliss.ServerE2ETest.csproj --configuration Debug && python3 Unity/Tests/run_protocol_playmode_tests.py --editor "$UNITY_EDITOR" && python3 SpintTest/real-server-login/Sprint-2/run.py --editor "$UNITY_EDITOR"` → Server 正常/无效地图路径、协议模拟及真实登录均通过；显式手动运行，不配置 CI |
+| Sprint 2 | 在 macOS Apple Silicon 完成 Server E2E 登录/进图与 Unity 生产登录 | #32 → #34 | `export UNITY_EDITOR="<项目匹配的 Editor 可执行文件>"; dotnet test Bliss.UnitTest/Bliss.ServerE2ETest/Bliss.ServerE2ETest.csproj --configuration Debug && python3 Unity/Tests/run_protocol_playmode_tests.py --editor "$UNITY_EDITOR" && python3 SpintTest/real-server-login/Sprint-2/run.py --editor "$UNITY_EDITOR"` → Server 正常/无效地图路径、协议模拟及真实登录均通过；显式手动运行，不配置 CI |
 | Sprint 3 | 补齐调度、失败/关停和防御性验证 | 待拆分；关联 #31、#33、#50–#53 | 待 Sprint 启动前确定 |
 | Sprint 4 | 完成剩余平台证据与性能工作并逐项验收 #27 | #98（Windows：#32/#34）、#99（Ubuntu：#32）、#48 及相关票 | Windows CMD：`set "UNITY_EDITOR=C:\Program Files\Unity\Hub\Editor\6000.3.6f1\Editor\Unity.exe" && dotnet test Bliss.UnitTest/Bliss.ServerE2ETest/Bliss.ServerE2ETest.csproj --configuration Debug && py -3 Unity/Tests/run_protocol_playmode_tests.py --editor "%UNITY_EDITOR%" && py -3 SpintTest/real-server-login/Sprint-2/run.py --editor "%UNITY_EDITOR%"`；Ubuntu：`dotnet test Bliss.UnitTest/Bliss.ServerE2ETest/Bliss.ServerE2ETest.csproj --configuration Debug` → 分别记录真实平台版本、资源与运行证据；手动运行，不配置 CI |
 
@@ -76,7 +76,7 @@ Sprint 3–4 的其他目标、ticket 和 Demo 仍需各 Sprint 启动前确认�
 ## Acceptance（Epic 级）
 
 - [ ] 真实 Unity 生产启动链连接真实 Server，按 #34 验证登录状态、事件和资源/进程契约。
-- [ ] 真实 Server E2E 按 #32 验证登录、进图和失败路径；保留进程内和协议模拟覆盖。
+- [ ] Server E2E 按 #32 验证登录、进图和失败路径；保留进程内和协议模拟覆盖。
 - [ ] #31、#33、#48 及相关子票的调度、失败、关停、性能与平台要求均按各自验收验证。
 - [ ] 下方原始规范中的全部适用要求及其依赖得到验证；Sprint 1 通过不等于 Epic 完成。
 
@@ -168,11 +168,11 @@ Sprint 3–4 的其他目标、ticket 和 Demo 仍需各 Sprint 启动前确认�
 
 ## Implementation Decisions
 
-- **分阶段**：Unity 首期只实施离线 EditMode；PlayMode 客户端协议模拟与真实联调为后续阶段。Server 进程内、独立 E2E 和 Root 调度分别按方案实施；未来 CI、数据库和多进程拓扑不阻塞首期 EditMode。
+- **分阶段**：Unity 首期只实施离线 EditMode；PlayMode 客户端协议模拟与真实联调为后续阶段。进程内业务集成测试、Server E2E 和 Root 调度分别按方案实施；未来 CI、数据库和多进程拓扑不阻塞首期 EditMode。
 - **Unity EditMode**：沿用 Editor-only 测试程序集及已有测试；新增客户端比较器测试，比较结果仅断言符号。macOS/Windows 命令入口要求显式提供项目匹配的 Editor，默认运行全部 EditMode 测试；保留 Test Runner 操作和使用说明。
 - **PlayMode**：另建一个测试程序集，以分类或过滤提供协议模拟、真实联调及完整顺序入口。模拟组使用轻量测试 bootstrap、真实客户端网络路径和 fake Realm/Gate；真实组加载生产 Init 场景及资源，待可靠就绪后直接调用登录逻辑，不操作登录 UI。两组分别独占 World、使用唯一驱动器并清理各自资源；已有不兼容 World 时失败，不接管。
 - **资源**：真实客户端启动资源由开发者预先准备；预检存在性、记录版本或标识，在可验证时检查兼容性，不能验证时提示开发者确认而不声称匹配。客户端启动失败或超时明确失败。
-- **服务端 E2E**：独立 .NET 8/NUnit 测试工程和显式 `dotnet test` 入口。按 Server 实例封装生命周期；首批使用当前单个 Process 1 配置、完整初始化、真实资源、生产协议/序列化/帧格式及合成账号。每测试组一个实例、组内串行。
+- **Server E2E**：独立 .NET 8/NUnit 测试工程和显式 `dotnet test` 入口。按 Server 实例封装生命周期；首批使用当前单个 Process 1 配置、完整初始化、真实资源、生产协议/序列化/帧格式及合成账号。每测试组一个实例、组内串行。
 - **业务契约**：成功登录后进入有效地图，验证 `G2C_EnterMap` 成功、对应地图切换和自身单位推送；成功响应是迁移完成屏障，推送本身不是。无效 MapId 返回 `ERR_NOT_FOUND_MAP` 且不误报成功。
 - **进程及结果**：启动器构建当前工作区 Server、使用正确的输出与资源布局，预检固定端口，不改写开发配置或终止其他进程。持续采集本次子进程 stdout/stderr；仅从其实时输出识别 `Server Init Success`，同时确认进程存活。该信号仅表示当前配置 Root 全部就绪且启动无致命错误；后续业务仍须实际验证。提前退出、就绪超时、测试失败或缺少有效报告均非零退出。只停止本次子进程，必要时有界等待后强制停止。
 - **产物**：NUnit XML、运行器/Editor 日志及相应 Server 日志写入各测试专属 Git 忽略目录；固定名称、每次清除或覆盖旧结果。保留本次失败诊断，不修改 NLog 开发配置或清理共享日志。验证控制台能捕获就绪信号和重要错误。

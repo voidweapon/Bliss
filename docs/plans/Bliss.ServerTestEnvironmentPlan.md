@@ -5,7 +5,7 @@
 本计划记录已确认的方案，尚未实施。目标是使用进程内业务集成测试和真实 Server 进程端到端测试覆盖业务流程，而不局限于单元测试。
 
 - 进程内测试沿用 `Bliss.UnitTest/Bliss.GameplayIntegrationTest/`，验证多个 Root 与业务组件协作时的内部状态。
-- 新增独立的 Server 端到端测试工程，启动真实 Server 并通过网络驱动业务流程。
+- 新增独立的服务端端到端测试（Server E2E）工程，启动真实 Server 并通过网络驱动业务流程。
 - Unity 客户端 PlayMode 与 Server 的真实联调仍由[客户端测试计划](Bliss.UnityTestEnvironmentPlan.md)负责；本计划的端到端驱动端是 .NET 测试客户端，不替代 Unity 客户端测试。
 
 ## 现有基础与约束
@@ -38,7 +38,7 @@
 - Root 线程启动前完成共享服务注册；运行期间注册表只读，其他共享可变服务逐项审查线程安全。启动或 Root 初始化失败、调度器故障及逃逸出 Root 生命周期或更新边界的未处理异常均须通知进程协调者、有界清理并使 Server 非零退出，不自动降级。已按协议处理的业务错误仍按原业务语义返回。
 - 日志继续写入共享日志文件并附带 Root ID/类型上下文。正确性测试验证线程归属和 DedicatedThread Root 之间的慢 Root 隔离；性能基准用于判断哪些 Root 类型值得显式配置为 DedicatedThread，不设硬阈值或自动切换。
 
-### Server 端到端测试
+### Server E2E
 
 - 新增 `Bliss.UnitTest/Bliss.ServerE2ETest/`，使用 .NET 8、NUnit 和 `dotnet test`。
 - 由 .NET 测试客户端通过生产协议定义、序列化和网络帧格式连接真实 Server。测试客户端不使用 Unity，也不以 fake Server 代替被测 Server。

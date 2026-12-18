@@ -20,7 +20,7 @@
 
 ### 5. Bliss.UnitTest 目录
  - 用途: Unity/Server 工程的单元测试工程
- - Server 真实进程 E2E 入口: `Bliss.UnitTest/Bliss.ServerE2ETest/run.py`
+ - 服务端端到端测试（Server E2E）入口: `Bliss.UnitTest/Bliss.ServerE2ETest/run.py`
 
 ### 6. BlissBenchMark 目录
  - 用途: Unity/Server 工程的性能测试工程
