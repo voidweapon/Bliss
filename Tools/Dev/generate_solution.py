@@ -10,7 +10,7 @@ from pathlib import Path, PurePosixPath
 ROOT = Path(__file__).resolve().parents[2]
 UNITY_SOLUTION = PurePosixPath("Unity/Unity.sln")
 OUTPUT = ROOT / "Bliss.sln"
-EXPECTED_COUNTS = (15, 30)
+EXPECTED_COUNTS = (16, 30)
 CSHARP_PROJECT_TYPE = "{9A19103F-16F7-4668-BE54-9A1E7A4F7556}"
 SOLUTION_FOLDER_TYPE = "{2150E333-8FDC-42A3-9474-1A3956D46DE8}"
 PROJECT_LINE = re.compile(
@@ -21,6 +21,7 @@ PROJECT_FOLDERS = {
     "Bliss.ProjectRule/Bliss.ProjectRule.TestData/Bliss.ProjectRule.TestData.csproj": "Shared/Tests",
     "Bliss.ProjectRule/Bliss.ProjectRule/Bliss.ProjectRule.csproj": "Shared",
     "Bliss.UnitTest/Bliss.GameplayIntegrationTest/Bliss.GameplayIntegrationTest.csproj": "Server/Tests/Integration",
+    "Bliss.UnitTest/Bliss.ServerE2ETest/Bliss.ServerE2ETest.csproj": "Server/Tests/E2E",
     "Bliss.UnitTest/Bliss.UnitTest/Bliss.UnitTest.csproj": "Client/Tests/Unit",
     "BlissBenchMark.Test/BlissBenchMark.Test.csproj": "Benchmarks",
     "BlissBenchMark/BlissBenchmark.csproj": "Benchmarks",

@@ -10,6 +10,7 @@
 | `Bliss.UnitTest/Bliss.UnitTest/Tests/` | `*Tests.cs` 单元测试类 | helper、探针 |
 | `Bliss.UnitTest/Bliss.GameplayIntegrationTest/` | 按主题拆分的 `*Tests.cs` 集成测试类 | helper、共享夹具 |
 | `Bliss.UnitTest/Bliss.GameplayIntegrationTest/Support/` | 夹具基类、helper、探针、观察器、handler | 测试类 |
+| `Bliss.UnitTest/Bliss.ServerE2ETest/` | Server 真实进程 E2E 测试及显式 `run.py` 编排入口 | 通用夹具、运行结果 |
 | `BlissBenchMark/Benchmarks/` | `[Benchmark]` 基准类 | 夹具、CLI |
 | `BlissBenchMark/Support/` | 基准夹具 helper（如 `BenchmarkRootAccess`） | 基准类 |
 | `BlissBenchMark/`（根） | harness 基础设施：`Program`、`BenchmarkCli`、manifest、环境采集、worktree 快照 | 夹具、基准类 |
@@ -61,6 +62,7 @@ Unity 测试目录同样适用以上规则：共享夹具放对应测试目录�
 - 有界等待使用 `pumpUntil` / `completeRootCreation`；不在 `[Test]` / `[UnityTest]` 方法内 `Thread.Sleep` 或裸 `SpinWait.SpinUntil`。
 - 超时使用命名常量（如 `MESSAGE_TEST_TIMEOUT_SECONDS`），不写 `TimeSpan.FromSeconds(3)` 这类字面量。
 - 网络端口使用 `getAvailableUdpPorts`；不硬编码端口。
+- 真实 Server E2E 按生产配置预检实际绑定的 UDP endpoint；不 bind-and-release，也不终止占用者。
 - 不依赖未播种的随机源与 `DateTime.Now`；需要时间语义时使用 `TimeInfo`。
 - 失败断言写明等待条件或超时原因，使失败能定位到夹具、环境或产品。
 

@@ -15,6 +15,7 @@ TRACKED_PROJECTS = [
     "Bliss.ProjectRule/Bliss.ProjectRule.TestData/Bliss.ProjectRule.TestData.csproj",
     "Bliss.ProjectRule/Bliss.ProjectRule/Bliss.ProjectRule.csproj",
     "Bliss.UnitTest/Bliss.GameplayIntegrationTest/Bliss.GameplayIntegrationTest.csproj",
+    "Bliss.UnitTest/Bliss.ServerE2ETest/Bliss.ServerE2ETest.csproj",
     "Bliss.UnitTest/Bliss.UnitTest/Bliss.UnitTest.csproj",
     "BlissBenchMark.Test/BlissBenchMark.Test.csproj",
     "BlissBenchMark/BlissBenchmark.csproj",
@@ -66,6 +67,7 @@ EXPECTED_PROJECT_FOLDERS = {
     "Bliss.ProjectRule/Bliss.ProjectRule.TestData/Bliss.ProjectRule.TestData.csproj": "Shared/Tests",
     "Bliss.ProjectRule/Bliss.ProjectRule/Bliss.ProjectRule.csproj": "Shared",
     "Bliss.UnitTest/Bliss.GameplayIntegrationTest/Bliss.GameplayIntegrationTest.csproj": "Server/Tests/Integration",
+    "Bliss.UnitTest/Bliss.ServerE2ETest/Bliss.ServerE2ETest.csproj": "Server/Tests/E2E",
     "Bliss.UnitTest/Bliss.UnitTest/Bliss.UnitTest.csproj": "Client/Tests/Unit",
     "BlissBenchMark.Test/BlissBenchMark.Test.csproj": "Benchmarks",
     "BlissBenchMark/BlissBenchmark.csproj": "Benchmarks",
@@ -114,6 +116,7 @@ EXPECTED_FOLDER_PARENTS = {
     "Server/ThirdParty": "Server",
     "Server/Tests": "Server",
     "Server/Tests/Integration": "Server/Tests",
+    "Server/Tests/E2E": "Server/Tests",
     "Client": None,
     "Client/Generated": "Client",
     "Client/ThirdParty": "Client",
@@ -225,9 +228,9 @@ class GenerateSolutionTests(unittest.TestCase):
         folder_paths = set(EXPECTED_FOLDER_PARENTS)
         self.assertEqual(set(folders), folder_paths)
         self.assertEqual(set(projects), set(EXPECTED_PROJECT_FOLDERS))
-        self.assertEqual(len(projects), 45)
+        self.assertEqual(len(projects), 46)
         self.assertEqual(len({entry["guid"] for entry in projects.values()} |
-                             {entry["guid"] for entry in folders.values()}), 45 + len(folders))
+                             {entry["guid"] for entry in folders.values()}), 46 + len(folders))
 
         for path, expected_folder in EXPECTED_PROJECT_FOLDERS.items():
             self.assertEqual(nested_projects[projects[path]["guid"]], folder_guids[expected_folder])
@@ -310,7 +313,7 @@ class GenerateSolutionTests(unittest.TestCase):
         self.create_unity_solution(UNITY_PROJECTS[:-1])
         result = self.run_generator()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("found 15 and 29", result.stderr)
+        self.assertIn("found 16 and 29", result.stderr)
         self.assertEqual(output.read_text(encoding="utf-8"), "existing solution\n")
 
     def test_check_rejects_missing_or_stale_aggregate_solution(self):

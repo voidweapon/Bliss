@@ -4,6 +4,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Bliss.UnitTest", "Bliss.Uni
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Bliss.GameplayIntegrationTest", "Bliss.GameplayIntegrationTest\Bliss.GameplayIntegrationTest.csproj", "{1C806D28-E828-4338-92FD-6205C8D2211F}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Bliss.ServerE2ETest", "Bliss.ServerE2ETest\Bliss.ServerE2ETest.csproj", "{D0ED14A6-79E2-47B9-A05E-2F74B2123FE9}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -18,5 +20,9 @@ Global
 		{1C806D28-E828-4338-92FD-6205C8D2211F}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{1C806D28-E828-4338-92FD-6205C8D2211F}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{1C806D28-E828-4338-92FD-6205C8D2211F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D0ED14A6-79E2-47B9-A05E-2F74B2123FE9}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D0ED14A6-79E2-47B9-A05E-2F74B2123FE9}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D0ED14A6-79E2-47B9-A05E-2F74B2123FE9}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D0ED14A6-79E2-47B9-A05E-2F74B2123FE9}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

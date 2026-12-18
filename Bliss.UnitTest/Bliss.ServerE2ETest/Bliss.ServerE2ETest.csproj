@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net8.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <IsPackable>false</IsPackable>
+        <IsTestProject>true</IsTestProject>
+        <RootNamespace>Bliss.ServerE2ETest</RootNamespace>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
+        <PackageReference Include="NUnit" Version="3.14.0" />
+        <PackageReference Include="NUnit3TestAdapter" Version="4.5.0" />
+        <PackageReference Include="NUnitXml.TestLogger" Version="4.0.254" />
+    </ItemGroup>
+    <ItemGroup>
+        <Compile Include="../Support/RootTestHelper.cs" Link="Support/RootTestHelper.cs" />
+        <Compile Include="../../Unity/Assets/Scripts/Logic/Client/InvokeHandler_OnReceiveMessage.cs"
+                 Link="Client/InvokeHandler_OnReceiveMessage.cs" />
+        <ProjectReference Include="../../Server/Logic/Logic.csproj" />
+    </ItemGroup>
+</Project>

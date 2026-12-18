@@ -57,7 +57,9 @@ bash Tools/CodeReview/check-local.sh
 
 ## 真实进程与端到端边界
 
-当前 [Server 测试计划](../../plans/Bliss.ServerTestEnvironmentPlan.md)中的独立 `Bliss.ServerE2ETest` 工程尚未实施，不提供其可运行命令。GameplayIntegration 是进程内测试，不能替代真实进程启动、网络业务或进程退出码验证。
+独立 `Bliss.ServerE2ETest` 通过 `python3 Bliss.UnitTest/Bliss.ServerE2ETest/run.py --configuration Debug` 显式运行：入口先构建 `Server/Server.sln`，再以本次构建的 Process 1 Server 执行 NUnit 组并校验报告和证据。结果写入新的 `Bliss.UnitTest/Bliss.ServerE2ETest/TestResults/` 子目录；当前 Sprint 的真实 E2E 验收平台为 macOS Apple Silicon。GameplayIntegration 是进程内测试，不能替代真实进程启动、网络业务或进程退出码验证。
+
+Runner 拒绝已有的报告路径、符号链接，以及文件时间或 NUnit `start-time` 早于本次测试的报告；不会删除旧结果。
 
 任务确需真实启动时，先确认当前 Server 输出布局、`Bin/` 工作目录、`ServerRes/` 资源和配置端口，再确定启动参数与观察期限。使用本次构建产物；只管理本次启动的子进程，端口冲突明确失败，不关闭其他实例或改写开发配置。以本次实时日志中的就绪信号及对应业务断言为依据，启动失败、提前退出、超时分别记录，不能把“进程存活”当作业务就绪。
 
