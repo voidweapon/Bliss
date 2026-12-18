@@ -112,7 +112,7 @@ Unity\Tests\run_editmode_tests.bat --editor "C:\Program Files\Unity\Hub\Editor\6
 
 ### 后续演进
 
-- **GitHub Actions**：Unity Editor 可在 runner 中以 batchmode 运行；CI 接入暂不属于本阶段。后续需确定 runner 平台、Unity 许可证激活与席位、秘密配置和结果归档，再接入现有工作流。
+- **GitHub Actions**：本 Epic 的 #34 macOS 功能验收与 #98 Windows 平台验收均保持显式手动运行，不新增 CI；Windows runner 可用不代表 Unity 许可证、席位、测试资源和结果归档已准备。若后续确需自动化，另行规划这些边界后再接入工作流。
 - **可并行运行**：为客户端 Realm 地址和 Server 端口增加可配置能力后，再设计动态端口、并发隔离和并行测试。
 - **优雅关闭**：为 Server 增加受控关闭方式后，评估替换运行器对子进程的强制清理兜底。
 - **认证及更多业务流程**：正式登录认证实现后更新测试账号和失败场景；再按需要扩展至进入地图、场景切换及 UI 自动化。
