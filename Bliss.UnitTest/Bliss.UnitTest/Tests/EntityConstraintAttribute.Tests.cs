@@ -5,14 +5,18 @@ namespace Bliss.Tests;
 /// <summary>Verifies the declarative entity constraint contracts.</summary>
 public class EntityConstraintAttributeTests
 {
-    /// <summary>Read and mutation are independent and composable access flags.</summary>
+    private const int READ_ACCESS_VALUE = 1;
+    private const int MUTATE_ACCESS_VALUE = 2;
+    private const int READ_AND_MUTATE_ACCESS_VALUE = 3;
+
+    /// <summary>Read and mutation are independent flags with fixed public numeric values.</summary>
     [Test]
     public void TreeAccessFlagsAreIndependentAndComposable()
     {
         Assert.That(typeof(ETreeAccess).IsDefined(typeof(FlagsAttribute), false), Is.True);
-        Assert.That((int)ETreeAccess.Read, Is.EqualTo(1));
-        Assert.That((int)ETreeAccess.Mutate, Is.EqualTo(2));
-        Assert.That(ETreeAccess.Read | ETreeAccess.Mutate, Is.EqualTo((ETreeAccess)3));
+        Assert.That((int)ETreeAccess.Read, Is.EqualTo(READ_ACCESS_VALUE));
+        Assert.That((int)ETreeAccess.Mutate, Is.EqualTo(MUTATE_ACCESS_VALUE));
+        Assert.That((int)(ETreeAccess.Read | ETreeAccess.Mutate), Is.EqualTo(READ_AND_MUTATE_ACCESS_VALUE));
     }
 
     [ChildOf(typeof(string), typeof(int))]
@@ -20,33 +24,22 @@ public class EntityConstraintAttributeTests
     private class ChildSample { }
     private class ChildDerived : ChildSample { }
 
-    /// <summary>Each ownership declaration retains its own parent types.</summary>
-    [Test]
-    public void ChildDeclarationsPreserveParentTypes()
-    {
-        ChildOfAttribute[] attributes = (ChildOfAttribute[])typeof(ChildSample).GetCustomAttributes(typeof(ChildOfAttribute), false);
-        Assert.That(attributes.Select(attribute => attribute.ParentTypes), Is.EquivalentTo(new[]
-        {
-            new[] { typeof(string), typeof(int) }, new[] { typeof(bool) }
-        }));
-        Assert.That(typeof(ChildOfAttribute).GetConstructor(Type.EmptyTypes), Is.Null);
-    }
-
     [ComponentOf(typeof(string), typeof(int))]
     [ComponentOf(typeof(bool))]
     private class ComponentSample { }
     private class ComponentDerived : ComponentSample { }
 
-    /// <summary>Each component ownership declaration retains its own parent types.</summary>
-    [Test]
-    public void ComponentDeclarationsPreserveParentTypes()
+    /// <summary>Each ownership declaration retains its parent types and requires an explicit parent.</summary>
+    [TestCase(typeof(ChildSample), typeof(ChildOfAttribute))]
+    [TestCase(typeof(ComponentSample), typeof(ComponentOfAttribute))]
+    public void OwnershipDeclarationsPreserveParentTypes(Type sampleType, Type attributeType)
     {
-        ComponentOfAttribute[] attributes = (ComponentOfAttribute[])typeof(ComponentSample).GetCustomAttributes(typeof(ComponentOfAttribute), false);
-        Assert.That(attributes.Select(attribute => attribute.ParentTypes), Is.EquivalentTo(new[]
+        object[] attributes = sampleType.GetCustomAttributes(attributeType, false);
+        Assert.That(attributes.Select(attribute => (Type[])attributeType.GetProperty("ParentTypes")!.GetValue(attribute)!), Is.EquivalentTo(new[]
         {
             new[] { typeof(string), typeof(int) }, new[] { typeof(bool) }
         }));
-        Assert.That(typeof(ComponentOfAttribute).GetConstructor(Type.EmptyTypes), Is.Null);
+        Assert.That(attributeType.GetConstructor(Type.EmptyTypes), Is.Null);
     }
 
     /// <summary>Ownership declarations are inherited with their parent types.</summary>
