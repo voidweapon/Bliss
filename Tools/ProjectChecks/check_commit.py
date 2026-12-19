@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 UNITY_ASSET_PREFIX = "Unity/Assets/"
+UNITY_PACKAGES_PREFIX = "Unity/Packages/"
 
 HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 
@@ -22,6 +23,11 @@ def unquote(path):
     if len(path) >= 2 and path.startswith('"') and path.endswith('"'):
         return path[1:-1].replace("\\t", "\t").replace('\\"', '"').replace("\\\\", "\\")
     return path
+
+
+def is_unity_generated_meta(path):
+    """Return whether path is a Unity-managed .meta under Assets or Packages."""
+    return bool(path) and path.startswith((UNITY_ASSET_PREFIX, UNITY_PACKAGES_PREFIX)) and path.endswith(".meta")
 
 
 def load_patch(arguments):
@@ -88,7 +94,9 @@ def parse_patch(patch):
             continue
         if raw.startswith("+") and not raw.startswith("+++"):
             content = raw[1:]
-            if content.rstrip() != content:
+            # Unity writes a trailing space after empty values in generated .meta
+            # files; that is not authored whitespace and must not fail the gate.
+            if content.rstrip() != content and not is_unity_generated_meta(current_path):
                 findings.append({"level": "error", "path": current_path or "?", "line": new_line,
                                  "message": "trailing whitespace"})
             stripped = content.lstrip()
