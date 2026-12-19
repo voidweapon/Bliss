@@ -1,5 +1,6 @@
 using System.Reflection;
 using Bliss.Core;
+using ET;
 
 namespace Bliss.Tests;
 
@@ -9,6 +10,10 @@ public class EntityParentApiTests
 {
     private const int ROOT_ID = 871;
     private const int ROOT_ZONE = 1;
+    private const long GAMEPLAY_WORLD_ID = 872;
+    private const long GAMEPLAY_WORLD_INSTANCE_ID = 10003;
+    private const int LEVEL_SCENE_ID = 873;
+    private const int LEVEL_SCENE_CONFIG_ID = 874;
     private TypeManager _typeManager;
     private EntitySystemManager _entitySystemManager;
     private Root _root;
@@ -89,6 +94,70 @@ public class EntityParentApiTests
         Assert.That(child.Parent, Is.SameAs(parent));
         Assert.That(grandchild.Parent, Is.SameAs(child));
         Assert.That(parent.GetChild<ProbeEntity>(child.Id), Is.SameAs(child));
+    }
+
+    /// <summary>Rejects a disposed destination without changing the existing parent or scene.</summary>
+    [Test]
+    public void SetParentRejectsDisposedDestinationWithoutChangingRelations()
+    {
+        ProbeEntity originalParent = _root.Scene.AddChild<ProbeEntity>();
+        ProbeEntity child = originalParent.AddChild<ProbeEntity>();
+        IReadOnlyDictionary<long, Entity> originalChildren = originalParent.ReadOnlyChildren;
+        ProbeEntity disposedParent = _root.Scene.AddChild<ProbeEntity>();
+        disposedParent.Dispose();
+
+        Assert.Throws<InvalidOperationException>(() => child.SetParent(disposedParent));
+
+        Assert.That(child.Parent, Is.SameAs(originalParent));
+        Assert.That(originalParent.ReadOnlyChildren, Is.SameAs(originalChildren));
+        Assert.That(originalChildren, Has.Count.EqualTo(1));
+        Assert.That(originalChildren[child.Id], Is.SameAs(child));
+        Assert.That(disposedParent.ReadOnlyChildren, Is.Empty);
+        Assert.That(child.LogicScene, Is.SameAs(_root.Scene));
+    }
+
+    /// <summary>Rejects direct reparenting out of a LevelScene without partially changing either tree.</summary>
+    [Test]
+    public void SetParentRejectsDirectLevelSceneReparentWithoutChangingRelations()
+    {
+        var eventSystem = new EventSystem();
+        eventSystem.Init();
+        eventSystem.Register();
+
+        try
+        {
+            GameplayWorld gameplayWorld = GameplayWorldFactory.Create(
+                _root.Scene,
+                GAMEPLAY_WORLD_ID,
+                GAMEPLAY_WORLD_INSTANCE_ID,
+                nameof(GameplayWorld));
+            LogicScene levelScene = LevelSceneFactory.Create(
+                gameplayWorld,
+                gameplayWorld,
+                LEVEL_SCENE_CONFIG_ID,
+                LEVEL_SCENE_ID,
+                nameof(LEVEL_SCENE_ID)).GetAwaiter().GetResult();
+            ProbeEntity originalParent = levelScene.AddChild<ProbeEntity>();
+            ProbeEntity child = originalParent.AddChild<ProbeEntity>();
+            IReadOnlyDictionary<long, Entity> originalChildren = originalParent.ReadOnlyChildren;
+            IReadOnlyDictionary<long, Entity> worldChildren = gameplayWorld.ReadOnlyChildren;
+
+            Assert.Throws<InvalidOperationException>(() => child.SetParent(gameplayWorld));
+
+            Assert.That(child.Parent, Is.SameAs(originalParent));
+            Assert.That(originalParent.ReadOnlyChildren, Is.SameAs(originalChildren));
+            Assert.That(originalChildren, Has.Count.EqualTo(1));
+            Assert.That(originalChildren[child.Id], Is.SameAs(child));
+            Assert.That(gameplayWorld.ReadOnlyChildren, Is.SameAs(worldChildren));
+            Assert.That(worldChildren[levelScene.Id], Is.SameAs(levelScene));
+            Assert.That(worldChildren, Has.Count.EqualTo(1));
+            Assert.That(worldChildren.Values, Does.Not.Contain(child));
+            Assert.That(child.LogicScene, Is.SameAs(levelScene));
+        }
+        finally
+        {
+            eventSystem.Dispose();
+        }
     }
 
     /// <summary>Provides a concrete entity type for parent API tests.</summary>
