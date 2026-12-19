@@ -365,7 +365,6 @@ namespace Bliss
         protected Entity _parent;
 
         /// <summary>Gets the parent. Use <see cref="SetParent"/> to change it.</summary>
-        /// <summary>Gets the parent. Use <see cref="SetParent"/> to change it.</summary>
         /// <exception cref="InvalidOperationException">The parent is disposed, creates a cycle, or changes LevelScene ownership.</exception>
 #if DOTNET
         [MongoDB.Bson.Serialization.Attributes.BsonIgnore]
