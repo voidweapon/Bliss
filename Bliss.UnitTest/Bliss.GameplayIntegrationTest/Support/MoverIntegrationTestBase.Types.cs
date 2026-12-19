@@ -153,7 +153,7 @@ public abstract partial class MoverIntegrationTestBase
         public void RequestThenChangeWorld(Entity entity, float deltaTime)
         {
             this.Task = GameplaySubtreeMigration.MigrateAsync(entity, this.destination);
-            this.originalWorld.Parent = this.newWorld;
+            this.originalWorld.SetParent(this.newWorld);
             this.source.GetComponent<LevelGameWorldComponent>().GameplayWorld = this.newWorld;
             this.destination.GetComponent<LevelGameWorldComponent>().GameplayWorld = this.newWorld;
         }
@@ -234,7 +234,7 @@ public abstract partial class MoverIntegrationTestBase
         {
             this.Task = GameplaySubtreeMigration.MigrateAsync(entity, this.destination);
             this.SecondTask = GameplaySubtreeMigration.MigrateAsync(this.requiredSecondEntity, this.destination);
-            this.requiredSecondEntity.Parent = entity;
+            this.requiredSecondEntity.SetParent(entity);
         }
 
         /// <summary>Queues three subtrees and changes the later pair from the first completion callback.</summary>
@@ -248,7 +248,7 @@ public abstract partial class MoverIntegrationTestBase
 
         private void overlapPendingSubtrees()
         {
-            this.requiredSecondEntity.Parent = this.requiredThirdEntity;
+            this.requiredSecondEntity.SetParent(this.requiredThirdEntity);
         }
 
         /// <summary>Requests two subtrees and makes the first completion callback throw.</summary>

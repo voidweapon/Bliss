@@ -644,7 +644,7 @@ public class GameplayWorldLifecycleTests
             LevelGameWorldComponent association = scene.GetComponent<LevelGameWorldComponent>();
             if (ParentDuringInitialization != null)
             {
-                scene.Parent = ParentDuringInitialization;
+                scene.SetParent(ParentDuringInitialization);
             }
 
             if (CreateNested && eventInfo.LevelConfigId == ROOT_LEVEL_CONFIG_ID)

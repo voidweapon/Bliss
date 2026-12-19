@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Runtime.CompilerServices;
 using Bliss.Base;
 using Bliss.Id;
@@ -18,6 +19,9 @@ namespace Bliss
     [MemoryPackable(GenerateType.NoGenerate)]
     public partial class Entity : DisposableObject, IPoolableObject
     {
+        private static readonly IReadOnlyDictionary<long, Entity> emptyEntityView =
+            new ReadOnlyDictionary<long, Entity>(new SortedDictionary<long, Entity>());
+
 #if DOTNET
         [MongoDB.Bson.Serialization.Attributes.BsonIgnore]
 #endif
@@ -185,6 +189,13 @@ namespace Bliss
         [MongoDB.Bson.Serialization.Attributes.BsonIgnore]
 #endif
         protected SortedDictionary<long, Entity> _children;
+
+#if DOTNET
+        [MongoDB.Bson.Serialization.Attributes.BsonIgnore]
+#endif
+        [SerializeIgnore]
+        private ReadOnlyDictionary<long, Entity> _readOnlyChildren;
+
         /// <summary>
         /// 孩子节点
         /// key: Entity Id
@@ -200,6 +211,24 @@ namespace Bliss
                 if (_children == null)
                     _children = ObjectPool.Instance.Fetch<SortedDictionary<long, Entity>>();
                 return _children;
+            }
+        }
+
+        /// <summary>Gets a cached read-only view of this entity's child entities.</summary>
+#if DOTNET
+        [MongoDB.Bson.Serialization.Attributes.BsonIgnore]
+#endif
+        [SerializeIgnore]
+        public IReadOnlyDictionary<long, Entity> ReadOnlyChildren
+        {
+            get
+            {
+                if (_children == null)
+                {
+                    return emptyEntityView;
+                }
+
+                return _readOnlyChildren ??= new ReadOnlyDictionary<long, Entity>(_children);
             }
         }
 
@@ -235,14 +264,16 @@ namespace Bliss
             _children.Remove(entity.Id);
             if (_children.Count == 0)
             {
-                ObjectPool.Instance.Recycle(_children);
+                // Exposed views retain the backing dictionary, so do not recycle it into another lifecycle.
+                if (_readOnlyChildren == null) ObjectPool.Instance.Recycle(_children);
+                _readOnlyChildren = null;
                 _children = null;
             }
         }
 
         public Entity AddChild(Entity entity)
         {
-            entity.Parent = this;
+            entity.SetParent(this);
             return entity;
         }
 
@@ -251,7 +282,7 @@ namespace Bliss
         {
             Entity entity = Entity.Create(type, isFromPool);
             entity.Id = Bliss.Id.IdGenerator.Instance.GenerateId();
-            entity.Parent = this;
+            entity.SetParent(this);
             GetEntitySystem().Awake(entity);
             return entity;
         }
@@ -260,7 +291,7 @@ namespace Bliss
         {
             Entity entity = Entity.Create(type, isFromPool);
             entity.Id = id;
-            entity.Parent = this;
+            entity.SetParent(this);
             GetEntitySystem().Awake(entity);
             return entity;
         }
@@ -274,7 +305,7 @@ namespace Bliss
         {
             T entity = (T)Entity.Create(typeof(T), isFromPool);
             entity.Id = Bliss.Id.IdGenerator.Instance.GenerateId();
-            entity.Parent = this;
+            entity.SetParent(this);
             GetEntitySystem().Awake<TArg>(entity, arg);
             return entity;
         }
@@ -288,7 +319,7 @@ namespace Bliss
         {
             T entity = (T)Entity.Create(typeof(T), isFromPool);
             entity.Id = id;
-            entity.Parent = this;
+            entity.SetParent(this);
             GetEntitySystem().Awake<TArg>(entity, arg);
             return entity;
         }
@@ -333,8 +364,9 @@ namespace Bliss
 #endif
         protected Entity _parent;
 
-        /// <summary>Gets or sets the parent without creating a cycle or bypassing LevelScene migration.</summary>
-        /// <exception cref="InvalidOperationException">The destination creates a cycle or changes LevelScene ownership.</exception>
+        /// <summary>Gets the parent. Use <see cref="SetParent"/> to change it.</summary>
+        /// <summary>Gets the parent. Use <see cref="SetParent"/> to change it.</summary>
+        /// <exception cref="InvalidOperationException">The parent is disposed, creates a cycle, or changes LevelScene ownership.</exception>
 #if DOTNET
         [MongoDB.Bson.Serialization.Attributes.BsonIgnore]
 #endif
@@ -345,35 +377,44 @@ namespace Bliss
             {
                 return _parent;
             }
-            set
+            internal set
             {
-                CheckParentValue(value);
-                validateLevelSceneReparent(value);
+                SetParent(value);
+            }
+        }
 
-                if (_parent != null)
+        /// <summary>Sets this entity's parent while enforcing tree and LevelScene migration constraints.</summary>
+        /// <param name="parent">The non-null destination parent.</param>
+        /// <exception cref="Exception">The parent is null, is this entity, or has no logic scene.</exception>
+        /// <exception cref="InvalidOperationException">The parent is disposed, creates a cycle, or changes LevelScene ownership.</exception>
+        public void SetParent(Entity parent)
+        {
+            CheckParentValue(parent);
+            validateLevelSceneReparent(parent);
+
+            if (_parent != null)
+            {
+                // parent相同，不设置
+                if (_parent == parent)
                 {
-                    // parent相同，不设置
-                    if (_parent == value)
-                    {
-                        Log.Error($"重复设置了Parent: {GetType().FullName} parent: {_parent.GetType().FullName}");
-                        return;
-                    }
-                    
-                    _parent.RemoveFromChildren(this);
+                    Log.Error($"重复设置了Parent: {GetType().FullName} parent: {_parent.GetType().FullName}");
+                    return;
                 }
-                
-                _parent = value;
-                IsComponent = false;
-                _parent.AddToChildren(this);
-                
-                if (this is ILogicScene logicScene)
-                {
-                    LogicScene = logicScene;
-                }
-                else
-                {
-                    LogicScene = _parent.LogicScene;
-                }
+
+                _parent.RemoveFromChildren(this);
+            }
+
+            _parent = parent;
+            IsComponent = false;
+            _parent.AddToChildren(this);
+
+            if (this is ILogicScene logicScene)
+            {
+                LogicScene = logicScene;
+            }
+            else
+            {
+                LogicScene = _parent.LogicScene;
             }
         }
 
@@ -424,6 +465,13 @@ namespace Bliss
         [MongoDB.Bson.Serialization.Attributes.BsonIgnore]
 #endif
         protected SortedDictionary<long, Entity> _components;
+
+#if DOTNET
+        [MongoDB.Bson.Serialization.Attributes.BsonIgnore]
+#endif
+        [SerializeIgnore]
+        private ReadOnlyDictionary<long, Entity> _readOnlyComponents;
+
         /// <summary>
         /// Entity的组件
         /// </summary>
@@ -438,6 +486,24 @@ namespace Bliss
                 if (_components == null)
                     _components = ObjectPool.Instance.Fetch<SortedDictionary<long, Entity>>();
                 return _components;
+            }
+        }
+
+        /// <summary>Gets a cached read-only view of this entity's components.</summary>
+#if DOTNET
+        [MongoDB.Bson.Serialization.Attributes.BsonIgnore]
+#endif
+        [SerializeIgnore]
+        public IReadOnlyDictionary<long, Entity> ReadOnlyComponents
+        {
+            get
+            {
+                if (_components == null)
+                {
+                    return emptyEntityView;
+                }
+
+                return _readOnlyComponents ??= new ReadOnlyDictionary<long, Entity>(_components);
             }
         }
 
@@ -474,7 +540,8 @@ namespace Bliss
             _components.Remove(GetLongHashCode(component.GetType()));
             if (_components.Count == 0)
             {
-                ObjectPool.Instance.Recycle(_components);
+                if (_readOnlyComponents == null) ObjectPool.Instance.Recycle(_components);
+                _readOnlyComponents = null;
                 _components = null;
             }
         }
@@ -769,8 +836,10 @@ namespace Bliss
                 {
                     child.Dispose();
                 }
+
                 _children.Clear();
-                ObjectPool.Instance.Recycle(_children);
+                if (_readOnlyChildren == null) ObjectPool.Instance.Recycle(_children);
+                _readOnlyChildren = null;
                 _children = null;
             }
 
@@ -780,8 +849,10 @@ namespace Bliss
                 {
                     component.Dispose();
                 }
+
                 _components.Clear();
-                ObjectPool.Instance.Recycle(_components);
+                if (_readOnlyComponents == null) ObjectPool.Instance.Recycle(_components);
+                _readOnlyComponents = null;
                 _components = null;
             }
 

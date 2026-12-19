@@ -650,8 +650,8 @@ internal static class ProtocolLoginFixture
                         login.OnCompleted(() =>
                         {
                             network.RemoveChild(secondSession.Id);
-                            Assert.Throws<InvalidOperationException>(() => otherChild.Parent = network);
-                            Assert.Throws<InvalidOperationException>(() => secondSession.Parent = clientScene);
+                            Assert.Throws<InvalidOperationException>(() => otherChild.SetParent(network));
+                            Assert.Throws<InvalidOperationException>(() => secondSession.SetParent(clientScene));
                         });
                     }
                     clientScene.RemoveComponent<NetworkComponent>();
