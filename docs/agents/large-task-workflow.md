@@ -1,5 +1,9 @@
 # 大任务工作流（模板 + 切片 + 门禁）
 
+### 适用范围
+
+本工作流（含 PRD/ticket 模板、ticket Meta、Sprint 与 `check-ticket.sh` 门禁）只适用于通过「何时算大任务」判定的大任务及其 ticket。普通 bug、chore、文档改进、审查 follow-up 等普通 issue 不走本工作流：不要求 ticket Meta，不跑 `check-ticket.sh`，不排 Sprint；按 [issue-tracker.md](issue-tracker.md) 的通用 issue 流程执行。Gate A/B 不是大任务专属，普通 issue 需要时也可以使用。
+
 ### 入口分流：雾重先 wayfinder
 
 - 若 grill 之后仍看不清目的地或路线，或连规划本身都装不进一个上下文窗口，先走 `/wayfinder`：在 issue tracker 上用 map 与决策票把雾推开。雾散后，把 `Decisions so far` 的裁决折成 `docs/templates/PRD.md` 的 PRD（需要时另落 `docs/templates/design.md` 设计文档或 ADR），再回到本工作流拆票、排 Sprint。
@@ -60,7 +64,7 @@ grill 之后，满足任一条件即视为大任务：跨 >1 个 Sprint、预计
 ### 豁免与过渡
 
 - wayfinder 的 map 与决策票（`wayfinder:*` 标签）：规划工件，不是实现票，不要求 ticket Meta（见「入口分流」）。
-- 不要求 ticket Meta 的 issue：已关闭、标签 `epic`、`legacy`、`icebox`、`needs-triage`、`ready-for-human`。
+- 不要求 ticket Meta 的 issue：已关闭、标签 `epic`、`legacy`、`icebox`、`needs-triage`、`ready-for-human`、`follow-up`（普通 issue，不是大任务 ticket）。
 - `docs/workflow/meta-audit.yml` 的 `cutoff` 之前的 issue 只报告不阻断。
 - 旧 issue 补完 Meta 后移除 `legacy` 标签；`legacy` 标签应带到期日。
 - 每周回填数量见配置 `backfill_batch`，优先处理仍有执行意图的 open issue。

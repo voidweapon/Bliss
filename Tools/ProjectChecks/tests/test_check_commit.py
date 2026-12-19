@@ -65,6 +65,46 @@ class CheckCommitTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("trailing whitespace", result.stdout)
 
+    def test_unity_asset_meta_trailing_whitespace_passes(self):
+        patch = (
+            "diff --git a/Unity/Assets/Foo.cs.meta b/Unity/Assets/Foo.cs.meta\n"
+            "index 1111111..2222222 100644\n"
+            "--- a/Unity/Assets/Foo.cs.meta\n"
+            "+++ b/Unity/Assets/Foo.cs.meta\n"
+            "@@ -1 +1,2 @@\n"
+            " fileFormatVersion: 2\n"
+            "+  assetBundleName: \n"
+        )
+        result = self.run_check(patch)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_non_asset_meta_trailing_whitespace_still_fails(self):
+        patch = (
+            "diff --git a/docs/Foo.meta b/docs/Foo.meta\n"
+            "index 1111111..2222222 100644\n"
+            "--- a/docs/Foo.meta\n"
+            "+++ b/docs/Foo.meta\n"
+            "@@ -1 +1,2 @@\n"
+            " fileFormatVersion: 2\n"
+            "+  assetBundleName: \n"
+        )
+        result = self.run_check(patch)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("trailing whitespace", result.stdout)
+
+    def test_unity_package_meta_trailing_whitespace_passes(self):
+        patch = (
+            "diff --git a/Unity/Packages/Pkg/Editor/Foo.cs.meta b/Unity/Packages/Pkg/Editor/Foo.cs.meta\n"
+            "index 1111111..2222222 100644\n"
+            "--- a/Unity/Packages/Pkg/Editor/Foo.cs.meta\n"
+            "+++ b/Unity/Packages/Pkg/Editor/Foo.cs.meta\n"
+            "@@ -1 +1,2 @@\n"
+            " fileFormatVersion: 2\n"
+            "+  assetBundleName: \n"
+        )
+        result = self.run_check(patch)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_conflict_marker_fails(self):
         patch = (
             "diff --git a/src/App.cs b/src/App.cs\n"

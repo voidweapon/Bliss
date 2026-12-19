@@ -53,6 +53,14 @@ unity run "$PWD/Unity" --timeout 600 \
 
 上例是 macOS / Linux 的日志路径；Windows 使用仓库外的可写路径。并行会话为日志选择各自的路径。批处理退出后没有实时控制台可查询，以本次 Editor 日志为依据，不把“未读取实时控制台”表述为 CLI 不具备该能力。
 
+### 隔离 worktree 的预检
+
+在 `git worktree` 建立的独立工作副本中，`Unity/` 是另一条绝对项目路径，主工作区已打开的 Editor 不会注册到这个路径下。`unity status --project-path "$PWD/Unity"` 返回 `STATUS_NO_INSTANCES` 时，先用 `unity editors running --format json` 确认；若确实没有 Editor 为这个 worktree 的工程运行，不要把该结果当作环境故障，也不要把 `--project-path` 指向主工作区的 `Unity/`。
+
+- 默认按上一节「没有 Editor 占用工程」运行 `unity run "$PWD/Unity" ...`。首次会为该 worktree 导入 `Library`，用 600 秒超时，并把日志写到各 worker 独有的仓库外路径。`unity run` 的返回和日志作为本次 Unity 编译证据；它不会留下可连接的 Editor，也不证明 PlayMode、Player 或运行时行为。
+- 只有票面验收明确要求 `unity recompile` 时，才在这个 worktree 用项目匹配版本的 Editor 单独打开工程：`unity open "$PWD/Unity" --until-ready --timeout 600`；随后用 `unity status --project-path "$PWD/Unity" --format json` 确认实例出现，再执行 `unity recompile`。每个 worktree 各占一个 Editor 实例，不要重复启动同一个工程，也不要关闭或抢占他人的 Editor。
+- Editor 未安装、许可不可用或 `unity run` 超时：按票面把对应验收记为 blocked/unverified 并写明实际原因；不要用 dotnet 构建替代 Unity 编译。
+
 ## 客户端测试入口
 
 使用 Python 3.8 及以上版本，显式传入与项目版本匹配的 Editor **可执行文件**，不是 `.app` 目录。以下为 macOS 示例，替换为本机安装位置；Windows 调用方式见 [客户端测试计划](../../plans/Bliss.UnityTestEnvironmentPlan.md)。
