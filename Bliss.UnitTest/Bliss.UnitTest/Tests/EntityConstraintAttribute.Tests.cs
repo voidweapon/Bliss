@@ -18,6 +18,7 @@ public class EntityConstraintAttributeTests
     [ChildOf(typeof(string), typeof(int))]
     [ChildOf(typeof(bool))]
     private class ChildSample { }
+    private class ChildDerived : ChildSample { }
 
     /// <summary>Each ownership declaration retains its own parent types.</summary>
     [Test]
@@ -34,6 +35,7 @@ public class EntityConstraintAttributeTests
     [ComponentOf(typeof(string), typeof(int))]
     [ComponentOf(typeof(bool))]
     private class ComponentSample { }
+    private class ComponentDerived : ComponentSample { }
 
     /// <summary>Each component ownership declaration retains its own parent types.</summary>
     [Test]
@@ -45,6 +47,16 @@ public class EntityConstraintAttributeTests
             new[] { typeof(string), typeof(int) }, new[] { typeof(bool) }
         }));
         Assert.That(typeof(ComponentOfAttribute).GetConstructor(Type.EmptyTypes), Is.Null);
+    }
+
+    /// <summary>Ownership declarations are inherited with their parent types.</summary>
+    [TestCase(typeof(ChildDerived), typeof(ChildOfAttribute))]
+    [TestCase(typeof(ComponentDerived), typeof(ComponentOfAttribute))]
+    public void OwnershipDeclarationsAreInherited(Type derivedType, Type attributeType)
+    {
+        object[] attributes = derivedType.GetCustomAttributes(attributeType, true);
+        Assert.That(attributes.Select(attribute => (Type[])attributeType.GetProperty("ParentTypes")!.GetValue(attribute)!),
+            Is.EquivalentTo(new[] { new[] { typeof(string), typeof(int) }, new[] { typeof(bool) } }));
     }
 
     [ParentAccess(ETreeAccess.Read, typeof(string), typeof(int))]
@@ -61,12 +73,14 @@ public class EntityConstraintAttributeTests
         Assert.That(attributes.Single(attribute => attribute.Access == ETreeAccess.Mutate).Callers, Is.Empty);
     }
 
+    [ParentAccess(ETreeAccess.Read, typeof(string))]
     [ChildrenAccess(ETreeAccess.Read, typeof(string))]
     [ComponentAccess(ETreeAccess.Read, typeof(string))]
     [SceneContextAccess(ETreeAccess.Read, typeof(string))]
     private interface IAccessSample { }
 
     /// <summary>Each relationship exposes its declared callers on interfaces.</summary>
+    [TestCase(typeof(ParentAccessAttribute))]
     [TestCase(typeof(ChildrenAccessAttribute))]
     [TestCase(typeof(ComponentAccessAttribute))]
     [TestCase(typeof(SceneContextAccessAttribute))]
@@ -87,8 +101,6 @@ public class EntityConstraintAttributeTests
     private class AccessBase { }
     private class AccessDerived : AccessBase { }
     private class Unannotated { }
-    [ParentAccess(ETreeAccess.Read)]
-    private interface IParentSample { }
     private class InterfaceImplementation : IAccessSample { }
 
     /// <summary>Each relationship supports inherited, repeatable class declarations and empty callers.</summary>
