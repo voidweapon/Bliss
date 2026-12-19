@@ -147,7 +147,7 @@ public sealed class MoverMigrationTests : MoverIntegrationTestBase
         TestCargo child = parent.AddChild<TestCargo>();
         try
         {
-            Assert.Throws<InvalidOperationException>(() => parent.Parent = child);
+            Assert.Throws<InvalidOperationException>(() => parent.SetParent(child));
             Assert.That(parent.Parent, Is.SameAs(this.level));
             Assert.That(child.Parent, Is.SameAs(parent));
         }
@@ -155,7 +155,7 @@ public sealed class MoverMigrationTests : MoverIntegrationTestBase
         {
             if (ReferenceEquals(parent.Parent, child))
             {
-                parent.Parent = this.level;
+                parent.SetParent(this.level);
             }
         }
     }
@@ -516,7 +516,7 @@ public sealed class MoverMigrationTests : MoverIntegrationTestBase
             this.level, this.world, DESTINATION_LEVEL_ID, DESTINATION_LEVEL_ID, nameof(DESTINATION_LEVEL_ID))
             .GetAwaiter().GetResult();
 
-        Assert.Throws<InvalidOperationException>(() => nested.Parent = this.world);
+        Assert.Throws<InvalidOperationException>(() => nested.SetParent(this.world));
         Assert.That(nested.Parent, Is.SameAs(this.level));
     }
 
