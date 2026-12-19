@@ -29,6 +29,68 @@ public class EntityConstraintAttributeTests
     private class ComponentSample { }
     private class ComponentDerived : ComponentSample { }
 
+    [ChildOf(typeof(string), null)]
+    private class NullParamsAttributeSyntaxFixture { }
+
+    /// <summary>Ownership declarations reject null required and optional type arguments.</summary>
+    [Test]
+    public void OwnershipConstructorsRejectNullTypes()
+    {
+        Assert.Throws<ArgumentNullException>(() => new ChildOfAttribute(null!));
+        Assert.Throws<ArgumentNullException>(() => new ComponentOfAttribute(null!));
+        Assert.Throws<ArgumentNullException>(() => new ChildOfAttribute(typeof(string), (Type[])null!));
+        Assert.Throws<ArgumentNullException>(() => new ComponentOfAttribute(typeof(string), (Type[])null!));
+
+        Type[] nullParentTypes = { null! };
+        Assert.Throws<ArgumentException>(() => new ChildOfAttribute(typeof(string), nullParentTypes));
+        Assert.Throws<ArgumentException>(() => new ComponentOfAttribute(typeof(string), nullParentTypes));
+    }
+
+    /// <summary>Access declarations reject null caller arrays and entries.</summary>
+    [Test]
+    public void AccessConstructorsRejectNullCallers()
+    {
+        Type[] nullCallers = null!;
+        Type[] nullCallerEntry = { null! };
+
+        Assert.Throws<ArgumentNullException>(() => new ParentAccessAttribute(ETreeAccess.Read, nullCallers));
+        Assert.Throws<ArgumentNullException>(() => new ChildrenAccessAttribute(ETreeAccess.Read, nullCallers));
+        Assert.Throws<ArgumentNullException>(() => new ComponentAccessAttribute(ETreeAccess.Read, nullCallers));
+        Assert.Throws<ArgumentNullException>(() => new SceneContextAccessAttribute(ETreeAccess.Read, nullCallers));
+        Assert.Throws<ArgumentException>(() => new ParentAccessAttribute(ETreeAccess.Read, nullCallerEntry));
+        Assert.Throws<ArgumentException>(() => new ChildrenAccessAttribute(ETreeAccess.Read, nullCallerEntry));
+        Assert.Throws<ArgumentException>(() => new ComponentAccessAttribute(ETreeAccess.Read, nullCallerEntry));
+        Assert.Throws<ArgumentException>(() => new SceneContextAccessAttribute(ETreeAccess.Read, nullCallerEntry));
+    }
+
+    /// <summary>Omitting optional caller lists remains an empty declaration.</summary>
+    [Test]
+    public void AccessConstructorsAllowOmittedCallers()
+    {
+        Assert.That(new ParentAccessAttribute(ETreeAccess.Read).Callers, Is.Empty);
+        Assert.That(new ChildrenAccessAttribute(ETreeAccess.Read).Callers, Is.Empty);
+        Assert.That(new ComponentAccessAttribute(ETreeAccess.Read).Callers, Is.Empty);
+        Assert.That(new SceneContextAccessAttribute(ETreeAccess.Read).Callers, Is.Empty);
+    }
+
+    /// <summary>Access declarations retain their construction-time caller list when the input changes.</summary>
+    [Test]
+    public void AccessConstructorsSnapshotCallerArrays()
+    {
+        Type[] callers = { typeof(string) };
+        ParentAccessAttribute parentAccess = new(ETreeAccess.Read, callers);
+        ChildrenAccessAttribute childrenAccess = new(ETreeAccess.Read, callers);
+        ComponentAccessAttribute componentAccess = new(ETreeAccess.Read, callers);
+        SceneContextAccessAttribute sceneContextAccess = new(ETreeAccess.Read, callers);
+
+        callers[0] = typeof(int);
+
+        Assert.That(parentAccess.Callers, Is.EqualTo(new[] { typeof(string) }));
+        Assert.That(childrenAccess.Callers, Is.EqualTo(new[] { typeof(string) }));
+        Assert.That(componentAccess.Callers, Is.EqualTo(new[] { typeof(string) }));
+        Assert.That(sceneContextAccess.Callers, Is.EqualTo(new[] { typeof(string) }));
+    }
+
     /// <summary>Each ownership declaration retains its parent types and requires an explicit parent.</summary>
     [TestCase(typeof(ChildSample), typeof(ChildOfAttribute))]
     [TestCase(typeof(ComponentSample), typeof(ComponentOfAttribute))]
