@@ -2,6 +2,12 @@
 
 Issues and specs for this repository live in GitHub Issues. Use the `gh` CLI for issue operations; infer the repository from `git remote -v`.
 
+## 普通 issue 与大任务 ticket
+
+本文的通用 issue 流程适用于所有 issue：acceptance map、验证计划、预算/检查点、completion gate 和提交批准等要求都在本文。需要时可按需使用外部 Gate A/B；Gate A/B 不是大任务专属。
+
+只有通过 [large-task-workflow.md](large-task-workflow.md)「何时算大任务」判定、从大任务拆出的条目才是 ticket。只有 ticket 需要 `docs/templates/ticket.md` 的 Meta（Sprint、Part of、Blocked by、Design、Slice、Write scope）、`check-ticket.sh` 门禁和 Sprint 节奏。普通 bug、chore、文档改进、审查 follow-up 等普通 issue 不要求 ticket Meta、不跑 `check-ticket.sh`、不排 Sprint；`check-ticket.sh --all` 按 `docs/workflow/meta-audit.yml` 的 `follow-up` 标签豁免。
+
 ## Conventions
 
 - Create an issue with `gh issue create --title "..." --body "..."`. Use a heredoc for multi-line bodies.
