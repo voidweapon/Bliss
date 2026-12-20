@@ -13,8 +13,8 @@ required_fields: [Sprint, Part of, Acceptance, Write scope]
 # 命中任一标签即豁免（小写比较），连缺失都不报告。
 # epic 是 PRD/Feature，不走 ticket Meta；legacy 用于显式豁免的旧票。
 # wayfinder 的 map 与决策票是规划工件，不是实现 ticket。
-# follow-up 是普通 issue（不是大任务 ticket），不参与 ticket Meta 审计。
-exempt_labels: [legacy, icebox, needs-triage, ready-for-human, epic, "wayfinder:map", "wayfinder:research", "wayfinder:prototype", "wayfinder:grilling", "wayfinder:task", "follow-up"]
+# follow-up / evaluation 是普通 issue（不是大任务 ticket），不参与 ticket Meta 审计。
+exempt_labels: [legacy, icebox, needs-triage, ready-for-human, epic, "wayfinder:map", "wayfinder:research", "wayfinder:prototype", "wayfinder:grilling", "wayfinder:task", "follow-up", "evaluation"]
 
 # 只审计 open 的 issue。
 only_open: true
