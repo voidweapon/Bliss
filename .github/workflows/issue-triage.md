@@ -25,6 +25,9 @@ permissions:
 concurrency:
   job-discriminator: ${{ github.event.issue.number || github.run_id }}
 
+# triage 通过 GitHub 工具按需读取仓库，不需要签出整个仓库。
+checkout: false
+
 safe-outputs:
   add-labels:
     allowed:

@@ -62,6 +62,13 @@ triage 会在 open 与 closed issue 中搜索候选。只有确认是**同一个
 并在报告中写出 canonical issue。相关但不是重复的 issue 只在「相关 issue」中列出，不加 `duplicate`。
 自动化流程不会关闭重复 issue；是否关闭由维护者决定。
 
+## 实现要点
+
+- 工作流设置 `checkout: false`：triage 通过 GitHub 工具（`get_file_contents`、`search_code` 等）按需读取仓库，不需要签出整个仓库。
+- activation 仍会读取 workflow 源码和 `.github` 配置用于校验。
+- `gh aw compile` 会把 `github/gh-aw-actions/setup` 等 action 固定到具体 SHA；`.github/aw/actions-lock.json` 是编译器的 action pin 缓存，需要一起提交。
+- 首次 smoke test（run 50595567600）曾因 wasm/editor 编译产物缺少 `# gh-aw-metadata` 头而触发 `E009 CONFIG_HASH_MISMATCH`；请使用官方 `gh aw compile` 生成并提交 lock 文件。
+
 ## 维护
 
 - 修改 `.github/workflows/issue-triage.md` 的 frontmatter 或提示词后，重新生成 lock 文件：
