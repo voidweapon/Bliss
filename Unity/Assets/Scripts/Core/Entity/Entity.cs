@@ -215,6 +215,12 @@ namespace Bliss
         }
 
         /// <summary>Gets a cached read-only view of this entity's child entities.</summary>
+        /// <remarks>
+        /// When there is no child storage, the shared empty view does not track later storage.
+        /// Otherwise, the view tracks its backing dictionary. When that storage is released,
+        /// the dictionary is cleared and the view stays attached to it, not to later storage,
+        /// including after the entity is reused.
+        /// </remarks>
 #if DOTNET
         [MongoDB.Bson.Serialization.Attributes.BsonIgnore]
 #endif
@@ -264,7 +270,7 @@ namespace Bliss
             _children.Remove(entity.Id);
             if (_children.Count == 0)
             {
-                // Exposed views retain the backing dictionary, so do not recycle it into another lifecycle.
+                // Exposed read-only views retain this empty dictionary, so it must not be recycled.
                 if (_readOnlyChildren == null) ObjectPool.Instance.Recycle(_children);
                 _readOnlyChildren = null;
                 _children = null;
@@ -489,6 +495,12 @@ namespace Bliss
         }
 
         /// <summary>Gets a cached read-only view of this entity's components.</summary>
+        /// <remarks>
+        /// When there is no component storage, the shared empty view does not track later storage.
+        /// Otherwise, the view tracks its backing dictionary. When that storage is released,
+        /// the dictionary is cleared and the view stays attached to it, not to later storage,
+        /// including after the entity is reused.
+        /// </remarks>
 #if DOTNET
         [MongoDB.Bson.Serialization.Attributes.BsonIgnore]
 #endif
@@ -539,6 +551,7 @@ namespace Bliss
             _components.Remove(GetLongHashCode(component.GetType()));
             if (_components.Count == 0)
             {
+                // Exposed read-only views retain this empty dictionary, so it must not be recycled.
                 if (_readOnlyComponents == null) ObjectPool.Instance.Recycle(_components);
                 _readOnlyComponents = null;
                 _components = null;
@@ -837,6 +850,7 @@ namespace Bliss
                 }
 
                 _children.Clear();
+                // Exposed read-only views retain this cleared dictionary, so it must not be recycled.
                 if (_readOnlyChildren == null) ObjectPool.Instance.Recycle(_children);
                 _readOnlyChildren = null;
                 _children = null;
@@ -850,6 +864,7 @@ namespace Bliss
                 }
 
                 _components.Clear();
+                // Exposed read-only views retain this cleared dictionary, so it must not be recycled.
                 if (_readOnlyComponents == null) ObjectPool.Instance.Recycle(_components);
                 _readOnlyComponents = null;
                 _components = null;
