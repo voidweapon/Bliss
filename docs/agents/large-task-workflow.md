@@ -64,7 +64,7 @@ grill 之后，满足任一条件即视为大任务：跨 >1 个 Sprint、预计
 ### 豁免与过渡
 
 - wayfinder 的 map 与决策票（`wayfinder:*` 标签）：规划工件，不是实现票，不要求 ticket Meta（见「入口分流」）。
-- 不要求 ticket Meta 的 issue：已关闭、标签 `epic`、`legacy`、`icebox`、`needs-triage`、`ready-for-human`、`follow-up`（普通 issue，不是大任务 ticket）。
+- 不要求 ticket Meta 的 issue：已关闭、标签 `epic`、`legacy`、`icebox`、`needs-triage`、`ready-for-human`、`follow-up`、`evaluation`（普通 issue，不是大任务 ticket）。
 - `docs/workflow/meta-audit.yml` 的 `cutoff` 之前的 issue 只报告不阻断。
 - 旧 issue 补完 Meta 后移除 `legacy` 标签；`legacy` 标签应带到期日。
 - 每周回填数量见配置 `backfill_batch`，优先处理仍有执行意图的 open issue。
