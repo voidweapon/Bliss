@@ -24,14 +24,14 @@ public class EntityParentApiTests
     public void SetUp()
     {
         (_typeManager, _entitySystemManager, _root) =
-            EntityViewTestFixture.create(ROOT_ID, ROOT_ZONE, nameof(EntityParentApiTests));
+            EntityViewTestHelper.create(ROOT_ID, ROOT_ZONE, nameof(EntityParentApiTests));
     }
 
     /// <summary>Releases the root and registries after each test.</summary>
     [TearDown]
     public void TearDown()
     {
-        EntityViewTestFixture.dispose(_root, _entitySystemManager, _typeManager);
+        EntityViewTestHelper.dispose(_root, _entitySystemManager, _typeManager);
     }
 
     /// <summary>Verifies that Parent remains readable while writes use the assembly-scoped setter.</summary>

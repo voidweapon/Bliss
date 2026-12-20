@@ -13,6 +13,8 @@ public class EntityReadOnlyViewBenchmarkTests
 {
     private const string CHILD_PROCESS_ENVIRONMENT = "BLISS_ISSUE129_TEST_CHILD";
     private const int CHILD_PROCESS_TIMEOUT_MILLISECONDS = 60000;
+    private const int ENABLE_INFO_LOG_LEVEL = 1;
+    private const string VSTEST_ENGLISH_LOCALE_ID = "1033";
 
     /// <summary>A child benchmark test cannot replace the caller's registry or clear its pool.</summary>
     [Test]
@@ -39,6 +41,7 @@ public class EntityReadOnlyViewBenchmarkTests
     }
 
     /// <summary>A Root setup failure releases the registries installed by either benchmark.</summary>
+    /// <param name="lifecycle">Whether to initialize the lifecycle benchmark.</param>
     [TestCase(false)]
     [TestCase(true)]
     public void FailedRootSetupReleasesRegistries(bool lifecycle)
@@ -48,7 +51,7 @@ public class EntityReadOnlyViewBenchmarkTests
         int previousLevel = Log.LogLevel;
         ILogger failingLogger = new ThrowOnInfoLogger();
         Log.Logger = failingLogger;
-        Log.LogLevel = 1;
+        Log.LogLevel = ENABLE_INFO_LOG_LEVEL;
         try
         {
             if (lifecycle)
@@ -104,6 +107,7 @@ public class EntityReadOnlyViewBenchmarkTests
     }
 
     /// <summary>Empty-view validation detects a skipped read and accepts the measured batch.</summary>
+    /// <param name="relation">The relation whose empty view is measured.</param>
     [TestCase(EntityReadOnlyViewBenchmark.ERelation.Children)]
     [TestCase(EntityReadOnlyViewBenchmark.ERelation.Components)]
     public void EmptyViewsRequireTheMeasuredRead(EntityReadOnlyViewBenchmark.ERelation relation)
@@ -123,7 +127,62 @@ public class EntityReadOnlyViewBenchmarkTests
         }
     }
 
+    /// <summary>Empty cleanup verifies the measured read and always releases the fixture.</summary>
+    /// <param name="relation">The relation whose empty view is measured.</param>
+    /// <param name="read">Whether the measured batch is executed before cleanup.</param>
+    [TestCase(EntityReadOnlyViewBenchmark.ERelation.Children, false)]
+    [TestCase(EntityReadOnlyViewBenchmark.ERelation.Children, true)]
+    [TestCase(EntityReadOnlyViewBenchmark.ERelation.Components, false)]
+    [TestCase(EntityReadOnlyViewBenchmark.ERelation.Components, true)]
+    public void EmptyCleanupVerifiesAndReleases(EntityReadOnlyViewBenchmark.ERelation relation, bool read)
+    {
+        this.assertReadCleanup(relation, cached: false, read);
+    }
+
+    /// <summary>Cached cleanup verifies the measured read and always releases the fixture.</summary>
+    /// <param name="relation">The relation whose cached view is measured.</param>
+    /// <param name="read">Whether the measured batch is executed before cleanup.</param>
+    [TestCase(EntityReadOnlyViewBenchmark.ERelation.Children, false)]
+    [TestCase(EntityReadOnlyViewBenchmark.ERelation.Children, true)]
+    [TestCase(EntityReadOnlyViewBenchmark.ERelation.Components, false)]
+    [TestCase(EntityReadOnlyViewBenchmark.ERelation.Components, true)]
+    public void CachedCleanupVerifiesAndReleases(EntityReadOnlyViewBenchmark.ERelation relation, bool read)
+    {
+        this.assertReadCleanup(relation, cached: true, read);
+    }
+
+    private void assertReadCleanup(EntityReadOnlyViewBenchmark.ERelation relation, bool cached, bool read)
+    {
+        if (this.runIsolated()) return;
+        ILogger previousLogger = Log.Logger;
+        EntityReadOnlyViewBenchmark benchmark = new() { Relation = relation };
+        benchmark.Initialize();
+        try
+        {
+            TestDelegate cleanup = cached ? benchmark.CleanupCached : benchmark.CleanupEmpty;
+            if (read)
+            {
+                if (cached) benchmark.ReadCached();
+                else benchmark.ReadEmpty();
+                Assert.DoesNotThrow(cleanup);
+            }
+            else
+            {
+                Assert.Throws<InvalidOperationException>(cleanup);
+            }
+
+            Assert.That(TypeManager.Instance, Is.Null);
+            Assert.That(EntitySystemManager.Instance, Is.Null);
+            Assert.That(Log.Logger, Is.SameAs(previousLogger));
+        }
+        finally
+        {
+            if (TypeManager.Instance != null) benchmark.Cleanup();
+        }
+    }
+
     /// <summary>First-view validation requires a fresh read of every prepared relation.</summary>
+    /// <param name="relation">The relation whose first view is measured.</param>
     [TestCase(EntityReadOnlyViewBenchmark.ERelation.Children)]
     [TestCase(EntityReadOnlyViewBenchmark.ERelation.Components)]
     public void FirstViewsRequireTheMeasuredRead(EntityReadOnlyViewBenchmark.ERelation relation)
@@ -149,6 +208,7 @@ public class EntityReadOnlyViewBenchmarkTests
     }
 
     /// <summary>Cached-view validation detects a skipped batch and checks prewarmed identities.</summary>
+    /// <param name="relation">The relation whose cached view is measured.</param>
     [TestCase(EntityReadOnlyViewBenchmark.ERelation.Children)]
     [TestCase(EntityReadOnlyViewBenchmark.ERelation.Components)]
     public void CachedViewsRequireTheMeasuredRead(EntityReadOnlyViewBenchmark.ERelation relation)
@@ -169,6 +229,8 @@ public class EntityReadOnlyViewBenchmarkTests
     }
 
     /// <summary>Lifecycle verification rejects skipped work and checks actual storage reuse.</summary>
+    /// <param name="relation">The relation whose storage lifecycle is measured.</param>
+    /// <param name="exposed">Whether the old read-only view is retained.</param>
     [TestCase(EntityReadOnlyViewBenchmark.ERelation.Children, false)]
     [TestCase(EntityReadOnlyViewBenchmark.ERelation.Children, true)]
     [TestCase(EntityReadOnlyViewBenchmark.ERelation.Components, false)]
@@ -225,14 +287,14 @@ public class EntityReadOnlyViewBenchmarkTests
         start.ArgumentList.Add($"--TestCaseFilter:{filter}");
         start.ArgumentList.Add("--logger:console;verbosity=normal");
         start.Environment[CHILD_PROCESS_ENVIRONMENT] = "1";
-        start.Environment["VSLANG"] = "1033";
+        start.Environment["VSLANG"] = VSTEST_ENGLISH_LOCALE_ID;
         using Process child = Process.Start(start) ?? throw new InvalidOperationException("Failed to start isolated test.");
         Task<string> output = child.StandardOutput.ReadToEndAsync();
         Task<string> error = child.StandardError.ReadToEndAsync();
         if (!child.WaitForExit(CHILD_PROCESS_TIMEOUT_MILLISECONDS))
         {
             child.Kill(entireProcessTree: true);
-            throw new TimeoutException($"Isolated benchmark test timed out: {filter}");
+            throw new TimeoutException($"Isolated benchmark test timed out: {filter}.");
         }
 
         string result = output.GetAwaiter().GetResult() + error.GetAwaiter().GetResult();
@@ -242,16 +304,40 @@ public class EntityReadOnlyViewBenchmarkTests
 
     private sealed class ThrowOnInfoLogger : ILogger
     {
+        /// <summary>Ignores a trace message.</summary>
+        /// <param name="message">The trace message.</param>
         public void Trace(string message) { }
+        /// <summary>Ignores a warning message.</summary>
+        /// <param name="message">The warning message.</param>
         public void Warning(string message) { }
+        /// <summary>Throws to simulate a Root setup failure.</summary>
+        /// <param name="message">The informational message.</param>
+        /// <exception cref="InvalidOperationException">Always thrown by this probe.</exception>
         public void Info(string message) => throw new InvalidOperationException("Root scheduling failed.");
+        /// <summary>Ignores a debug message.</summary>
+        /// <param name="message">The debug message.</param>
         public void Debug(string message) { }
+        /// <summary>Ignores an error message.</summary>
+        /// <param name="message">The error message.</param>
         public void Error(string message) { }
+        /// <summary>Ignores an exception.</summary>
+        /// <param name="exception">The exception to ignore.</param>
         public void Error(Exception exception) { }
+        /// <summary>Ignores an interpolated trace message.</summary>
+        /// <param name="message">The trace message.</param>
         public void Trace(ref System.Runtime.CompilerServices.DefaultInterpolatedStringHandler message) { }
+        /// <summary>Ignores an interpolated warning message.</summary>
+        /// <param name="message">The warning message.</param>
         public void Warning(ref System.Runtime.CompilerServices.DefaultInterpolatedStringHandler message) { }
+        /// <summary>Throws to simulate a Root setup failure.</summary>
+        /// <param name="message">The interpolated informational message.</param>
+        /// <exception cref="InvalidOperationException">Always thrown by this probe.</exception>
         public void Info(ref System.Runtime.CompilerServices.DefaultInterpolatedStringHandler message) => throw new InvalidOperationException("Root scheduling failed.");
+        /// <summary>Ignores an interpolated debug message.</summary>
+        /// <param name="message">The debug message.</param>
         public void Debug(ref System.Runtime.CompilerServices.DefaultInterpolatedStringHandler message) { }
+        /// <summary>Ignores an interpolated error message.</summary>
+        /// <param name="message">The error message.</param>
         public void Error(ref System.Runtime.CompilerServices.DefaultInterpolatedStringHandler message) { }
     }
 }

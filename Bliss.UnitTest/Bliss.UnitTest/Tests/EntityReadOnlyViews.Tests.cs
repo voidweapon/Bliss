@@ -20,14 +20,14 @@ public class EntityReadOnlyViewsTests
     public void SetUp()
     {
         (_typeManager, _entitySystemManager, _root) =
-            EntityViewTestFixture.create(ROOT_ID, ROOT_ZONE, nameof(EntityReadOnlyViewsTests));
+            EntityViewTestHelper.create(ROOT_ID, ROOT_ZONE, nameof(EntityReadOnlyViewsTests));
     }
 
     /// <summary>Releases the root and registries after each test.</summary>
     [TearDown]
     public void TearDown()
     {
-        EntityViewTestFixture.dispose(_root, _entitySystemManager, _typeManager,
+        EntityViewTestHelper.dispose(_root, _entitySystemManager, _typeManager,
             () => ObjectPool.Instance.Clear(typeof(PooledViewProbe)));
     }
 
