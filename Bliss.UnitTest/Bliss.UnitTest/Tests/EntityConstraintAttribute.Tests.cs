@@ -1,3 +1,4 @@
+using System.Reflection;
 using Bliss.Core;
 
 namespace Bliss.Tests;
@@ -31,6 +32,20 @@ public class EntityConstraintAttributeTests
 
     [ChildOf(typeof(string), null)]
     private class NullParamsAttributeSyntaxFixture { }
+
+    /// <summary>Invalid null params syntax is preserved in attribute metadata.</summary>
+    [Test]
+    public void NullParamsAttributeSyntaxMetadataIsPreserved()
+    {
+        CustomAttributeData childAttribute = typeof(NullParamsAttributeSyntaxFixture)
+            .GetCustomAttributesData()
+            .Single(attribute => attribute.AttributeType == typeof(ChildOfAttribute));
+
+        Assert.That(childAttribute.ConstructorArguments, Has.Count.EqualTo(2));
+        Assert.That(childAttribute.ConstructorArguments[0].Value, Is.EqualTo(typeof(string)));
+        Assert.That(childAttribute.ConstructorArguments[1].ArgumentType, Is.EqualTo(typeof(Type[])));
+        Assert.That(childAttribute.ConstructorArguments[1].Value, Is.Null);
+    }
 
     /// <summary>Ownership declarations reject null required and optional type arguments.</summary>
     [Test]
@@ -110,6 +125,8 @@ public class EntityConstraintAttributeTests
     }
 
     /// <summary>Each ownership declaration retains its parent types and requires an explicit parent.</summary>
+    /// <param name="sampleType">The type whose ownership declarations are inspected.</param>
+    /// <param name="attributeType">The ownership attribute type to inspect.</param>
     [TestCase(typeof(ChildSample), typeof(ChildOfAttribute))]
     [TestCase(typeof(ComponentSample), typeof(ComponentOfAttribute))]
     public void OwnershipDeclarationsPreserveParentTypes(Type sampleType, Type attributeType)
