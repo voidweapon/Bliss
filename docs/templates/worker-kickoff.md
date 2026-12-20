@@ -1,0 +1,24 @@
+# Worker 开工提示模板
+
+> 给独立 Copilot worker 会话发新任务的提示模板。方括号是占位符，按实际 issue、worktree、HEAD、归属替换。一次只给一张 issue；完成并收尾后再发下一张。
+
+```text
+你是 Bliss 多 agent 试点的 [W1/W2]。工作目录 [绝对 worktree 路径]，当前分支 [followup/wN]，HEAD [完整或短 SHA]（已包含最新流程文档，worktree clean）。不要切换 worktree，不要 push、merge、close issue 或改标签，提交仍需另行批准。
+
+本轮请依次处理（一次只做一张，完成并收尾后再做下一张）：
+1. #[issue] — [一句话范围]
+2. #[issue] — [一句话范围]
+
+每张开始前先读它的正文、评论、已批准方案（如有）和 .review-git/issues/#<issue>/ 下自己的评审记录。当前分支 HEAD 是本轮任务起点；不要用 #<旧 issue> 或旧 head/旧评审记录作为这次的基线。若 Gate A 记录的 headAtApproval 与本分支的实际任务起点不同，先停下来报告并请用户确认，不要 reset 分支。
+
+流程沿用：
+- 写方案 → 用该 issue 自己的 .review-git/issues/#<issue> 通道送 Gate A → 等 closed + PASS → 向用户确认 acceptance map / 写域 / 预算 → 实施（TDD）→ 自主 Standards/Spec 双轴审查（需要时补注释审查）→ Gate B → Gate B PASS → completion gate 逐项 verified → 按 CommitProtocol 请求提交批准。
+- 用户明确批准前，不 commit、不 push、不 close issue。Gate A 或 Gate B 的旧记录不要复用、覆盖。
+- 遵守当前 issue 的范围和预算上限；要改预算/写域/范围，先请求确认。预算触顶时完成正在进行的验证后停下。
+
+重要：每个检查点或阻塞都不能只报状态后停在“等待指示”。按 docs/templates/checkpoint.md，用「需要你决定」结尾：一句话问题 + 建议 + 选项/后果 + 批准后的下一步 + 预算/范围 + 请回复什么。若本次无需决定，就明确写「无需决定」并继续已批准步骤。
+
+判断项可以裁定不采纳，但必须记录理由；不采纳就不改代码。
+评论/PR 正文包含 Markdown 反引号时，一律用 --body-file 或 heredoc，不要用双引号包；写完确认已发布。
+回报时列 issue #、commit SHA、改动范围、实际验证命令与结果、未覆盖项和 model-request 用量。
+```

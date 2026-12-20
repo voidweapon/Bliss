@@ -6,6 +6,8 @@ Issues and specs for this repository live in GitHub Issues. Use the `gh` CLI for
 
 本文的通用 issue 流程适用于所有 issue：acceptance map、验证计划、预算/检查点、completion gate 和提交批准等要求都在本文。需要时可按需使用外部 Gate A/B；Gate A/B 不是大任务专属。
 
+给独立 worker 发新任务的开工提示使用 [worker-kickoff 模板](../templates/worker-kickoff.md)：写清归属、worktree/分支/起点、本轮 issue 顺序、每次单独 Gate 的流程，以及检查点必须带具体决定请求。
+
 只有通过 [large-task-workflow.md](large-task-workflow.md)「何时算大任务」判定、从大任务拆出的条目才是 ticket。只有 ticket 需要 `docs/templates/ticket.md` 的 Meta（Sprint、Part of、Blocked by、Design、Slice、Write scope）、`check-ticket.sh` 门禁和 Sprint 节奏。普通 bug、chore、文档改进、审查 follow-up、评估类 issue 等普通 issue 不要求 ticket Meta、不跑 `check-ticket.sh`、不排 Sprint；`check-ticket.sh --all` 按 `docs/workflow/meta-audit.yml` 的 `follow-up` / `evaluation` 标签豁免。
 
 ## 评估类 issue
