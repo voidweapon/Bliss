@@ -16,21 +16,11 @@ namespace Bliss.Core
         /// <exception cref="ArgumentException">父类型数组包含 null 元素时抛出。</exception>
         public ChildOfAttribute(Type firstParentType, params Type[] otherParentTypes)
         {
-            if (firstParentType is null)
-            {
-                throw new ArgumentNullException(nameof(firstParentType));
-            }
-            if (otherParentTypes is null)
-            {
-                throw new ArgumentNullException(nameof(otherParentTypes));
-            }
-            for (int i = 0; i < otherParentTypes.Length; i++)
-            {
-                if (otherParentTypes[i] is null)
-                {
-                    throw new ArgumentException("The parent type list cannot contain null types.", nameof(otherParentTypes));
-                }
-            }
+            ConstraintAttributeArgumentValidation.validateRequiredType(firstParentType, nameof(firstParentType));
+            ConstraintAttributeArgumentValidation.validateTypeArray(
+                otherParentTypes,
+                nameof(otherParentTypes),
+                "The parent type list cannot contain null types.");
 
             ParentTypes = new Type[otherParentTypes.Length + 1];
             ParentTypes[0] = firstParentType;
