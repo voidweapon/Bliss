@@ -85,6 +85,12 @@ At session start record `start_requests` (or the current available counter). Che
 
 When the executing environment provides the `spend-guard` skill (for example a Copilot/Rider session with local Copilot session usage data), spend tracking is part of issue workflow by default: run its mark command once after the start gate is confirmed and before the first implementation action, query status at the budget checkpoints above, and settle once at task end. Do not wait for the user to say “开始计费”. The skill lives in the external skills repository; refer to it by name and do not modify its files. Keep model requests as the authoritative budget unit; `spend-guard` credits are an auxiliary reading and must be labeled separately—never pass a model-request ceiling to its `--budget` unless the issue also approves a credits ceiling. Call status/settle at most five times per session and prefer checkpoint queries over repeated `--status` polling; do not run blocking `--live` without `--for`. If the skill, session usage data, or model-request counter is unavailable, state that actual usage cannot be measured and apply the unmeasurable-environment rule above; do not present the planning estimate as actual spend. Record the baseline/settlement result or the unavailable/unmeasurable reason in the delivery checklist. An existing convergence checkpoint remains in force independently of budget status.
 
+### 检查点报告必须带具体的审批请求
+
+用户检查点是**一次明确的决定请求**，不是只有状态描述的暂停。结束报告前，用 [checkpoint 模板](../templates/checkpoint.md) 写清「需要你决定：<一句话问题>」、建议、选项及后果、批准后的下一步、预算/范围影响；不要只写「已暂停」「等待指示」就让用户猜下一步。若本次无需用户决定，就明确写「无需决定」并继续执行已批准步骤。
+
+同一 worker 同时有多个待决定项时，按 issue 分开，每项一句可执行的请求；orchestrator 汇总成一份去重的待审批清单，用户不需要从多份原文里拼出问题。批准只解锁请求中的那一步，不等于批准后续所有步骤。
+
 ## Completion gate
 
 Apply this gate before an issue-related handoff, commit approval request, or completion claim:
