@@ -58,6 +58,8 @@ When implementing a numbered issue, include its reference (for example, `#123`) 
 
 Before changing code for an issue, re-read its current acceptance criteria, required dependencies, and agreed scope changes. Split compound criteria into independently verifiable outcomes, then prepare an acceptance map and show it to the user before the first code change. Include the task budget and checkpoints below in that same map; do not create a separate tracking document. Start implementation only after the user confirms the delivery slice and its budget ceiling. This gate does not replace any required design or scope approval.
 
+**环境预检（不是新增验收范围）**：在 acceptance map / worker 交接前，按 [环境预检流程](workflows/Bliss.EnvironmentPreflight.md) 和 [预检模板](../templates/environment-preflight.md) 核对这台机器与这个 worktree 的实际命令形状；结果写在 issue 评论里，并链接到 acceptance map。不要把机器特有路径写进版本库。环境不可用时应停止并报告“未验证”。详见流程文档。
+
 For every outcome, record:
 
 - **Planned coverage:** included in this delivery slice, not included, or blocked. State the slice boundary and the remaining work for every outcome not included or blocked.

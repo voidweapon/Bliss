@@ -11,6 +11,8 @@
 
 每张开始前先读它的正文、评论、已批准方案（如有）和 .review-git/issues/#<issue>/ 下自己的评审记录。当前分支 HEAD 是本轮任务起点；不要用 #<旧 issue> 或旧 head/旧评审记录作为这次的基线。若 Gate A 记录的 headAtApproval 与本分支的实际任务起点不同，先停下来报告并请用户确认，不要 reset 分支。
 
+开工前按 docs/agents/workflows/Bliss.EnvironmentPreflight.md 读并核对 issue 上的环境预检记录（模板 docs/templates/environment-preflight.md）；缺失或与当前 worktree / HEAD 不符就停下报告“未验证”，不要把环境预检当新增验收项。实际机器路径只放 issue 评论，不进版本库。
+
 流程沿用：
 - 写方案 → 用该 issue 自己的 .review-git/issues/#<issue> 通道送 Gate A → 等 closed + PASS → 向用户确认 acceptance map / 写域 / 预算 → 实施（TDD）→ 自主 Standards/Spec 双轴审查（需要时补注释审查）→ Gate B → Gate B PASS → completion gate 逐项 verified → 按 CommitProtocol 请求提交批准。
 - 用户明确批准前，不 commit、不 push、不 close issue。Gate A 或 Gate B 的旧记录不要复用、覆盖。
