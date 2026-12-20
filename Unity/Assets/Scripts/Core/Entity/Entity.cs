@@ -19,6 +19,7 @@ namespace Bliss
     [MemoryPackable(GenerateType.NoGenerate)]
     public partial class Entity : DisposableObject, IPoolableObject
     {
+        // Shared empty children or components view; their keys are entity IDs or component type hashes, respectively.
         private static readonly IReadOnlyDictionary<long, Entity> emptyEntityView =
             new ReadOnlyDictionary<long, Entity>(new SortedDictionary<long, Entity>());
 
@@ -194,6 +195,7 @@ namespace Bliss
         [MongoDB.Bson.Serialization.Attributes.BsonIgnore]
 #endif
         [SerializeIgnore]
+        // Child entity ID -> child entity.
         private ReadOnlyDictionary<long, Entity> _readOnlyChildren;
 
         /// <summary>
@@ -220,6 +222,7 @@ namespace Bliss
         /// Otherwise, the view tracks its backing dictionary. When that storage is released,
         /// the dictionary is cleared and the view stays attached to it, not to later storage,
         /// including after the entity is reused.
+        /// Writing through <see cref="IDictionary{TKey,TValue}"/> throws <see cref="NotSupportedException"/>.
         /// </remarks>
 #if DOTNET
         [MongoDB.Bson.Serialization.Attributes.BsonIgnore]
@@ -475,6 +478,7 @@ namespace Bliss
         [MongoDB.Bson.Serialization.Attributes.BsonIgnore]
 #endif
         [SerializeIgnore]
+        // Component type GetLongHashCode value -> component entity.
         private ReadOnlyDictionary<long, Entity> _readOnlyComponents;
 
         /// <summary>
@@ -500,6 +504,7 @@ namespace Bliss
         /// Otherwise, the view tracks its backing dictionary. When that storage is released,
         /// the dictionary is cleared and the view stays attached to it, not to later storage,
         /// including after the entity is reused.
+        /// Writing through <see cref="IDictionary{TKey,TValue}"/> throws <see cref="NotSupportedException"/>.
         /// </remarks>
 #if DOTNET
         [MongoDB.Bson.Serialization.Attributes.BsonIgnore]

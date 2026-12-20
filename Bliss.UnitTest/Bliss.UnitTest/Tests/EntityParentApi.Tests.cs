@@ -22,27 +22,15 @@ public class EntityParentApiTests
     [SetUp]
     public void SetUp()
     {
-        _typeManager = new TypeManager();
-        _typeManager.Init(new List<Assembly>
-        {
-            typeof(Entity).Assembly,
-            typeof(EntityParentApiTests).Assembly,
-        });
-        _typeManager.Register();
-
-        _entitySystemManager = new EntitySystemManager();
-        _entitySystemManager.Init();
-        _entitySystemManager.Register();
-        _root = RootTestHelper.createManualRoot(ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(EntityParentApiTests));
+        (_typeManager, _entitySystemManager, _root) =
+            EntityViewTestFixture.create(ROOT_ID, ROOT_ZONE, nameof(EntityParentApiTests));
     }
 
     /// <summary>Releases the root and registries after each test.</summary>
     [TearDown]
     public void TearDown()
     {
-        _root?.Dispose();
-        _entitySystemManager.Dispose();
-        _typeManager.Dispose();
+        EntityViewTestFixture.dispose(_root, _entitySystemManager, _typeManager);
     }
 
     /// <summary>Verifies that Parent remains readable while writes use the assembly-scoped setter.</summary>

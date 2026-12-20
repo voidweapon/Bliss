@@ -32,6 +32,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Compile Include="../Support/EntityViewTestFixture.cs" Link="Tests/EntityViewTestFixture.cs" />
         <Compile Include="../Support/RootTestHelper.cs" Link="Tests/RootTestHelper.cs" />
         <Using Include="NUnit.Framework"/>
     </ItemGroup>

@@ -10,6 +10,7 @@ public class EntityReadOnlyViewsTests
 {
     private const int ROOT_ID = 870;
     private const int ROOT_ZONE = 1;
+    private const long READ_ONLY_WRITE_KEY = -1;
     private TypeManager _typeManager;
     private EntitySystemManager _entitySystemManager;
     private Root _root;
@@ -18,35 +19,16 @@ public class EntityReadOnlyViewsTests
     [SetUp]
     public void SetUp()
     {
-        _typeManager = new TypeManager();
-        _typeManager.Init(new List<System.Reflection.Assembly>
-        {
-            typeof(Entity).Assembly,
-            typeof(EntityReadOnlyViewsTests).Assembly,
-        });
-        _typeManager.Register();
-
-        _entitySystemManager = new EntitySystemManager();
-        _entitySystemManager.Init();
-        _entitySystemManager.Register();
-        _root = RootTestHelper.createManualRoot(ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(EntityReadOnlyViewsTests));
+        (_typeManager, _entitySystemManager, _root) =
+            EntityViewTestFixture.create(ROOT_ID, ROOT_ZONE, nameof(EntityReadOnlyViewsTests));
     }
 
     /// <summary>Releases the root and registries after each test.</summary>
     [TearDown]
     public void TearDown()
     {
-        try
-        {
-            _root?.Dispose();
-        }
-        finally
-        {
-            ObjectPool.Instance.Clear(typeof(PooledViewProbe));
-        }
-
-        _entitySystemManager.Dispose();
-        _typeManager.Dispose();
+        EntityViewTestFixture.dispose(_root, _entitySystemManager, _typeManager,
+            () => ObjectPool.Instance.Clear(typeof(PooledViewProbe)));
     }
 
     /// <summary>Verifies empty views are shared and do not allocate backing dictionaries.</summary>
@@ -68,7 +50,8 @@ public class EntityReadOnlyViewsTests
         Assert.That(
             typeof(Entity).GetProperty(nameof(Entity.Components))?.PropertyType,
             Is.EqualTo(typeof(SortedDictionary<long, Entity>)));
-        Assert.That((first.ReadOnlyChildren, first.ReadOnlyComponents), Is.EqualTo((second.ReadOnlyChildren, second.ReadOnlyComponents)));
+        Assert.That(first.ReadOnlyChildren, Is.SameAs(second.ReadOnlyChildren));
+        Assert.That(first.ReadOnlyComponents, Is.SameAs(second.ReadOnlyComponents));
         Assert.That(first.HasChildrenStorage || first.HasComponentsStorage, Is.False);
     }
 
@@ -91,8 +74,8 @@ public class EntityReadOnlyViewsTests
         Assert.That(childView[secondChild.Id], Is.SameAs(secondChild));
         Assert.That(componentView.Values, Is.EquivalentTo(new Entity[] { firstComponent, secondComponent }));
 
-        Assert.Throws<NotSupportedException>(() => ((IDictionary<long, Entity>)childView).Add(-1, firstChild));
-        Assert.Throws<NotSupportedException>(() => ((IDictionary<long, Entity>)componentView).Remove(-1));
+        Assert.Throws<NotSupportedException>(() => ((IDictionary<long, Entity>)childView).Add(READ_ONLY_WRITE_KEY, firstChild));
+        Assert.Throws<NotSupportedException>(() => ((IDictionary<long, Entity>)componentView).Remove(READ_ONLY_WRITE_KEY));
 
         parent.RemoveChild(firstChild.Id);
         parent.RemoveComponent<FirstProbeComponent>();
