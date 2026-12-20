@@ -374,7 +374,9 @@ namespace Bliss
         protected Entity _parent;
 
         /// <summary>Gets the parent. Use <see cref="SetParent"/> to change it.</summary>
-        /// <exception cref="InvalidOperationException">The parent is disposed, creates a cycle, or changes LevelScene ownership.</exception>
+        /// <exception cref="ArgumentNullException">The internal setter receives a null parent.</exception>
+        /// <exception cref="ArgumentException">The internal setter receives this entity as the parent.</exception>
+        /// <exception cref="InvalidOperationException">The internal setter encounters a disposed current or destination parent, a destination with no logic scene, a cycle detected during validation, or a LevelScene ownership change.</exception>
 #if DOTNET
         [MongoDB.Bson.Serialization.Attributes.BsonIgnore]
 #endif
@@ -393,11 +395,12 @@ namespace Bliss
 
         /// <summary>Sets this entity's parent while enforcing tree and LevelScene migration constraints.</summary>
         /// <param name="parent">The non-null destination parent.</param>
-        /// <exception cref="Exception">The parent is null, is this entity, or has no logic scene.</exception>
-        /// <exception cref="InvalidOperationException">The parent is disposed, creates a cycle, or changes LevelScene ownership.</exception>
+        /// <exception cref="ArgumentNullException">The parent is null.</exception>
+        /// <exception cref="ArgumentException">The parent is this entity.</exception>
+        /// <exception cref="InvalidOperationException">The current or destination parent is disposed, the destination has no logic scene, a cycle is detected during validation, or LevelScene ownership would change.</exception>
         public void SetParent(Entity parent)
         {
-            CheckParentValue(parent);
+            CheckParentValue(parent, nameof(parent));
             validateLevelSceneReparent(parent);
 
             if (_parent != null)
@@ -428,7 +431,7 @@ namespace Bliss
 
         internal void migrateLevelSceneParent(Entity destination)
         {
-            CheckParentValue(destination);
+            CheckParentValue(destination, nameof(destination));
             if (IsComponent || _parent == null || this is ILogicScene ||
                 destination.Children.ContainsKey(Id))
             {
@@ -565,7 +568,7 @@ namespace Bliss
 
         private void SetComponentParent(Entity value)
         {
-            CheckParentValue(value);
+            CheckParentValue(value, nameof(value));
             validateLevelSceneReparent(value);
             
             if (_parent != null)
@@ -907,16 +910,16 @@ namespace Bliss
             return type.TypeHandle.Value.ToInt64();
         }
 
-        private void CheckParentValue(Entity value)
+        private void CheckParentValue(Entity value, string parameterName)
         {
             if (value == null)
             {
-                throw new Exception($"cant set parent null: {GetType().FullName}");
+                throw new ArgumentNullException(parameterName, "The parent cannot be null.");
             }
 
             if (value == this)
             {
-                throw new Exception($"cant set parent self: {GetType().FullName}");
+                throw new ArgumentException("An entity cannot be its own parent.", parameterName);
             }
 
             if (value.IsDisposed || _parent?.IsDisposed == true)
@@ -947,7 +950,7 @@ namespace Bliss
             // 严格限制parent必须要有domain,也就是说parent必须在数据树上面
             if (value.LogicScene == null)
             {
-                throw new Exception($"cant set parent because parent domain is null: {GetType().FullName} {value.GetType().FullName}");
+                throw new InvalidOperationException("The destination parent must belong to a logic scene.");
             }
         }
 
