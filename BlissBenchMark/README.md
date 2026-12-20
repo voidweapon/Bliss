@@ -68,6 +68,38 @@ Both confidence intervals overlap (single-message baseline 44.13–45.61 ns, can
 
 Root benchmarks create their Roots through `BenchmarkRootAccess.createRoot`, which binds each Root to the creating thread with `AssignScheduling(MainThread, current thread)` during setup, matching the unmanaged test fixtures. The ownership binding belongs to preparation: measured methods, parameters, and the timing boundary are unchanged. When no logger is installed, the helper installs a silent logger so setup logging does not fail with a null reference.
 
+## Entity read-only view baseline for #129
+
+Run `dotnet run --configuration Release --project BlissBenchMark -- explore --filter '*EntityReadOnlyView*'` for exploration. The formal baseline used:
+
+```sh
+dotnet run --configuration Release --project BlissBenchMark -- run --id issue129-readonly-baseline-v3 --workload "Entity children/components empty, first, cached and release-remount; 64x1024 reads or 256 independent owners" --preparation "prepare registered Root and entities outside timing; clear dictionary pool before lifecycle iteration; retain and probe exposed views outside timing" -- --filter '*EntityReadOnlyView*'
+dotnet run --configuration Release --project BlissBenchMark -- no-baseline --candidate issue129-readonly-baseline-v3 --reason "No equivalent historical read-only view benchmark exists"
+```
+
+The second command reported `NO COMPARABLE BASELINE for issue129-readonly-baseline-v3: No equivalent historical read-only view benchmark exists`. This run is the future baseline, not a historical improvement: the earlier writable getter is not the same API. The manifest and raw JSON/log are retained locally under ignored `BlissBenchMark/artifacts/issue129-readonly-baseline-v3/`. Source: `d303dcd04b2c70542f495242fdc22fe91cf203f9`, dirty worktree fingerprint `f8381a6de6eb0ec0330160428c4808c0f2a23f6cfbedbe8030c982ce6add2a05`; the pre-measurement snapshot includes both new source files and the then-current README.
+
+Release, BDN 0.15.2, .NET SDK 8.0.413/runtime 8.0.19, macOS 26.6.2 arm64/Darwin 25.6.0, Apple M1 Pro. Three launches each used five warmups and ten measurements. Results are per getter or per removal/remount pair, with 99.9% confidence intervals; `N` is retained/actual measurements (the difference is removed outliers). B/op comes from the full JSON MemoryDiagnoser report.
+
+| Case | Relation / exposed | Mean ns | 99.9% CI ns | N | B/op |
+|---|---|---:|---:|---:|---:|
+| Empty | Children | 3.193 | 3.187–3.198 | 29/30 | 0 |
+| Cached | Children | 3.180 | 3.174–3.187 | 29/30 | 0 |
+| First | Children | 21.294 | 21.065–21.522 | 29/30 | 40 |
+| Empty | Components | 2.880 | 2.861–2.900 | 30/30 | 0 |
+| Cached | Components | 2.867 | 2.863–2.870 | 29/30 | 0 |
+| First | Components | 21.520 | 21.411–21.629 | 28/30 | 40 |
+| Release/remount | Children / false | 528.772 | 513.833–543.710 | 30/30 | 153 |
+| Release/remount | Children / true | 595.791 | 569.142–622.440 | 30/30 | 265 |
+| Release/remount | Components / false | 549.484 | 533.535–565.432 | 30/30 | 129 |
+| Release/remount | Components / true | 617.011 | 592.008–642.014 | 30/30 | 241 |
+
+Empty/cached batches read 64 owners 1,024 times and write each result to a preallocated array; first access uses 256 newly prepared owners. First and lifecycle iterations ran with invocation/unroll count 1. Lifecycle prepares 256 owners, clears the dictionary pool, removes all last members, then remounts 256 prepared members. It retains old dictionary references for identity verification; exposed views remain empty and no old dictionary is reused, while unexposed runs verify actual reuse. After timing, a temporary insertion into each old exposed dictionary verifies the old view follows that dictionary and is removed again. Global fixture setup also retains 64 empty and 64 prewarmed owners in every case. Setup, validation, and cleanup are outside timing; loops, branches, array writes, entity destruction, mounting and registration are included where applicable. These costs and retained objects affect interpretation; B/op is not retained memory.
+
+The `BlissBenchMark.Test` cases exercise benchmark preparation and verification, not production behavior; each runs in a separate `dotnet vstest` process to isolate registry and pool state.
+
+High-priority setup was denied on every process, including a separate retry. First/lifecycle iterations are short and their confidence intervals reflect substantial variation; treat timing as environment-specific, not a regression claim. No other BDN warning sections appeared. MemoryDiagnoser's JSON reports 0 B/op for empty/cached (shown as `-` in the console) and zero Gen0/1/2 collections in its diagnostic sample; this is not a universal zero-allocation or GC guarantee. Exposed/unexposed and empty/first/cached are different states, not interchangeable historical comparisons. This .NET benchmark does not measure Unity Editor/Player or a real Server runtime.
+
 
 ## Root setup refactor results for #72
 

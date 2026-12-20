@@ -19,6 +19,7 @@ namespace Bliss
     [MemoryPackable(GenerateType.NoGenerate)]
     public partial class Entity : DisposableObject, IPoolableObject
     {
+        // Shared empty children or components view; their keys are entity IDs or component type hashes, respectively.
         private static readonly IReadOnlyDictionary<long, Entity> emptyEntityView =
             new ReadOnlyDictionary<long, Entity>(new SortedDictionary<long, Entity>());
 
@@ -194,6 +195,7 @@ namespace Bliss
         [MongoDB.Bson.Serialization.Attributes.BsonIgnore]
 #endif
         [SerializeIgnore]
+        // Child entity ID -> child entity.
         private ReadOnlyDictionary<long, Entity> _readOnlyChildren;
 
         /// <summary>
@@ -215,6 +217,13 @@ namespace Bliss
         }
 
         /// <summary>Gets a cached read-only view of this entity's child entities.</summary>
+        /// <remarks>
+        /// When there is no child storage, the shared empty view does not track later storage.
+        /// Otherwise, the view tracks its backing dictionary. When that storage is released,
+        /// the dictionary is cleared and the view stays attached to it, not to later storage,
+        /// including after the entity is reused.
+        /// Writing through <see cref="IDictionary{TKey,TValue}"/> throws <see cref="NotSupportedException"/>.
+        /// </remarks>
 #if DOTNET
         [MongoDB.Bson.Serialization.Attributes.BsonIgnore]
 #endif
@@ -264,7 +273,7 @@ namespace Bliss
             _children.Remove(entity.Id);
             if (_children.Count == 0)
             {
-                // Exposed views retain the backing dictionary, so do not recycle it into another lifecycle.
+                // Exposed read-only views retain this empty dictionary, so it must not be recycled.
                 if (_readOnlyChildren == null) ObjectPool.Instance.Recycle(_children);
                 _readOnlyChildren = null;
                 _children = null;
@@ -365,8 +374,9 @@ namespace Bliss
         protected Entity _parent;
 
         /// <summary>Gets the parent. Use <see cref="SetParent"/> to change it.</summary>
-        /// <summary>Gets the parent. Use <see cref="SetParent"/> to change it.</summary>
-        /// <exception cref="InvalidOperationException">The parent is disposed, creates a cycle, or changes LevelScene ownership.</exception>
+        /// <exception cref="ArgumentNullException">The internal setter receives a null parent.</exception>
+        /// <exception cref="ArgumentException">The internal setter receives this entity as the parent.</exception>
+        /// <exception cref="InvalidOperationException">The internal setter encounters a disposed current or destination parent, a destination with no logic scene, a cycle detected during validation, or a LevelScene ownership change.</exception>
 #if DOTNET
         [MongoDB.Bson.Serialization.Attributes.BsonIgnore]
 #endif
@@ -385,11 +395,12 @@ namespace Bliss
 
         /// <summary>Sets this entity's parent while enforcing tree and LevelScene migration constraints.</summary>
         /// <param name="parent">The non-null destination parent.</param>
-        /// <exception cref="Exception">The parent is null, is this entity, or has no logic scene.</exception>
-        /// <exception cref="InvalidOperationException">The parent is disposed, creates a cycle, or changes LevelScene ownership.</exception>
+        /// <exception cref="ArgumentNullException">The parent is null.</exception>
+        /// <exception cref="ArgumentException">The parent is this entity.</exception>
+        /// <exception cref="InvalidOperationException">The current or destination parent is disposed, the destination has no logic scene, a cycle is detected during validation, or LevelScene ownership would change.</exception>
         public void SetParent(Entity parent)
         {
-            CheckParentValue(parent);
+            CheckParentValue(parent, nameof(parent));
             validateLevelSceneReparent(parent);
 
             if (_parent != null)
@@ -420,7 +431,7 @@ namespace Bliss
 
         internal void migrateLevelSceneParent(Entity destination)
         {
-            CheckParentValue(destination);
+            CheckParentValue(destination, nameof(destination));
             if (IsComponent || _parent == null || this is ILogicScene ||
                 destination.Children.ContainsKey(Id))
             {
@@ -470,6 +481,7 @@ namespace Bliss
         [MongoDB.Bson.Serialization.Attributes.BsonIgnore]
 #endif
         [SerializeIgnore]
+        // Component type GetLongHashCode value -> component entity.
         private ReadOnlyDictionary<long, Entity> _readOnlyComponents;
 
         /// <summary>
@@ -490,6 +502,13 @@ namespace Bliss
         }
 
         /// <summary>Gets a cached read-only view of this entity's components.</summary>
+        /// <remarks>
+        /// When there is no component storage, the shared empty view does not track later storage.
+        /// Otherwise, the view tracks its backing dictionary. When that storage is released,
+        /// the dictionary is cleared and the view stays attached to it, not to later storage,
+        /// including after the entity is reused.
+        /// Writing through <see cref="IDictionary{TKey,TValue}"/> throws <see cref="NotSupportedException"/>.
+        /// </remarks>
 #if DOTNET
         [MongoDB.Bson.Serialization.Attributes.BsonIgnore]
 #endif
@@ -540,6 +559,7 @@ namespace Bliss
             _components.Remove(GetLongHashCode(component.GetType()));
             if (_components.Count == 0)
             {
+                // Exposed read-only views retain this empty dictionary, so it must not be recycled.
                 if (_readOnlyComponents == null) ObjectPool.Instance.Recycle(_components);
                 _readOnlyComponents = null;
                 _components = null;
@@ -548,7 +568,7 @@ namespace Bliss
 
         private void SetComponentParent(Entity value)
         {
-            CheckParentValue(value);
+            CheckParentValue(value, nameof(value));
             validateLevelSceneReparent(value);
             
             if (_parent != null)
@@ -838,6 +858,7 @@ namespace Bliss
                 }
 
                 _children.Clear();
+                // Exposed read-only views retain this cleared dictionary, so it must not be recycled.
                 if (_readOnlyChildren == null) ObjectPool.Instance.Recycle(_children);
                 _readOnlyChildren = null;
                 _children = null;
@@ -851,6 +872,7 @@ namespace Bliss
                 }
 
                 _components.Clear();
+                // Exposed read-only views retain this cleared dictionary, so it must not be recycled.
                 if (_readOnlyComponents == null) ObjectPool.Instance.Recycle(_components);
                 _readOnlyComponents = null;
                 _components = null;
@@ -888,16 +910,16 @@ namespace Bliss
             return type.TypeHandle.Value.ToInt64();
         }
 
-        private void CheckParentValue(Entity value)
+        private void CheckParentValue(Entity value, string parameterName)
         {
             if (value == null)
             {
-                throw new Exception($"cant set parent null: {GetType().FullName}");
+                throw new ArgumentNullException(parameterName, "The parent cannot be null.");
             }
 
             if (value == this)
             {
-                throw new Exception($"cant set parent self: {GetType().FullName}");
+                throw new ArgumentException("An entity cannot be its own parent.", parameterName);
             }
 
             if (value.IsDisposed || _parent?.IsDisposed == true)
@@ -928,7 +950,7 @@ namespace Bliss
             // 严格限制parent必须要有domain,也就是说parent必须在数据树上面
             if (value.LogicScene == null)
             {
-                throw new Exception($"cant set parent because parent domain is null: {GetType().FullName} {value.GetType().FullName}");
+                throw new InvalidOperationException("The destination parent must belong to a logic scene.");
             }
         }
 

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Bliss.Core;
+using Bliss.Pool;
 
 namespace Bliss.Tests;
 
@@ -9,6 +10,7 @@ public class EntityReadOnlyViewsTests
 {
     private const int ROOT_ID = 870;
     private const int ROOT_ZONE = 1;
+    private const long READ_ONLY_WRITE_KEY = -1;
     private TypeManager _typeManager;
     private EntitySystemManager _entitySystemManager;
     private Root _root;
@@ -17,27 +19,16 @@ public class EntityReadOnlyViewsTests
     [SetUp]
     public void SetUp()
     {
-        _typeManager = new TypeManager();
-        _typeManager.Init(new List<System.Reflection.Assembly>
-        {
-            typeof(Entity).Assembly,
-            typeof(EntityReadOnlyViewsTests).Assembly,
-        });
-        _typeManager.Register();
-
-        _entitySystemManager = new EntitySystemManager();
-        _entitySystemManager.Init();
-        _entitySystemManager.Register();
-        _root = RootTestHelper.createManualRoot(ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(EntityReadOnlyViewsTests));
+        (_typeManager, _entitySystemManager, _root) =
+            EntityViewTestFixture.create(ROOT_ID, ROOT_ZONE, nameof(EntityReadOnlyViewsTests));
     }
 
     /// <summary>Releases the root and registries after each test.</summary>
     [TearDown]
     public void TearDown()
     {
-        _root?.Dispose();
-        _entitySystemManager.Dispose();
-        _typeManager.Dispose();
+        EntityViewTestFixture.dispose(_root, _entitySystemManager, _typeManager,
+            () => ObjectPool.Instance.Clear(typeof(PooledViewProbe)));
     }
 
     /// <summary>Verifies empty views are shared and do not allocate backing dictionaries.</summary>
@@ -59,7 +50,8 @@ public class EntityReadOnlyViewsTests
         Assert.That(
             typeof(Entity).GetProperty(nameof(Entity.Components))?.PropertyType,
             Is.EqualTo(typeof(SortedDictionary<long, Entity>)));
-        Assert.That((first.ReadOnlyChildren, first.ReadOnlyComponents), Is.EqualTo((second.ReadOnlyChildren, second.ReadOnlyComponents)));
+        Assert.That(first.ReadOnlyChildren, Is.SameAs(second.ReadOnlyChildren));
+        Assert.That(first.ReadOnlyComponents, Is.SameAs(second.ReadOnlyComponents));
         Assert.That(first.HasChildrenStorage || first.HasComponentsStorage, Is.False);
     }
 
@@ -82,8 +74,8 @@ public class EntityReadOnlyViewsTests
         Assert.That(childView[secondChild.Id], Is.SameAs(secondChild));
         Assert.That(componentView.Values, Is.EquivalentTo(new Entity[] { firstComponent, secondComponent }));
 
-        Assert.Throws<NotSupportedException>(() => ((IDictionary<long, Entity>)childView).Add(-1, firstChild));
-        Assert.Throws<NotSupportedException>(() => ((IDictionary<long, Entity>)componentView).Remove(-1));
+        Assert.Throws<NotSupportedException>(() => ((IDictionary<long, Entity>)childView).Add(READ_ONLY_WRITE_KEY, firstChild));
+        Assert.Throws<NotSupportedException>(() => ((IDictionary<long, Entity>)componentView).Remove(READ_ONLY_WRITE_KEY));
 
         parent.RemoveChild(firstChild.Id);
         parent.RemoveComponent<FirstProbeComponent>();
@@ -92,8 +84,10 @@ public class EntityReadOnlyViewsTests
     }
 
     /// <summary>Verifies released views reset after removal and pooled entity reuse.</summary>
-    [Test]
-    public void ViewsReturnToSharedEmptyAfterReleaseAndResetWhenPooledEntityIsReused()
+    /// <param name="reverseReleaseOrder">Whether to release the pooled candidates in reverse order.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ViewsReturnToSharedEmptyAfterReleaseAndResetWhenPooledEntityIsReused(bool reverseReleaseOrder)
     {
         ProbeEntity parent = _root.Scene.AddChild<ProbeEntity>();
         ProbeEntity child = parent.AddChild<ProbeEntity>();
@@ -112,34 +106,51 @@ public class EntityReadOnlyViewsTests
         parent.AddComponent<SecondProbeComponent>();
         Assert.That(priorChildren.Count + priorComponents.Count, Is.Zero);
 
-        ProbeEntity firstPooled = _root.Scene.AddChild<ProbeEntity>(true);
-        ProbeEntity pooled = _root.Scene.AddChild<ProbeEntity>(true);
+        ObjectPool.Instance.Clear(typeof(PooledViewProbe));
+        PooledViewProbe firstPooled = _root.Scene.AddChild<PooledViewProbe>(true);
+        PooledViewProbe pooled = _root.Scene.AddChild<PooledViewProbe>(true);
+        Assert.That(firstPooled, Is.Not.SameAs(pooled));
         firstPooled.AddChild<ProbeEntity>();
         firstPooled.AddComponent<SecondProbeComponent>();
         pooled.AddChild<ProbeEntity>();
         pooled.AddComponent<FirstProbeComponent>();
         long firstPooledId = firstPooled.Id;
+        IReadOnlyDictionary<long, Entity> firstPooledChildren = firstPooled.ReadOnlyChildren;
+        IReadOnlyDictionary<long, Entity> firstPooledComponents = firstPooled.ReadOnlyComponents;
         IReadOnlyDictionary<long, Entity> pooledChildren = pooled.ReadOnlyChildren;
         IReadOnlyDictionary<long, Entity> pooledComponents = pooled.ReadOnlyComponents;
         long pooledId = pooled.Id;
-        _root.Scene.RemoveChild(firstPooledId);
-        _root.Scene.RemoveChild(pooledId);
+        _root.Scene.RemoveChild(reverseReleaseOrder ? pooledId : firstPooledId);
+        _root.Scene.RemoveChild(reverseReleaseOrder ? firstPooledId : pooledId);
 
-        ProbeEntity reused = _root.Scene.AddChild<ProbeEntity>(true);
-        Assert.That(reused, Is.SameAs(pooled));
+        Assert.That(firstPooledChildren, Is.Empty);
+        Assert.That(firstPooledComponents, Is.Empty);
+        Assert.That(pooledChildren, Is.Empty);
+        Assert.That(pooledComponents, Is.Empty);
+
+        PooledViewProbe reused = _root.Scene.AddChild<PooledViewProbe>(true);
+        Assert.That(ReferenceEquals(reused, firstPooled) || ReferenceEquals(reused, pooled), Is.True);
+        Assert.That(reused.ReadOnlyChildren, Is.Not.SameAs(firstPooledChildren));
         Assert.That(reused.ReadOnlyChildren, Is.Not.SameAs(pooledChildren));
+        Assert.That(reused.ReadOnlyComponents, Is.Not.SameAs(firstPooledComponents));
         Assert.That(reused.ReadOnlyComponents, Is.Not.SameAs(pooledComponents));
-        Assert.That(reused.ReadOnlyChildren.Count + reused.ReadOnlyComponents.Count, Is.Zero);
+        Assert.That(reused.ReadOnlyChildren, Is.Empty);
+        Assert.That(reused.ReadOnlyComponents, Is.Empty);
 
         ProbeEntity newChild = reused.AddChild<ProbeEntity>();
         SecondProbeComponent newComponent = reused.AddComponent<SecondProbeComponent>();
+        Assert.That(reused.ReadOnlyChildren, Is.Not.SameAs(firstPooledChildren));
         Assert.That(reused.ReadOnlyChildren, Is.Not.SameAs(pooledChildren));
         Assert.That(reused.ReadOnlyChildren, Has.Count.EqualTo(1));
         Assert.That(reused.ReadOnlyChildren[newChild.Id], Is.SameAs(newChild));
+        Assert.That(reused.ReadOnlyComponents, Is.Not.SameAs(firstPooledComponents));
         Assert.That(reused.ReadOnlyComponents, Is.Not.SameAs(pooledComponents));
         Assert.That(reused.ReadOnlyComponents, Has.Count.EqualTo(1));
         Assert.That(reused.ReadOnlyComponents.Values, Does.Contain(newComponent));
-        Assert.That(pooledChildren.Count + pooledComponents.Count, Is.Zero);
+        Assert.That(firstPooledChildren, Is.Empty);
+        Assert.That(firstPooledComponents, Is.Empty);
+        Assert.That(pooledChildren, Is.Empty);
+        Assert.That(pooledComponents, Is.Empty);
     }
 
     /// <summary>Exposes entity storage state for allocation assertions.</summary>
@@ -150,6 +161,15 @@ public class EntityReadOnlyViewsTests
 
         /// <summary>Gets whether component storage has been allocated.</summary>
         public bool HasComponentsStorage => _components != null;
+    }
+
+    /// <summary>Isolates pooled view reuse from other entity types.</summary>
+    private sealed class PooledViewProbe : Entity
+    {
+        /// <summary>Allows the object pool to instantiate this probe.</summary>
+        public PooledViewProbe()
+        {
+        }
     }
 
     /// <summary>Provides a component type for view mutation tests.</summary>
