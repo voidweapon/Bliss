@@ -6,7 +6,24 @@ Issues and specs for this repository live in GitHub Issues. Use the `gh` CLI for
 
 本文的通用 issue 流程适用于所有 issue：acceptance map、验证计划、预算/检查点、completion gate 和提交批准等要求都在本文。需要时可按需使用外部 Gate A/B；Gate A/B 不是大任务专属。
 
-只有通过 [large-task-workflow.md](large-task-workflow.md)「何时算大任务」判定、从大任务拆出的条目才是 ticket。只有 ticket 需要 `docs/templates/ticket.md` 的 Meta（Sprint、Part of、Blocked by、Design、Slice、Write scope）、`check-ticket.sh` 门禁和 Sprint 节奏。普通 bug、chore、文档改进、审查 follow-up 等普通 issue 不要求 ticket Meta、不跑 `check-ticket.sh`、不排 Sprint；`check-ticket.sh --all` 按 `docs/workflow/meta-audit.yml` 的 `follow-up` 标签豁免。
+只有通过 [large-task-workflow.md](large-task-workflow.md)「何时算大任务」判定、从大任务拆出的条目才是 ticket。只有 ticket 需要 `docs/templates/ticket.md` 的 Meta（Sprint、Part of、Blocked by、Design、Slice、Write scope）、`check-ticket.sh` 门禁和 Sprint 节奏。普通 bug、chore、文档改进、审查 follow-up、评估类 issue 等普通 issue 不要求 ticket Meta、不跑 `check-ticket.sh`、不排 Sprint；`check-ticket.sh --all` 按 `docs/workflow/meta-audit.yml` 的 `follow-up` / `evaluation` 标签豁免。
+
+## 评估类 issue
+
+**用途**：回答一个问题或形成决策意见，不以代码改动为交付。评估类 issue 是普通 issue，打 `evaluation` 标签（可同时是 `follow-up`）；不要求 ticket Meta，不跑 `check-ticket.sh`，不排 Sprint。
+
+**开票 / 开工前**：正文用 [评估 issue 模板](../templates/evaluation.md)，写清待决策的问题、为什么现在要问、范围与不在范围、证据要求、预算 / 时间盒、谁来接受结论。若问题同时包含已确定的实现工作，把实现另拆 issue，不把评估票当实现任务。像所有会消耗预算的工作一样，先按通用 issue 流程向用户确认。
+
+**执行**：只读调查、分析或经批准的小实验；不改仓库代码。事实给可核对来源（源码路径 / 行、文档、命令和结果），区分已验证与推断。没有实现 diff，不送 Gate B；需要时可按通用流程送 Gate A，但不是默认要求。
+
+**结论**：以 issue 评论发布（不要覆盖 issue 正文），按模板的「结论」段逐项列 `采纳 / 不采纳 / 延期 / 待补证` 之一，附理由、证据和后续链接。每一项都要有去向：
+
+- 采纳并现在做 → 新开或链接一个实现 issue（写清范围、验收、预算），评估票只引用它；
+- 采纳但稍后 → 链到现有 issue，不重复建票；
+- 不采纳 → 记录理由，不改代码；
+- 待补证 → 保持 open，写清缺什么、由谁补。
+
+**关闭**：用户确认结论后，用最终评论汇总各项去向并 close。评估票没有代码改动，不做 implementation completion gate、Gate B 或提交批准。不要把「评估通过」说成「实现完成」；关闭仍然需要用户明确批准。
 
 ## Conventions
 
