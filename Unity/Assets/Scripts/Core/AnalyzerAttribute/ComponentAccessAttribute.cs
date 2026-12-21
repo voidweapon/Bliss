@@ -17,17 +17,10 @@ namespace Bliss.Core
         /// <exception cref="ArgumentException">调用方数组包含 null 元素时抛出。</exception>
         public ComponentAccessAttribute(ETreeAccess access, params Type[] callers)
         {
-            if (callers is null)
-            {
-                throw new ArgumentNullException(nameof(callers));
-            }
-            for (int i = 0; i < callers.Length; i++)
-            {
-                if (callers[i] is null)
-                {
-                    throw new ArgumentException("The caller list cannot contain null types.", nameof(callers));
-                }
-            }
+            ConstraintAttributeArgumentValidation.validateTypeArray(
+                callers,
+                nameof(callers),
+                "The caller list cannot contain null types.");
 
             Access = access;
             Callers = (Type[])callers.Clone();

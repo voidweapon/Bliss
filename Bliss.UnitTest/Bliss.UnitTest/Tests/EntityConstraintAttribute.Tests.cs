@@ -1,3 +1,4 @@
+using System.Reflection;
 using Bliss.Core;
 
 namespace Bliss.Tests;
@@ -32,18 +33,42 @@ public class EntityConstraintAttributeTests
     [ChildOf(typeof(string), null)]
     private class NullParamsAttributeSyntaxFixture { }
 
+    /// <summary>Invalid null params syntax is preserved in attribute metadata.</summary>
+    [Test]
+    public void NullParamsAttributeSyntaxMetadataIsPreserved()
+    {
+        CustomAttributeData childAttribute = typeof(NullParamsAttributeSyntaxFixture)
+            .GetCustomAttributesData()
+            .Single(attribute => attribute.AttributeType == typeof(ChildOfAttribute));
+
+        Assert.That(childAttribute.ConstructorArguments, Has.Count.EqualTo(2));
+        Assert.That(childAttribute.ConstructorArguments[0].Value, Is.EqualTo(typeof(string)));
+        Assert.That(childAttribute.ConstructorArguments[1].ArgumentType, Is.EqualTo(typeof(Type[])));
+        Assert.That(childAttribute.ConstructorArguments[1].Value, Is.Null);
+    }
+
     /// <summary>Ownership declarations reject null required and optional type arguments.</summary>
     [Test]
     public void OwnershipConstructorsRejectNullTypes()
     {
-        Assert.Throws<ArgumentNullException>(() => new ChildOfAttribute(null!));
-        Assert.Throws<ArgumentNullException>(() => new ComponentOfAttribute(null!));
-        Assert.Throws<ArgumentNullException>(() => new ChildOfAttribute(typeof(string), (Type[])null!));
-        Assert.Throws<ArgumentNullException>(() => new ComponentOfAttribute(typeof(string), (Type[])null!));
+        ArgumentNullException childNullFirstParentException = Assert.Throws<ArgumentNullException>(() => new ChildOfAttribute(null!))!;
+        ArgumentNullException componentNullFirstParentException = Assert.Throws<ArgumentNullException>(() => new ComponentOfAttribute(null!))!;
+        ArgumentNullException childNullParentTypesException = Assert.Throws<ArgumentNullException>(() => new ChildOfAttribute(typeof(string), (Type[])null!))!;
+        ArgumentNullException componentNullParentTypesException = Assert.Throws<ArgumentNullException>(() => new ComponentOfAttribute(typeof(string), (Type[])null!))!;
+
+        Assert.That(childNullFirstParentException.ParamName, Is.EqualTo("firstParentType"));
+        Assert.That(componentNullFirstParentException.ParamName, Is.EqualTo("firstParentType"));
+        Assert.That(childNullParentTypesException.ParamName, Is.EqualTo("otherParentTypes"));
+        Assert.That(componentNullParentTypesException.ParamName, Is.EqualTo("otherParentTypes"));
 
         Type[] nullParentTypes = { null! };
-        Assert.Throws<ArgumentException>(() => new ChildOfAttribute(typeof(string), nullParentTypes));
-        Assert.Throws<ArgumentException>(() => new ComponentOfAttribute(typeof(string), nullParentTypes));
+        ArgumentException childNullParentElementException = Assert.Throws<ArgumentException>(() => new ChildOfAttribute(typeof(string), nullParentTypes))!;
+        ArgumentException componentNullParentElementException = Assert.Throws<ArgumentException>(() => new ComponentOfAttribute(typeof(string), nullParentTypes))!;
+
+        Assert.That(childNullParentElementException.ParamName, Is.EqualTo("otherParentTypes"));
+        Assert.That(componentNullParentElementException.ParamName, Is.EqualTo("otherParentTypes"));
+        Assert.That(childNullParentElementException.Message, Does.StartWith("The parent type list cannot contain null types."));
+        Assert.That(componentNullParentElementException.Message, Does.StartWith("The parent type list cannot contain null types."));
     }
 
     /// <summary>Access declarations reject null caller arrays and entries.</summary>
@@ -52,15 +77,23 @@ public class EntityConstraintAttributeTests
     {
         Type[] nullCallers = null!;
         Type[] nullCallerEntry = { null! };
+        Func<Type[], Attribute>[] accessConstructors =
+        {
+            callers => new ParentAccessAttribute(ETreeAccess.Read, callers),
+            callers => new ChildrenAccessAttribute(ETreeAccess.Read, callers),
+            callers => new ComponentAccessAttribute(ETreeAccess.Read, callers),
+            callers => new SceneContextAccessAttribute(ETreeAccess.Read, callers)
+        };
 
-        Assert.Throws<ArgumentNullException>(() => new ParentAccessAttribute(ETreeAccess.Read, nullCallers));
-        Assert.Throws<ArgumentNullException>(() => new ChildrenAccessAttribute(ETreeAccess.Read, nullCallers));
-        Assert.Throws<ArgumentNullException>(() => new ComponentAccessAttribute(ETreeAccess.Read, nullCallers));
-        Assert.Throws<ArgumentNullException>(() => new SceneContextAccessAttribute(ETreeAccess.Read, nullCallers));
-        Assert.Throws<ArgumentException>(() => new ParentAccessAttribute(ETreeAccess.Read, nullCallerEntry));
-        Assert.Throws<ArgumentException>(() => new ChildrenAccessAttribute(ETreeAccess.Read, nullCallerEntry));
-        Assert.Throws<ArgumentException>(() => new ComponentAccessAttribute(ETreeAccess.Read, nullCallerEntry));
-        Assert.Throws<ArgumentException>(() => new SceneContextAccessAttribute(ETreeAccess.Read, nullCallerEntry));
+        foreach (Func<Type[], Attribute> createAttribute in accessConstructors)
+        {
+            ArgumentNullException nullCallersException = Assert.Throws<ArgumentNullException>(() => createAttribute(nullCallers))!;
+            ArgumentException nullCallerEntryException = Assert.Throws<ArgumentException>(() => createAttribute(nullCallerEntry))!;
+
+            Assert.That(nullCallersException.ParamName, Is.EqualTo("callers"));
+            Assert.That(nullCallerEntryException.ParamName, Is.EqualTo("callers"));
+            Assert.That(nullCallerEntryException.Message, Does.StartWith("The caller list cannot contain null types."));
+        }
     }
 
     /// <summary>Omitting optional caller lists remains an empty declaration.</summary>
@@ -92,6 +125,8 @@ public class EntityConstraintAttributeTests
     }
 
     /// <summary>Each ownership declaration retains its parent types and requires an explicit parent.</summary>
+    /// <param name="sampleType">The type whose ownership declarations are inspected.</param>
+    /// <param name="attributeType">The ownership attribute type to inspect.</param>
     [TestCase(typeof(ChildSample), typeof(ChildOfAttribute))]
     [TestCase(typeof(ComponentSample), typeof(ComponentOfAttribute))]
     public void OwnershipDeclarationsPreserveParentTypes(Type sampleType, Type attributeType)
