@@ -30,7 +30,7 @@
 ## 每个任务开工前的环境预检
 
 - 先核对 worktree、branch、HEAD、Gate A `headAtApproval` / 用户同意的 Gate B base、`planHash`。若 `headAtApproval` 与当前 worker 实际起点不同，停下来请用户确认记录的 base；**不要 reset 分支**。
-- .NET：`dotnet --version` 可运行；本任务需要的 Server 构建 / 单测命令形状可用（记录实际执行的命令和结果，不只写版本号）。隔离 worktree 若缺 `Unity/Library`，记录实际需要的 `UnityMathematicsPackagePath` 和命令参数。
+- .NET：`dotnet --version` 可运行；本任务需要的 Server 构建 / 单测命令形状可用（记录实际执行的命令和结果，不只写版本号）。隔离 worktree 若缺 `Unity/Library`，记录实际需要的 `UnityMathematicsPackagePath` 和命令参数。若构建输出写入被拒（如 `CS2012`），先只读核对权限、flags 与占用；在无异常且用户明确批准后，可针对原命令重试一次并追加 `--disable-build-servers -p:UseSharedCompilation=false`（取舍见 [Server 验证流程](Bliss.ServerValidationWorkflow.md#共享构建服务的取舍)）。仍失败就停止，不改权限或删除文件。
 - Unity：`Unity/ProjectSettings/ProjectVersion.txt` 版本是否正确（当前 6000.3.6f1）；`unity editors --installed --format json` 是否有该版本；许可证是否有效（`unity license status` / `unity preflight --format json`，如实记录哪一节失败）。
 - Editor 路径与参数形状：记下 **`.app` bundle 的完整绝对路径**，不要用 `Contents/MacOS/Unity` 当作 `--editor-path` 的值。以当前 Unity CLI 实际接受的参数为准（本机实测：`unity run --editor-path <…>.app ...`）；升级 CLI 后要重新确认参数形式。
 - Editor 是否可批处理启动：记录实际的 CLI 调用、退出码、日志路径；超时值要写清。只看二进制可执行不等于命令可用。
