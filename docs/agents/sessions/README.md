@@ -40,6 +40,7 @@
 | [Bliss.Sprint1RealLoginHandoff.md](handoffs/Bliss.Sprint1RealLoginHandoff.md) | 交接 | Sprint 1 真实登录 / #55 |
 | [Bliss.EnvironmentImprovements.2026-12-14.md](handoffs/Bliss.EnvironmentImprovements.2026-12-14.md) | 交接 | 环境改进工作流（2026-12-14） |
 | [Bliss.MultiAgentOrchestratorHandoff.2026-12-21.md](handoffs/Bliss.MultiAgentOrchestratorHandoff.2026-12-21.md) | 交接 | 多 Agent 编排器规划（试点收尾后，2026-12-21） |
+| [Bliss.OrchestratorSharedGraphHandoff.2026-12-21.md](handoffs/Bliss.OrchestratorSharedGraphHandoff.2026-12-21.md) | 交接 | #150/#64 共享图模型与编排器 V0 关系（2026-12-21） |
 
 ## 相关
 
