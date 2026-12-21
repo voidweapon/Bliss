@@ -4,7 +4,7 @@ using System.Runtime.ExceptionServices;
 
 namespace Bliss.Tests;
 
-internal static class EntityViewTestFixture
+internal static class EntityViewTestHelper
 {
     internal static (TypeManager typeManager, EntitySystemManager entitySystemManager, Root root) create(
         int id, int zone, string name, Func<Root>? rootFactory = null, Func<TypeManager>? typeManagerFactory = null)
@@ -16,7 +16,7 @@ internal static class EntityViewTestFixture
             typeManager.Init(new List<System.Reflection.Assembly>
             {
                 typeof(Entity).Assembly,
-                typeof(EntityViewTestFixture).Assembly,
+                typeof(EntityViewTestHelper).Assembly,
             });
             typeManager.Register();
 

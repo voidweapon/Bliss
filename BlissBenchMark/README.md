@@ -100,6 +100,26 @@ The `BlissBenchMark.Test` cases exercise benchmark preparation and verification,
 
 High-priority setup was denied on every process, including a separate retry. First/lifecycle iterations are short and their confidence intervals reflect substantial variation; treat timing as environment-specific, not a regression claim. No other BDN warning sections appeared. MemoryDiagnoser's JSON reports 0 B/op for empty/cached (shown as `-` in the console) and zero Gen0/1/2 collections in its diagnostic sample; this is not a universal zero-allocation or GC guarantee. Exposed/unexposed and empty/first/cached are different states, not interchangeable historical comparisons. This .NET benchmark does not measure Unity Editor/Player or a real Server runtime.
 
+## Entity read-only view cleanup boundary for #140
+
+Formal run `issue140-readonly-candidate` repeated the #129 workload and preparation above with the same 10 cases and formal configuration. Its manifest records base `667107c9d3764ecf45400427a36a0d62e58dfe5c` and pre-measurement worktree fingerprint `e4ee925387227a53f420d3b2a098c0bee98316b6e3cf6c88ae4b113d21d696f3`. Manifest, full JSON and log are retained under ignored `BlissBenchMark/artifacts/issue140-readonly-candidate/`. The `compare` command accepted the matching manifest metadata against `issue129-readonly-baseline-v3`; however, removing the completion flag deliberately changed the timed harness, so this is not a production performance comparison.
+
+Release, BDN 0.15.2, .NET SDK 8.0.413/runtime 8.0.19, macOS 26.6.2 arm64/Darwin 25.6.0, Apple M1 Pro; three launches, five warmups and ten measurements. Values are per getter or removal/remount pair. `N` is retained/actual workload measurements; intervals are 99.9%.
+
+| Case | Relation / exposed | #129 mean ns | #140 mean ns | #140 99.9% CI ns | N | B/op |
+|---|---|---:|---:|---:|---:|---:|
+| Empty | Children | 3.193 | 2.931 | 2.914–2.948 | 27/30 | 0 |
+| Cached | Children | 3.180 | 3.139 | 2.913–3.365 | 29/30 | 0 |
+| First | Children | 21.294 | 22.595 | 21.846–23.344 | 30/30 | 40 |
+| Empty | Components | 2.880 | 2.938 | 2.927–2.950 | 28/30 | 0 |
+| Cached | Components | 2.867 | 2.952 | 2.933–2.971 | 28/30 | 0 |
+| First | Components | 21.520 | 22.267 | 21.775–22.760 | 27/30 | 40 |
+| Release/remount | Children / false | 528.772 | 546.661 | 528.156–565.166 | 29/30 | 153 |
+| Release/remount | Children / true | 595.791 | 607.422 | 576.824–638.020 | 30/30 | 265 |
+| Release/remount | Components / false | 549.484 | 560.076 | 545.198–574.953 | 29/30 | 129 |
+| Release/remount | Components / true | 617.011 | 646.358 | 609.827–682.890 | 30/30 | 241 |
+
+Empty/cached verification now runs in target-specific global cleanup instead of setting a flag inside the measured method; all other workload and fixture boundaries remain as described above. An exploratory run with `--keepFiles` retained the generated runner and confirmed each target's cleanup binding. High-priority setup was denied; the cached Children interval is particularly wide, and first/lifecycle iterations remain short. Allocation figures are MemoryDiagnoser samples, not retained-memory measurements or universal zero-allocation guarantees. Do not infer a production speedup or regression from these measurements.
 
 ## Root setup refactor results for #72
 

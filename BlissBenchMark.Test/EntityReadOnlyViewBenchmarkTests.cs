@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using BlissBenchMark;
 using Bliss;
 using Bliss.Core;
@@ -12,23 +13,37 @@ namespace BlissBenchMark.Tests;
 public class EntityReadOnlyViewBenchmarkTests
 {
     private const string CHILD_PROCESS_ENVIRONMENT = "BLISS_ISSUE129_TEST_CHILD";
+    private const string CHILD_PROCESS_ENABLED = "1";
     private const int CHILD_PROCESS_TIMEOUT_MILLISECONDS = 60000;
+    private const int ENABLE_INFO_LOG_LEVEL = 1;
+    private const string OBJECT_POOL_INSTANCE_FIELD = "instance";
+    private const string VSTEST_ENGLISH_LOCALE_ID = "1033";
+    private static readonly FieldInfo objectPoolInstanceField =
+        typeof(ObjectPool).GetField(OBJECT_POOL_INSTANCE_FIELD, BindingFlags.NonPublic | BindingFlags.Static)
+        ?? throw new InvalidOperationException("ObjectPool singleton field was not found.");
 
     /// <summary>A child benchmark test cannot replace the caller's registry or clear its pool.</summary>
     [Test]
     public void ChildProcessPreservesParentGlobals()
     {
         if (this.runIsolated()) return;
+        this.assertParentGlobals(() =>
+            this.runChild(nameof(LifecycleRequiresRemovalAndRemount), "Children", "False"));
+    }
+
+    private void assertParentGlobals(Action runChild)
+    {
+        using var poolScope = new TemporaryObjectPoolScope();
         EntityRegistrationBenchmark existing = new();
         existing.InitializeEntitySystems();
-        TypeManager original = TypeManager.Instance;
-        ObjectPool.Instance.Clear(typeof(SortedDictionary<long, Entity>));
-        ObjectPool.Instance.Recycle(new SortedDictionary<long, Entity>());
-        SortedDictionary<long, Entity> marker = new();
-        ObjectPool.Instance.Recycle(marker);
         try
         {
-            this.runChild(nameof(LifecycleRequiresRemovalAndRemount), "Children", "False");
+            TypeManager original = TypeManager.Instance;
+            ObjectPool.Instance.Clear(typeof(SortedDictionary<long, Entity>));
+            ObjectPool.Instance.Recycle(new SortedDictionary<long, Entity>());
+            SortedDictionary<long, Entity> marker = new();
+            ObjectPool.Instance.Recycle(marker);
+            runChild();
             Assert.That(TypeManager.Instance, Is.SameAs(original));
             Assert.That(ObjectPool.Instance.Fetch<SortedDictionary<long, Entity>>(), Is.SameAs(marker));
         }
@@ -38,7 +53,136 @@ public class EntityReadOnlyViewBenchmarkTests
         }
     }
 
+    /// <summary>The direct parent-globals probe preserves an existing pool and its contents.</summary>
+    [Test]
+    public void ExistingPoolSurvivesDirectParentGlobalsProbe()
+    {
+        if (this.runIsolated()) return;
+        object? previousPool = objectPoolInstanceField.GetValue(null);
+        string? previousChildFlag = Environment.GetEnvironmentVariable(CHILD_PROCESS_ENVIRONMENT);
+        ObjectPool original = new();
+        SortedDictionary<long, Entity> first = new();
+        SortedDictionary<long, Entity> second = new();
+        try
+        {
+            objectPoolInstanceField.SetValue(null, original);
+            seedPoolMarkers(original, first, second);
+            Environment.SetEnvironmentVariable(CHILD_PROCESS_ENVIRONMENT, CHILD_PROCESS_ENABLED);
+
+            this.ChildProcessPreservesParentGlobals();
+
+            Assert.That(objectPoolInstanceField.GetValue(null), Is.SameAs(original));
+            assertPoolMarkers(original, first, second);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(CHILD_PROCESS_ENVIRONMENT, previousChildFlag);
+            objectPoolInstanceField.SetValue(null, previousPool);
+        }
+    }
+
+    /// <summary>The direct parent-globals probe preserves an uninitialized pool.</summary>
+    [Test]
+    public void UninitializedPoolSurvivesDirectParentGlobalsProbe()
+    {
+        if (this.runIsolated()) return;
+        object? previousPool = objectPoolInstanceField.GetValue(null);
+        string? previousChildFlag = Environment.GetEnvironmentVariable(CHILD_PROCESS_ENVIRONMENT);
+        try
+        {
+            objectPoolInstanceField.SetValue(null, null);
+            Environment.SetEnvironmentVariable(CHILD_PROCESS_ENVIRONMENT, CHILD_PROCESS_ENABLED);
+
+            this.ChildProcessPreservesParentGlobals();
+
+            Assert.That(objectPoolInstanceField.GetValue(null), Is.Null);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(CHILD_PROCESS_ENVIRONMENT, previousChildFlag);
+            objectPoolInstanceField.SetValue(null, previousPool);
+        }
+    }
+
+    /// <summary>A child failure preserves an existing pool and propagates the failure.</summary>
+    [Test]
+    public void ChildFailureRestoresExistingPool()
+    {
+        if (this.runIsolated()) return;
+        object? previousPool = objectPoolInstanceField.GetValue(null);
+        ObjectPool original = new();
+        SortedDictionary<long, Entity> first = new();
+        SortedDictionary<long, Entity> second = new();
+        InvalidOperationException expected = new("Child process failed.");
+        try
+        {
+            objectPoolInstanceField.SetValue(null, original);
+            seedPoolMarkers(original, first, second);
+
+            InvalidOperationException actual =
+                Assert.Throws<InvalidOperationException>(() => this.assertParentGlobals(() => throw expected))!;
+
+            Assert.That(actual, Is.SameAs(expected));
+            Assert.That(TypeManager.Instance, Is.Null);
+            Assert.That(EntitySystemManager.Instance, Is.Null);
+            Assert.That(objectPoolInstanceField.GetValue(null), Is.SameAs(original));
+            assertPoolMarkers(original, first, second);
+        }
+        finally
+        {
+            objectPoolInstanceField.SetValue(null, previousPool);
+        }
+    }
+
+    /// <summary>A child failure preserves an uninitialized pool and propagates the failure.</summary>
+    [Test]
+    public void ChildFailureRestoresUninitializedPool()
+    {
+        if (this.runIsolated()) return;
+        object? previousPool = objectPoolInstanceField.GetValue(null);
+        InvalidOperationException expected = new("Child process failed.");
+        try
+        {
+            objectPoolInstanceField.SetValue(null, null);
+
+            InvalidOperationException actual =
+                Assert.Throws<InvalidOperationException>(() => this.assertParentGlobals(() => throw expected))!;
+
+            Assert.That(actual, Is.SameAs(expected));
+            Assert.That(TypeManager.Instance, Is.Null);
+            Assert.That(EntitySystemManager.Instance, Is.Null);
+            Assert.That(objectPoolInstanceField.GetValue(null), Is.Null);
+        }
+        finally
+        {
+            objectPoolInstanceField.SetValue(null, previousPool);
+        }
+    }
+
+    private static void seedPoolMarkers(
+        ObjectPool pool, SortedDictionary<long, Entity> first, SortedDictionary<long, Entity> second)
+    {
+        // Keep both markers observable despite the pool's fast slot.
+        pool.Recycle(new SortedDictionary<long, Entity>());
+        pool.Recycle(first);
+        pool.Recycle(second);
+    }
+
+    private static void assertPoolMarkers(
+        ObjectPool pool, SortedDictionary<long, Entity> first, SortedDictionary<long, Entity> second)
+    {
+        SortedDictionary<long, Entity>[] retrieved =
+        {
+            pool.Fetch<SortedDictionary<long, Entity>>(),
+            pool.Fetch<SortedDictionary<long, Entity>>(),
+            pool.Fetch<SortedDictionary<long, Entity>>(),
+        };
+        Assert.That(retrieved.Any(item => ReferenceEquals(item, first)), Is.True, "The first pool marker was lost.");
+        Assert.That(retrieved.Any(item => ReferenceEquals(item, second)), Is.True, "The second pool marker was lost.");
+    }
+
     /// <summary>A Root setup failure releases the registries installed by either benchmark.</summary>
+    /// <param name="lifecycle">Whether to initialize the lifecycle benchmark.</param>
     [TestCase(false)]
     [TestCase(true)]
     public void FailedRootSetupReleasesRegistries(bool lifecycle)
@@ -48,7 +192,7 @@ public class EntityReadOnlyViewBenchmarkTests
         int previousLevel = Log.LogLevel;
         ILogger failingLogger = new ThrowOnInfoLogger();
         Log.Logger = failingLogger;
-        Log.LogLevel = 1;
+        Log.LogLevel = ENABLE_INFO_LOG_LEVEL;
         try
         {
             if (lifecycle)
@@ -104,6 +248,7 @@ public class EntityReadOnlyViewBenchmarkTests
     }
 
     /// <summary>Empty-view validation detects a skipped read and accepts the measured batch.</summary>
+    /// <param name="relation">The relation whose empty view is measured.</param>
     [TestCase(EntityReadOnlyViewBenchmark.ERelation.Children)]
     [TestCase(EntityReadOnlyViewBenchmark.ERelation.Components)]
     public void EmptyViewsRequireTheMeasuredRead(EntityReadOnlyViewBenchmark.ERelation relation)
@@ -123,7 +268,62 @@ public class EntityReadOnlyViewBenchmarkTests
         }
     }
 
+    /// <summary>Empty cleanup verifies the measured read and always releases the fixture.</summary>
+    /// <param name="relation">The relation whose empty view is measured.</param>
+    /// <param name="read">Whether the measured batch is executed before cleanup.</param>
+    [TestCase(EntityReadOnlyViewBenchmark.ERelation.Children, false)]
+    [TestCase(EntityReadOnlyViewBenchmark.ERelation.Children, true)]
+    [TestCase(EntityReadOnlyViewBenchmark.ERelation.Components, false)]
+    [TestCase(EntityReadOnlyViewBenchmark.ERelation.Components, true)]
+    public void EmptyCleanupVerifiesAndReleases(EntityReadOnlyViewBenchmark.ERelation relation, bool read)
+    {
+        this.assertReadCleanup(relation, cached: false, read);
+    }
+
+    /// <summary>Cached cleanup verifies the measured read and always releases the fixture.</summary>
+    /// <param name="relation">The relation whose cached view is measured.</param>
+    /// <param name="read">Whether the measured batch is executed before cleanup.</param>
+    [TestCase(EntityReadOnlyViewBenchmark.ERelation.Children, false)]
+    [TestCase(EntityReadOnlyViewBenchmark.ERelation.Children, true)]
+    [TestCase(EntityReadOnlyViewBenchmark.ERelation.Components, false)]
+    [TestCase(EntityReadOnlyViewBenchmark.ERelation.Components, true)]
+    public void CachedCleanupVerifiesAndReleases(EntityReadOnlyViewBenchmark.ERelation relation, bool read)
+    {
+        this.assertReadCleanup(relation, cached: true, read);
+    }
+
+    private void assertReadCleanup(EntityReadOnlyViewBenchmark.ERelation relation, bool cached, bool read)
+    {
+        if (this.runIsolated()) return;
+        ILogger previousLogger = Log.Logger;
+        EntityReadOnlyViewBenchmark benchmark = new() { Relation = relation };
+        benchmark.Initialize();
+        try
+        {
+            TestDelegate cleanup = cached ? benchmark.CleanupCached : benchmark.CleanupEmpty;
+            if (read)
+            {
+                if (cached) benchmark.ReadCached();
+                else benchmark.ReadEmpty();
+                Assert.DoesNotThrow(cleanup);
+            }
+            else
+            {
+                Assert.Throws<InvalidOperationException>(cleanup);
+            }
+
+            Assert.That(TypeManager.Instance, Is.Null);
+            Assert.That(EntitySystemManager.Instance, Is.Null);
+            Assert.That(Log.Logger, Is.SameAs(previousLogger));
+        }
+        finally
+        {
+            if (TypeManager.Instance != null) benchmark.Cleanup();
+        }
+    }
+
     /// <summary>First-view validation requires a fresh read of every prepared relation.</summary>
+    /// <param name="relation">The relation whose first view is measured.</param>
     [TestCase(EntityReadOnlyViewBenchmark.ERelation.Children)]
     [TestCase(EntityReadOnlyViewBenchmark.ERelation.Components)]
     public void FirstViewsRequireTheMeasuredRead(EntityReadOnlyViewBenchmark.ERelation relation)
@@ -149,6 +349,7 @@ public class EntityReadOnlyViewBenchmarkTests
     }
 
     /// <summary>Cached-view validation detects a skipped batch and checks prewarmed identities.</summary>
+    /// <param name="relation">The relation whose cached view is measured.</param>
     [TestCase(EntityReadOnlyViewBenchmark.ERelation.Children)]
     [TestCase(EntityReadOnlyViewBenchmark.ERelation.Components)]
     public void CachedViewsRequireTheMeasuredRead(EntityReadOnlyViewBenchmark.ERelation relation)
@@ -169,6 +370,8 @@ public class EntityReadOnlyViewBenchmarkTests
     }
 
     /// <summary>Lifecycle verification rejects skipped work and checks actual storage reuse.</summary>
+    /// <param name="relation">The relation whose storage lifecycle is measured.</param>
+    /// <param name="exposed">Whether the old read-only view is retained.</param>
     [TestCase(EntityReadOnlyViewBenchmark.ERelation.Children, false)]
     [TestCase(EntityReadOnlyViewBenchmark.ERelation.Children, true)]
     [TestCase(EntityReadOnlyViewBenchmark.ERelation.Components, false)]
@@ -197,7 +400,7 @@ public class EntityReadOnlyViewBenchmarkTests
 
     private bool runIsolated()
     {
-        if (Environment.GetEnvironmentVariable(CHILD_PROCESS_ENVIRONMENT) == "1") return false;
+        if (Environment.GetEnvironmentVariable(CHILD_PROCESS_ENVIRONMENT) == CHILD_PROCESS_ENABLED) return false;
         TestContext.TestAdapter test = TestContext.CurrentContext.Test;
         string[] arguments = Array.ConvertAll(test.Arguments,
             argument => argument?.ToString() ?? throw new InvalidOperationException("Test argument was null."));
@@ -224,15 +427,15 @@ public class EntityReadOnlyViewBenchmarkTests
         start.ArgumentList.Add(typeof(EntityReadOnlyViewBenchmarkTests).Assembly.Location);
         start.ArgumentList.Add($"--TestCaseFilter:{filter}");
         start.ArgumentList.Add("--logger:console;verbosity=normal");
-        start.Environment[CHILD_PROCESS_ENVIRONMENT] = "1";
-        start.Environment["VSLANG"] = "1033";
+        start.Environment[CHILD_PROCESS_ENVIRONMENT] = CHILD_PROCESS_ENABLED;
+        start.Environment["VSLANG"] = VSTEST_ENGLISH_LOCALE_ID;
         using Process child = Process.Start(start) ?? throw new InvalidOperationException("Failed to start isolated test.");
         Task<string> output = child.StandardOutput.ReadToEndAsync();
         Task<string> error = child.StandardError.ReadToEndAsync();
         if (!child.WaitForExit(CHILD_PROCESS_TIMEOUT_MILLISECONDS))
         {
             child.Kill(entireProcessTree: true);
-            throw new TimeoutException($"Isolated benchmark test timed out: {filter}");
+            throw new TimeoutException($"Isolated benchmark test timed out: {filter}.");
         }
 
         string result = output.GetAwaiter().GetResult() + error.GetAwaiter().GetResult();
@@ -240,18 +443,59 @@ public class EntityReadOnlyViewBenchmarkTests
         Assert.That(result, Does.Contain("Total tests: 1"), result);
     }
 
+    private sealed class TemporaryObjectPoolScope : IDisposable
+    {
+        private readonly object? previousPool = objectPoolInstanceField.GetValue(null);
+
+        /// <summary>Installs a temporary pool without changing the saved pool.</summary>
+        public TemporaryObjectPoolScope()
+        {
+            objectPoolInstanceField.SetValue(null, new ObjectPool());
+        }
+
+        /// <summary>Restores the saved singleton reference.</summary>
+        public void Dispose()
+        {
+            objectPoolInstanceField.SetValue(null, this.previousPool);
+        }
+    }
+
     private sealed class ThrowOnInfoLogger : ILogger
     {
+        /// <summary>Ignores a trace message.</summary>
+        /// <param name="message">The trace message.</param>
         public void Trace(string message) { }
+        /// <summary>Ignores a warning message.</summary>
+        /// <param name="message">The warning message.</param>
         public void Warning(string message) { }
+        /// <summary>Throws to simulate a Root setup failure.</summary>
+        /// <param name="message">The informational message.</param>
+        /// <exception cref="InvalidOperationException">Always thrown by this probe.</exception>
         public void Info(string message) => throw new InvalidOperationException("Root scheduling failed.");
+        /// <summary>Ignores a debug message.</summary>
+        /// <param name="message">The debug message.</param>
         public void Debug(string message) { }
+        /// <summary>Ignores an error message.</summary>
+        /// <param name="message">The error message.</param>
         public void Error(string message) { }
+        /// <summary>Ignores an exception.</summary>
+        /// <param name="exception">The exception to ignore.</param>
         public void Error(Exception exception) { }
+        /// <summary>Ignores an interpolated trace message.</summary>
+        /// <param name="message">The trace message.</param>
         public void Trace(ref System.Runtime.CompilerServices.DefaultInterpolatedStringHandler message) { }
+        /// <summary>Ignores an interpolated warning message.</summary>
+        /// <param name="message">The warning message.</param>
         public void Warning(ref System.Runtime.CompilerServices.DefaultInterpolatedStringHandler message) { }
+        /// <summary>Throws to simulate a Root setup failure.</summary>
+        /// <param name="message">The interpolated informational message.</param>
+        /// <exception cref="InvalidOperationException">Always thrown by this probe.</exception>
         public void Info(ref System.Runtime.CompilerServices.DefaultInterpolatedStringHandler message) => throw new InvalidOperationException("Root scheduling failed.");
+        /// <summary>Ignores an interpolated debug message.</summary>
+        /// <param name="message">The debug message.</param>
         public void Debug(ref System.Runtime.CompilerServices.DefaultInterpolatedStringHandler message) { }
+        /// <summary>Ignores an interpolated error message.</summary>
+        /// <param name="message">The error message.</param>
         public void Error(ref System.Runtime.CompilerServices.DefaultInterpolatedStringHandler message) { }
     }
 }

@@ -29,7 +29,6 @@ public class EntityReadOnlyViewBenchmark
     internal readonly OwnerState[] firstOwners = new OwnerState[FIRST_BATCH_SIZE];
     private ILogger? previousLogger;
     private Root root = null!;
-    private ECompletedAccess completedAccess;
 
     /// <summary>The entity relation whose view is measured.</summary>
     [Params(ERelation.Children, ERelation.Components)]
@@ -87,8 +86,6 @@ public class EntityReadOnlyViewBenchmark
                 this.emptyResults[index * READS_PER_OWNER + read] = this.readView(state.Owner);
             }
         }
-
-        this.completedAccess = ECompletedAccess.Empty;
     }
 
     /// <summary>Verifies that every owner returned the shared empty view.</summary>
@@ -114,6 +111,21 @@ public class EntityReadOnlyViewBenchmark
                     throw new InvalidOperationException("The empty view batch did not perform every read.");
                 }
             }
+        }
+    }
+
+    /// <summary>Verifies the empty batch and releases the fixture.</summary>
+    /// <exception cref="InvalidOperationException">The empty batch fails validation.</exception>
+    [GlobalCleanup(Target = nameof(ReadEmpty))]
+    public void CleanupEmpty()
+    {
+        try
+        {
+            this.VerifyEmpty();
+        }
+        finally
+        {
+            this.Cleanup();
         }
     }
 
@@ -172,8 +184,6 @@ public class EntityReadOnlyViewBenchmark
                 this.cachedResults[index * READS_PER_OWNER + read] = this.readView(state.Owner);
             }
         }
-
-        this.completedAccess = ECompletedAccess.Cached;
     }
 
     /// <summary>Verifies each prewarmed view was read and still holds its expected member.</summary>
@@ -202,22 +212,28 @@ public class EntityReadOnlyViewBenchmark
         }
     }
 
-    /// <summary>Releases the root and restores the previous global state.</summary>
-    /// <exception cref="InvalidOperationException">The last empty or cached batch fails validation.</exception>
-    [GlobalCleanup]
-    public void Cleanup()
+    /// <summary>Verifies the cached batch and releases the fixture.</summary>
+    /// <exception cref="InvalidOperationException">The cached batch fails validation.</exception>
+    [GlobalCleanup(Target = nameof(ReadCached))]
+    public void CleanupCached()
     {
         try
         {
-            if (this.completedAccess == ECompletedAccess.Empty) this.VerifyEmpty();
-            if (this.completedAccess == ECompletedAccess.Cached) this.VerifyCached();
+            this.VerifyCached();
         }
         finally
         {
-            this.root.Dispose();
-            this.registration.DisposeEntitySystems();
-            Log.Logger = this.previousLogger!;
+            this.Cleanup();
         }
+    }
+
+    /// <summary>Releases the root and restores the previous global state.</summary>
+    [GlobalCleanup(Target = nameof(ReadFirst))]
+    public void Cleanup()
+    {
+        this.root.Dispose();
+        this.registration.DisposeEntitySystems();
+        Log.Logger = this.previousLogger!;
     }
 
     private IReadOnlyDictionary<long, Entity> readView(Entity owner)
@@ -251,13 +267,6 @@ public class EntityReadOnlyViewBenchmark
         Components,
     }
 
-    private enum ECompletedAccess
-    {
-        None,
-        Empty,
-        Cached,
-    }
-
     /// <summary>An ordinary entity used as a benchmark owner.</summary>
     public sealed class BenchmarkOwner : Entity
     {
@@ -270,13 +279,18 @@ public class EntityReadOnlyViewBenchmark
 
     internal sealed class OwnerState
     {
+        /// <summary>Creates the state for a prepared owner.</summary>
+        /// <param name="owner">The entity whose relation is measured.</param>
         public OwnerState(Entity owner)
         {
             this.Owner = owner;
         }
 
+        /// <summary>The entity owning the measured relation.</summary>
         public Entity Owner { get; }
+        /// <summary>The prepared child or component, if any.</summary>
         public Entity? Member { get; set; }
+        /// <summary>The expected cached read-only view, if prepared.</summary>
         public IReadOnlyDictionary<long, Entity>? Expected { get; set; }
     }
 }

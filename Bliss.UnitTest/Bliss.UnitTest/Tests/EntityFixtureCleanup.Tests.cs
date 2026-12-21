@@ -18,7 +18,7 @@ public class EntityFixtureCleanupTests
         try
         {
             InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
-                EntityViewTestFixture.create(ROOT_ID, ROOT_ZONE, nameof(EntityFixtureCleanupTests),
+                EntityViewTestHelper.create(ROOT_ID, ROOT_ZONE, nameof(EntityFixtureCleanupTests),
                     () => throw new InvalidOperationException("Root creation failed.")))!;
             Assert.That(error.Message, Is.EqualTo("Root creation failed."));
             Assert.That(EntitySystemManager.Instance, Is.Null);
@@ -42,7 +42,7 @@ public class EntityFixtureCleanupTests
     {
         TypeManagerOrderProbe orderingProbe = new TypeManagerOrderProbe();
         var (typeManager, entitySystemManager, root) =
-            EntityViewTestFixture.create(ROOT_ID, ROOT_ZONE, nameof(EntityFixtureCleanupTests),
+            EntityViewTestHelper.create(ROOT_ID, ROOT_ZONE, nameof(EntityFixtureCleanupTests),
                 typeManagerFactory: () => orderingProbe);
         if (failRoot) root.Scene.AddChild<ThrowingEntity>();
         ObjectPool.Instance.Clear(typeof(CleanupPoolProbe));
@@ -56,7 +56,7 @@ public class EntityFixtureCleanupTests
         ObjectPool.Instance.Recycle(unrelatedFirst);
         ObjectPool.Instance.Recycle(unrelatedSecond);
         bool poolCleared = false;
-        TestDelegate cleanup = () => EntityViewTestFixture.dispose(root, entitySystemManager, typeManager, () =>
+        TestDelegate cleanup = () => EntityViewTestHelper.dispose(root, entitySystemManager, typeManager, () =>
         {
             Assert.That(root.IsDisposed, Is.True);
             Assert.That(entitySystemManager.IsDisposed(), Is.False);
@@ -113,6 +113,7 @@ public class EntityFixtureCleanupTests
 
     private sealed class ThrowingEntity : Entity
     {
+        /// <summary>Creates an entity that fails during disposal.</summary>
         public ThrowingEntity()
         {
         }
@@ -126,11 +127,13 @@ public class EntityFixtureCleanupTests
 
     private sealed class CleanupPoolProbe
     {
+        /// <summary>Creates a probe for the pool being cleared.</summary>
         public CleanupPoolProbe() { }
     }
 
     private sealed class UnrelatedPoolProbe
     {
+        /// <summary>Creates a probe for an unrelated pool.</summary>
         public UnrelatedPoolProbe() { }
     }
 }
