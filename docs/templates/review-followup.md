@@ -8,6 +8,7 @@
 - 不要同时写“默认完整流程”又把“仅 commit”标成“推荐”。推荐必须就是「本次授权」里的那组动作；如果确实推荐更窄的一组，要写理由。
 - 用户只说“批准提交”时，只授权创建 commit。要一并授权 push / issue 评论 / 关闭，必须把它们列在「本次授权」并取得用户对该范围的明确确认。
 - 如果只批准到某一步，写「到此暂停」，并把后续动作逐项写为未批准。
+- Gate B PASS 后的 non-blocking 按 issue-tracker 的规则：同一次评审汇总成**一条**后续 triage issue，不要逐条拆票。
 - Worker 执行后按 `docs/templates/checkpoint.md` 报告；有新决定时用「需要你决定」结尾。
 - `Worker` 是**可选**字段，只填本次评审 `request.json` 里 `worker` 字段的原值（提交评审时传入的 worker 标识；可为 W1、W2 或其它标识）。它不是 `plan.md` / 评审正文里的字段；不要从 issue 评论正文、assignee 或 comment 里猜，未传就省略这一行。
 

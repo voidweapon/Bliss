@@ -123,6 +123,10 @@ Completion and closure are separate decisions. Even when the gate passes, close 
 
 评审后的后续提示（包括提交批准后的下一步）按 [review-followup 模板](../templates/review-followup.md) 写：逐项列出「本次授权」的动作，没列出的不授权；用户只说“批准提交”时只授权 commit。
 
+### Gate B non-blocking 的后续项
+
+Gate B PASS 后，同一次评审的全部 non-blocking 汇总成**一条**后续 triage issue，不要逐条拆票；没有 non-blocking 就不建。正文按条目编号逐条写清问题、reviewId、kind、原文件和行号，已有 issue 的条目注明链接即可。它只是留给后续 triage / Gate A 判断的待办，不属于当前 issue 的验收范围或 blocking；不要因此再送 Gate B。
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** Pull requests are not triaged as feature requests by default.
