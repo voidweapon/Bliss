@@ -24,6 +24,9 @@
     <ItemGroup>
       <PackageReference Include="BenchmarkDotNet" Version="0.15.2" />
     </ItemGroup>
+    <ItemGroup>
+      <InternalsVisibleTo Include="BlissBenchMark.Test" />
+    </ItemGroup>
     
 
 </Project>

@@ -34,6 +34,10 @@ public class EntityRegistrationBenchmark
     private BenchmarkLevelScene levelScene = null!;
     private long[] childIds = null!;
 
+    internal TypeManager? createdTypeManager => this.typeManager;
+    internal EntitySystemManager? createdEntitySystemManager => this.entitySystemManager;
+    internal Action<ASingleton>? beforeRegister = null;
+
     /// <summary>Number of entities mounted or removed during each benchmark operation.</summary>
     [Params(SMALL_ENTITY_COUNT, LARGE_ENTITY_COUNT)]
     public int EntityCount { get; set; }
@@ -49,10 +53,12 @@ public class EntityRegistrationBenchmark
             typeof(GameplayWorld).Assembly,
             typeof(EntityRegistrationBenchmark).Assembly,
         });
+        this.beforeRegister?.Invoke(this.typeManager);
         typeManagerRegisterMethod.Invoke(this.typeManager, null);
 
         this.entitySystemManager = new EntitySystemManager();
         this.entitySystemManager.Init();
+        this.beforeRegister?.Invoke(this.entitySystemManager);
         entitySystemManagerRegisterMethod.Invoke(this.entitySystemManager, null);
     }
 
