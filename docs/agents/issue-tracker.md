@@ -6,6 +6,8 @@ Issues and specs for this repository live in GitHub Issues. Use the `gh` CLI for
 
 本文的通用 issue 流程适用于所有 issue：acceptance map、验证计划、预算/检查点、completion gate 和提交批准等要求都在本文。需要时可按需使用外部 Gate A/B；Gate A/B 不是大任务专属。
 
+给独立 worker 发新任务的开工提示使用 [worker-kickoff 模板](../templates/worker-kickoff.md)：写清归属、worktree/分支/起点、本轮 issue 顺序、每次单独 Gate 的流程，以及检查点必须带具体决定请求。
+
 只有通过 [large-task-workflow.md](large-task-workflow.md)「何时算大任务」判定、从大任务拆出的条目才是 ticket。只有 ticket 需要 `docs/templates/ticket.md` 的 Meta（Sprint、Part of、Blocked by、Design、Slice、Write scope）、`check-ticket.sh` 门禁和 Sprint 节奏。普通 bug、chore、文档改进、审查 follow-up、评估类 issue 等普通 issue 不要求 ticket Meta、不跑 `check-ticket.sh`、不排 Sprint；`check-ticket.sh --all` 按 `docs/workflow/meta-audit.yml` 的 `follow-up` / `evaluation` 标签豁免。
 
 ## 评估类 issue
@@ -55,6 +57,8 @@ When implementing a numbered issue, include its reference (for example, `#123`) 
 ## Pre-work acceptance map
 
 Before changing code for an issue, re-read its current acceptance criteria, required dependencies, and agreed scope changes. Split compound criteria into independently verifiable outcomes, then prepare an acceptance map and show it to the user before the first code change. Include the task budget and checkpoints below in that same map; do not create a separate tracking document. Start implementation only after the user confirms the delivery slice and its budget ceiling. This gate does not replace any required design or scope approval.
+
+**环境预检（不是新增验收范围）**：在 acceptance map / worker 交接前，按 [环境预检流程](workflows/Bliss.EnvironmentPreflight.md) 和 [预检模板](../templates/environment-preflight.md) 核对这台机器与这个 worktree 的实际命令形状；结果写在 issue 评论里，并链接到 acceptance map。不要把机器特有路径写进版本库。环境不可用时应停止并报告“未验证”。详见流程文档。
 
 For every outcome, record:
 
@@ -116,6 +120,12 @@ Build success, an unrelated green suite, a running process, or historical test r
 After creating a partial-delivery commit, record it on the corresponding issue with `gh issue comment <issue> --body ...`. Include the full commit SHA, commit subject, delivered scope and verification, and the remaining acceptance criteria or blockers. Confirm the comment was created before reporting the partial delivery; if the issue comment fails, report that failure explicitly and do not claim the issue has been updated. Repeat this for every partial-delivery commit. Keep the issue open unless closure is explicitly requested.
 
 Completion and closure are separate decisions. Even when the gate passes, close the issue only when explicitly requested, using the existing issue-comment convention above. An explicit request to cancel or close incomplete work must be recorded as such, not described as verified completion.
+
+评审后的后续提示（包括提交批准后的下一步）按 [review-followup 模板](../templates/review-followup.md) 写：逐项列出「本次授权」的动作，没列出的不授权；用户只说“批准提交”时只授权 commit。
+
+### Gate B non-blocking 的后续项
+
+Gate B PASS 后，同一次评审的全部 non-blocking 汇总成**一条**后续 triage issue，不要逐条拆票；没有 non-blocking 就不建。正文按条目编号逐条写清问题、reviewId、kind、原文件和行号，已有 issue 的条目注明链接即可。它只是留给后续 triage / Gate A 判断的待办，不属于当前 issue 的验收范围或 blocking；不要因此再送 Gate B。
 
 ## Pull requests as a triage surface
 

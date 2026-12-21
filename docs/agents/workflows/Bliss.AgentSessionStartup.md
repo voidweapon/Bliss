@@ -61,6 +61,8 @@ git status --short --branch
 
 开始修改前，明确本次范围、已有修改以及需要运行的验证层级；issue 实施还须按 [开工前验收映射](../issue-tracker.md#pre-work-acceptance-map)准备预算与检查点，逐项确定本轮切片、验证命令/断言、环境/平台、预期证据及未完成项，并在首次代码修改前展示给用户。获得用户对切片和预算上限的确认后再开始实施。不要为新会话无差别启动全部构建、测试或服务器进程。
 
+开工前按 [环境预检](Bliss.EnvironmentPreflight.md) 核对这台机器 / 这个 worktree 的实际命令形状（模板：[environment-preflight.md](../../templates/environment-preflight.md)）；把结果作为 issue 评论，并让 acceptance map / 开工提示引用它。它是环境预检，不是新增验收范围。
+
 ## 3. 选择验证入口
 
 | 变更或请求 | 入口与完成依据 |
