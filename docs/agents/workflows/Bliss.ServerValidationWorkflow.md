@@ -31,6 +31,24 @@ dotnet test Bliss.ProjectRule/Bliss.ProjectRule.Test/Bliss.ProjectRule.Test.cspr
 
 `Bliss.GameplayIntegrationTest` 按主题拆分为 `MoverComponentTests`、`CharacterMovementTests`、`MoverPhysicsTests`、`MoverMigrationTests`、`RootLifecycleTests`、`RootSchedulingTests`、`GatewayMessagingTests` 七个 NUnit fixture；共享 SetUp/TearDown、探针与观察器在 `Support/MoverIntegrationTestBase.cs` 及其 `Types` partial 中。集成套件共用 `IntegrationRootTestHelper`：`createManualRoot` 创建未注册调度器、由当前线程拥有的 Unmanaged MainThread Root，调用者负责同线程更新和释放；`completeRootCreation` 通过完整 World EarlyUpdate/Update/LateUpdate 帧等待已有 `RootManager.Create` 任务，超时断言失败并原样传播任务异常。观察 Initializing 或失败过程的测试仍须自行驱动异步过程，不使用该方法强制等待就绪。
 
+## 共享构建服务的取舍
+
+默认可以保留 MSBuild / Roslyn 的共享构建服务：连续的 `dotnet build`、`dotnet test`、`dotnet run` 会明显更快。需要知道它的代价：
+
+- **常驻内存**：多个 SDK / 构建服务可能留下常驻进程，空闲时也占内存。
+- **陈旧状态**：极少见地（例如升级 SDK、更换分析器或源生成器后）可能拿到旧缓存；若出现“清理后正常”的症状，先运行 `dotnet build-server shutdown`，再构建。
+- **诊断更难**：编译器、分析器与源生成器在独立进程中运行，部分堆栈、异常和诊断可能延迟或不在当前进程里。
+- **CI 确定性**：CI 通常每次全新环境且只构建一次，共享服务的收益有限，也可能让“卡住/不退出”的判断更复杂；需要时可在该次命令显式关闭服务（`--disable-build-servers -p:UseSharedCompilation=false`；MSBuild 也可用 `/nr:false` 关闭节点复用），或构建后 `dotnet build-server shutdown`。
+- **分析器 / 源生成器**：它们在编译器服务里运行；长期常驻进程如果持有状态，可能带来偶发问题。
+
+不要一概默认关闭。若怀疑构建服务导致了无法用权限、占用解释的写入失败或陈旧缓存，先做只读排查；经用户明确批准后，可对**同一条构建命令**短暂追加：
+
+```bash
+dotnet build ... --disable-build-servers -p:UseSharedCompilation=false
+```
+
+仍失败就停止并报告，不改权限、不删除文件、不自动终止其它构建进程。若只是清理陈旧构建服务状态，可在确认没有其他构建在运行时再执行 `dotnet build-server shutdown`。
+
 ## 测试节奏
 
 红绿阶段只跑受影响的测试，收尾再跑全量：
