@@ -222,7 +222,7 @@ namespace Bliss
         /// Otherwise, the view tracks its backing dictionary. When that storage is released,
         /// the dictionary is cleared and the view stays attached to it, not to later storage,
         /// including after the entity is reused.
-        /// Writing through <see cref="IDictionary{TKey,TValue}"/> throws <see cref="NotSupportedException"/>.
+        /// In the current implementation, writing through <see cref="IDictionary{TKey,TValue}"/> as <c>IDictionary&lt;long, Entity&gt;</c> throws <see cref="NotSupportedException"/>. The public property remains <c>IReadOnlyDictionary&lt;long, Entity&gt;</c>.
         /// </remarks>
 #if DOTNET
         [MongoDB.Bson.Serialization.Attributes.BsonIgnore]
@@ -481,7 +481,7 @@ namespace Bliss
         [MongoDB.Bson.Serialization.Attributes.BsonIgnore]
 #endif
         [SerializeIgnore]
-        // Component type GetLongHashCode value -> component entity.
+        // Component keys added or removed by AddToComponents/RemoveFromComponents are GetLongHashCode(component.GetType()) -> component entity. GetLongHashCode(Type) is protected virtual and may be overridden by a derived Entity type. The public mutable Components dictionary does not constrain direct writes to this key expression.
         private ReadOnlyDictionary<long, Entity> _readOnlyComponents;
 
         /// <summary>
@@ -507,7 +507,7 @@ namespace Bliss
         /// Otherwise, the view tracks its backing dictionary. When that storage is released,
         /// the dictionary is cleared and the view stays attached to it, not to later storage,
         /// including after the entity is reused.
-        /// Writing through <see cref="IDictionary{TKey,TValue}"/> throws <see cref="NotSupportedException"/>.
+        /// In the current implementation, writing through <see cref="IDictionary{TKey,TValue}"/> as <c>IDictionary&lt;long, Entity&gt;</c> throws <see cref="NotSupportedException"/>. The public property remains <c>IReadOnlyDictionary&lt;long, Entity&gt;</c>.
         /// </remarks>
 #if DOTNET
         [MongoDB.Bson.Serialization.Attributes.BsonIgnore]
