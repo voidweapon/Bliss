@@ -16,6 +16,7 @@ public class EntityReadOnlyViewBenchmarkTests
     private const string CHILD_PROCESS_ENABLED = "1";
     private const int CHILD_PROCESS_TIMEOUT_MILLISECONDS = 60000;
     private const int ENABLE_INFO_LOG_LEVEL = 1;
+    private const long THROWING_CHILD_ID = 900000;
     private const string OBJECT_POOL_INSTANCE_FIELD = "instance";
     private const string VSTEST_ENGLISH_LOCALE_ID = "1033";
     private static readonly FieldInfo objectPoolInstanceField =
@@ -247,6 +248,231 @@ public class EntityReadOnlyViewBenchmarkTests
         }
     }
 
+    /// <summary>A rejected or already cleaned fixture cannot release another fixture's state.</summary>
+    /// <param name="rejected">Whether initialization is rejected rather than previously cleaned up.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void CleanupPreservesOtherFixture(bool rejected)
+    {
+        if (this.runIsolated()) return;
+        ILogger previousLogger = Log.Logger;
+        EntityReadOnlyViewBenchmark benchmark = new();
+        if (!rejected)
+        {
+            benchmark.Initialize();
+            benchmark.Cleanup();
+        }
+        EntityRegistrationBenchmark existing = new();
+        existing.InitializeEntitySystems();
+        TypeManager typeManager = TypeManager.Instance;
+        EntitySystemManager entitySystemManager = EntitySystemManager.Instance;
+        ILogger logger = new ThrowOnInfoLogger();
+        Log.Logger = logger;
+        try
+        {
+            if (rejected) Assert.Throws<InvalidOperationException>(benchmark.Initialize);
+            Assert.DoesNotThrow(benchmark.Cleanup);
+            Assert.That(TypeManager.Instance, Is.SameAs(typeManager));
+            Assert.That(EntitySystemManager.Instance, Is.SameAs(entitySystemManager));
+            Assert.That(Log.Logger, Is.SameAs(logger));
+        }
+        finally
+        {
+            existing.DisposeEntitySystems();
+            Log.Logger = previousLogger;
+        }
+    }
+
+    /// <summary>A Root disposal failure does not prevent registry and logger restoration.</summary>
+    [Test]
+    public void CleanupContinuesAfterRootDisposalFails()
+    {
+        if (this.runIsolated()) return;
+        ILogger previousLogger = Log.Logger;
+        EntityReadOnlyViewBenchmark benchmark = new();
+        InvalidOperationException failure = new("Root child cleanup failed.");
+        benchmark.afterRootCreated = root => root.Scene.AddChild(new ThrowingEntity(failure) { Id = THROWING_CHILD_ID });
+        benchmark.Initialize();
+        Log.Logger = new ThrowOnInfoLogger();
+        try
+        {
+            Assert.That(Assert.Throws<InvalidOperationException>(benchmark.Cleanup), Is.SameAs(failure));
+            Assert.That(EntitySystemManager.Instance, Is.Null);
+            Assert.That(TypeManager.Instance, Is.Null);
+            Assert.That(Log.Logger, Is.SameAs(previousLogger));
+        }
+        finally
+        {
+            EntitySystemManager.Instance?.Dispose();
+            TypeManager.Instance?.Dispose();
+            Log.Logger = previousLogger;
+        }
+    }
+
+    /// <summary>Initialization and rollback failures remain observable while global state is restored.</summary>
+    [Test]
+    public void InitializationAndRollbackFailuresAreBothReported()
+    {
+        if (this.runIsolated()) return;
+        ILogger previousLogger = Log.Logger;
+        EntityReadOnlyViewBenchmark benchmark = new();
+        InvalidOperationException setupFailure = new("Benchmark setup failed.");
+        InvalidOperationException cleanupFailure = new("Root child cleanup failed.");
+        benchmark.afterRootCreated = root =>
+        {
+            root.Scene.AddChild(new ThrowingEntity(cleanupFailure) { Id = THROWING_CHILD_ID });
+            Log.Logger = new ThrowOnInfoLogger();
+            throw setupFailure;
+        };
+        try
+        {
+            AggregateException failure = Assert.Throws<AggregateException>(benchmark.Initialize)!;
+            Assert.That(failure.Flatten().InnerExceptions, Does.Contain(setupFailure));
+            Assert.That(failure.Flatten().InnerExceptions, Does.Contain(cleanupFailure));
+            Assert.That(EntitySystemManager.Instance, Is.Null);
+            Assert.That(TypeManager.Instance, Is.Null);
+            Assert.That(Log.Logger, Is.SameAs(previousLogger));
+        }
+        finally
+        {
+            EntitySystemManager.Instance?.Dispose();
+            TypeManager.Instance?.Dispose();
+            Log.Logger = previousLogger;
+        }
+    }
+
+    /// <summary>A successful rollback preserves the original initialization exception and stack.</summary>
+    [Test]
+    public void InitializationFailureSurvivesSuccessfulRollback()
+    {
+        if (this.runIsolated()) return;
+        ILogger previousLogger = Log.Logger;
+        EntityReadOnlyViewBenchmark benchmark = new();
+        InvalidOperationException setupFailure = new("Benchmark setup failed.");
+        benchmark.afterRootCreated = _ => throw setupFailure;
+        try
+        {
+            InvalidOperationException actual = Assert.Throws<InvalidOperationException>(benchmark.Initialize)!;
+            Assert.That(actual, Is.SameAs(setupFailure));
+            Assert.That(actual.StackTrace, Does.Contain(nameof(InitializationFailureSurvivesSuccessfulRollback)));
+            Assert.That(EntitySystemManager.Instance, Is.Null);
+            Assert.That(TypeManager.Instance, Is.Null);
+            Assert.That(Log.Logger, Is.SameAs(previousLogger));
+        }
+        finally
+        {
+            EntitySystemManager.Instance?.Dispose();
+            TypeManager.Instance?.Dispose();
+            Log.Logger = previousLogger;
+        }
+    }
+
+    /// <summary>Rollback releases managers that fail before singleton registration.</summary>
+    /// <param name="entitySystem">Whether the entity-system manager is the failing manager.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void RollbackDisposesManagersCreatedBeforeRegistration(bool entitySystem)
+    {
+        if (this.runIsolated()) return;
+        ILogger previousLogger = Log.Logger;
+        EntityReadOnlyViewBenchmark benchmark = new();
+        InvalidOperationException setupFailure = new("Manager registration failed.");
+        benchmark.registration.beforeRegister = manager =>
+        {
+            if ((manager is EntitySystemManager) == entitySystem) throw setupFailure;
+        };
+        try
+        {
+            Assert.That(Assert.Throws<InvalidOperationException>(benchmark.Initialize), Is.SameAs(setupFailure));
+            Assert.That(benchmark.registration.createdTypeManager!.IsDisposed(), Is.True);
+            if (entitySystem) Assert.That(benchmark.registration.createdEntitySystemManager!.IsDisposed(), Is.True);
+            Assert.That(EntitySystemManager.Instance, Is.Null);
+            Assert.That(TypeManager.Instance, Is.Null);
+            Assert.That(Log.Logger, Is.SameAs(previousLogger));
+        }
+        finally
+        {
+            benchmark.registration.createdEntitySystemManager?.Dispose();
+            benchmark.registration.createdTypeManager?.Dispose();
+            Log.Logger = previousLogger;
+        }
+    }
+
+    /// <summary>Manager cleanup failure does not prevent subsequent cleanup or hide Root failure.</summary>
+    /// <param name="failRoot">Whether Root cleanup also fails.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void CleanupContinuesAfterEntitySystemManagerFails(bool failRoot)
+    {
+        if (this.runIsolated()) return;
+        ILogger previousLogger = Log.Logger;
+        EntityReadOnlyViewBenchmark benchmark = new();
+        InvalidOperationException cleanupFailure = new("Entity system cleanup failed.");
+        benchmark.afterEntitySystemManagerDispose = () => throw cleanupFailure;
+        InvalidOperationException rootFailure = new("Root child cleanup failed.");
+        if (failRoot)
+        {
+            benchmark.afterRootCreated = root =>
+                root.Scene.AddChild(new ThrowingEntity(rootFailure) { Id = THROWING_CHILD_ID });
+        }
+        benchmark.Initialize();
+        Log.Logger = new ThrowOnInfoLogger();
+        try
+        {
+            if (failRoot)
+            {
+                AggregateException failure = Assert.Throws<AggregateException>(benchmark.Cleanup)!;
+                Assert.That(failure.Flatten().InnerExceptions, Does.Contain(rootFailure));
+                Assert.That(failure.Flatten().InnerExceptions, Does.Contain(cleanupFailure));
+            }
+            else
+            {
+                Assert.That(Assert.Throws<InvalidOperationException>(benchmark.Cleanup), Is.SameAs(cleanupFailure));
+            }
+            Assert.That(EntitySystemManager.Instance, Is.Null);
+            Assert.That(TypeManager.Instance, Is.Null);
+            Assert.That(Log.Logger, Is.SameAs(previousLogger));
+        }
+        finally
+        {
+            EntitySystemManager.Instance?.Dispose();
+            TypeManager.Instance?.Dispose();
+            Log.Logger = previousLogger;
+        }
+    }
+
+    /// <summary>Validation and Root cleanup failures are both preserved.</summary>
+    /// <param name="cached">Whether to validate the cached-view benchmark.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ValidationAndCleanupFailuresAreBothReported(bool cached)
+    {
+        if (this.runIsolated()) return;
+        ILogger previousLogger = Log.Logger;
+        EntityReadOnlyViewBenchmark benchmark = new();
+        InvalidOperationException cleanupFailure = new("Root child cleanup failed.");
+        benchmark.afterRootCreated = root =>
+            root.Scene.AddChild(new ThrowingEntity(cleanupFailure) { Id = THROWING_CHILD_ID });
+        benchmark.Initialize();
+        try
+        {
+            TestDelegate cleanup = cached ? benchmark.CleanupCached : benchmark.CleanupEmpty;
+            AggregateException failure = Assert.Throws<AggregateException>(cleanup)!;
+            Assert.That(failure.Flatten().InnerExceptions, Does.Contain(cleanupFailure));
+            Assert.That(failure.Flatten().InnerExceptions.Any(exception =>
+                exception is InvalidOperationException && !ReferenceEquals(exception, cleanupFailure)), Is.True);
+            Assert.That(EntitySystemManager.Instance, Is.Null);
+            Assert.That(TypeManager.Instance, Is.Null);
+            Assert.That(Log.Logger, Is.SameAs(previousLogger));
+        }
+        finally
+        {
+            EntitySystemManager.Instance?.Dispose();
+            TypeManager.Instance?.Dispose();
+            Log.Logger = previousLogger;
+        }
+    }
+
     /// <summary>Empty-view validation detects a skipped read and accepts the measured batch.</summary>
     /// <param name="relation">The relation whose empty view is measured.</param>
     [TestCase(EntityReadOnlyViewBenchmark.ERelation.Children)]
@@ -457,6 +683,23 @@ public class EntityReadOnlyViewBenchmarkTests
         public void Dispose()
         {
             objectPoolInstanceField.SetValue(null, this.previousPool);
+        }
+    }
+
+    private sealed class ThrowingEntity : Entity
+    {
+        private readonly Exception failure;
+
+        internal ThrowingEntity(Exception failure)
+        {
+            this.failure = failure;
+        }
+
+        /// <inheritdoc />
+        public override void Dispose()
+        {
+            base.Dispose();
+            throw this.failure;
         }
     }
 

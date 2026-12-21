@@ -2,6 +2,7 @@ using BenchmarkDotNet.Attributes;
 using Bliss;
 using Bliss.Core;
 using Bliss.Pool;
+using System.Runtime.ExceptionServices;
 
 namespace BlissBenchMark;
 
@@ -20,15 +21,18 @@ public class EntityReadOnlyViewBenchmark
     private const long FIRST_MEMBER_ID = 20000;
     private const long FIRST_CACHED_OWNER_ID = 30000;
     private const long FIRST_CACHED_MEMBER_ID = 40000;
-    private readonly EntityRegistrationBenchmark registration = new();
+    internal readonly EntityRegistrationBenchmark registration = new();
     private readonly OwnerState[] emptyOwners = new OwnerState[OWNER_COUNT];
     private readonly OwnerState[] cachedOwners = new OwnerState[OWNER_COUNT];
     private readonly object?[] emptyResults = new object?[READ_OPERATIONS];
     private readonly object?[] cachedResults = new object?[READ_OPERATIONS];
     private readonly object?[] firstResults = new object?[FIRST_BATCH_SIZE];
     internal readonly OwnerState[] firstOwners = new OwnerState[FIRST_BATCH_SIZE];
+    internal Action<Root>? afterRootCreated = null;
+    internal Action? afterEntitySystemManagerDispose = null;
     private ILogger? previousLogger;
     private Root root = null!;
+    private bool ownsFixture;
 
     /// <summary>The entity relation whose view is measured.</summary>
     [Params(ERelation.Children, ERelation.Components)]
@@ -36,6 +40,8 @@ public class EntityReadOnlyViewBenchmark
 
     /// <summary>Creates registered production entities outside the measured operation.</summary>
     /// <exception cref="InvalidOperationException">Another entity registry is already installed.</exception>
+    /// <exception cref="Exception">Fixture initialization failed.</exception>
+    /// <exception cref="AggregateException">Initialization and rollback both failed.</exception>
     [GlobalSetup]
     public void Initialize()
     {
@@ -45,12 +51,13 @@ public class EntityReadOnlyViewBenchmark
         }
 
         this.previousLogger = Log.Logger;
-        bool initialized = false;
+        this.ownsFixture = true;
         try
         {
             this.registration.InitializeEntitySystems();
             this.root = BenchmarkRootAccess.createRoot(
                 ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(EntityReadOnlyViewBenchmark));
+            this.afterRootCreated?.Invoke(this.root);
             for (int index = 0; index < this.emptyOwners.Length; index++)
             {
                 this.emptyOwners[index] = new OwnerState(
@@ -59,18 +66,20 @@ public class EntityReadOnlyViewBenchmark
                 cached.Expected = this.readView(cached.Owner);
                 this.cachedOwners[index] = cached;
             }
-
-            initialized = true;
         }
-        finally
+        // exception-rule: R2 — Roll back initialization without hiding the original failure.
+        catch (Exception failure)
         {
-            if (!initialized)
+            try
             {
-                this.root?.Dispose();
-                EntitySystemManager.Instance?.Dispose();
-                TypeManager.Instance?.Dispose();
-                Log.Logger = this.previousLogger!;
+                this.Cleanup();
             }
+            // exception-rule: R2 — Report both initialization and rollback failures.
+            catch (Exception cleanupFailure)
+            {
+                throw new AggregateException("Benchmark initialization and rollback failed.", failure, cleanupFailure);
+            }
+            throw;
         }
     }
 
@@ -116,17 +125,12 @@ public class EntityReadOnlyViewBenchmark
 
     /// <summary>Verifies the empty batch and releases the fixture.</summary>
     /// <exception cref="InvalidOperationException">The empty batch fails validation.</exception>
+    /// <exception cref="Exception">A fixture resource could not be released.</exception>
+    /// <exception cref="AggregateException">Validation and cleanup, or multiple cleanup steps, failed.</exception>
     [GlobalCleanup(Target = nameof(ReadEmpty))]
     public void CleanupEmpty()
     {
-        try
-        {
-            this.VerifyEmpty();
-        }
-        finally
-        {
-            this.Cleanup();
-        }
+        this.verifyAndCleanup(this.VerifyEmpty);
     }
 
     /// <summary>Creates fresh nonempty relations without reading their read-only views.</summary>
@@ -214,26 +218,76 @@ public class EntityReadOnlyViewBenchmark
 
     /// <summary>Verifies the cached batch and releases the fixture.</summary>
     /// <exception cref="InvalidOperationException">The cached batch fails validation.</exception>
+    /// <exception cref="Exception">A fixture resource could not be released.</exception>
+    /// <exception cref="AggregateException">Validation and cleanup, or multiple cleanup steps, failed.</exception>
     [GlobalCleanup(Target = nameof(ReadCached))]
     public void CleanupCached()
     {
+        this.verifyAndCleanup(this.VerifyCached);
+    }
+
+    private void verifyAndCleanup(Action verify)
+    {
         try
         {
-            this.VerifyCached();
+            verify();
         }
-        finally
+        // exception-rule: R2 — Preserve validation failure when cleanup also fails.
+        catch (Exception failure)
         {
-            this.Cleanup();
+            try
+            {
+                this.Cleanup();
+            }
+            // exception-rule: R2 — Report both validation and cleanup failures.
+            catch (Exception cleanupFailure)
+            {
+                throw new AggregateException("Benchmark validation and cleanup failed.", failure, cleanupFailure);
+            }
+            throw;
         }
+        this.Cleanup();
     }
 
     /// <summary>Releases the root and restores the previous global state.</summary>
+    /// <exception cref="Exception">A fixture resource could not be released.</exception>
+    /// <exception cref="AggregateException">Multiple fixture resources could not be released.</exception>
     [GlobalCleanup(Target = nameof(ReadFirst))]
     public void Cleanup()
     {
-        this.root.Dispose();
-        this.registration.DisposeEntitySystems();
-        Log.Logger = this.previousLogger!;
+        if (!this.ownsFixture) return;
+        this.ownsFixture = false;
+        List<Exception> failures = new();
+        if (this.root != null) captureCleanup(this.root.Dispose, failures);
+        if (this.registration.createdEntitySystemManager is { } entitySystemManager)
+        {
+            captureCleanup(() =>
+            {
+                entitySystemManager.Dispose();
+                this.afterEntitySystemManagerDispose?.Invoke();
+            }, failures);
+        }
+        if (this.registration.createdTypeManager is { } typeManager)
+        {
+            captureCleanup(typeManager.Dispose, failures);
+        }
+        captureCleanup(() => Log.Logger = this.previousLogger!, failures);
+
+        if (failures.Count == 1) ExceptionDispatchInfo.Capture(failures[0]).Throw();
+        if (failures.Count > 1) throw new AggregateException("Benchmark cleanup failed.", failures);
+    }
+
+    private static void captureCleanup(Action cleanup, List<Exception> failures)
+    {
+        try
+        {
+            cleanup();
+        }
+        // exception-rule: R2 — Continue releasing the fixture and report every failure.
+        catch (Exception exception)
+        {
+            failures.Add(exception);
+        }
     }
 
     private IReadOnlyDictionary<long, Entity> readView(Entity owner)
@@ -314,6 +368,8 @@ public class EntityReadOnlyViewLifecycleBenchmark
 
     /// <summary>Initializes the registered production entity fixture.</summary>
     /// <exception cref="InvalidOperationException">Another entity registry is already installed.</exception>
+    /// <exception cref="Exception">Fixture initialization failed.</exception>
+    /// <exception cref="AggregateException">Initialization and rollback both failed.</exception>
     [GlobalSetup]
     public void Initialize()
     {
@@ -439,6 +495,8 @@ public class EntityReadOnlyViewLifecycleBenchmark
     }
 
     /// <summary>Releases the fixture and restores global state.</summary>
+    /// <exception cref="Exception">A fixture resource could not be released.</exception>
+    /// <exception cref="AggregateException">Multiple fixture resources could not be released.</exception>
     [GlobalCleanup]
     public void Cleanup() => this.fixture.Cleanup();
 
