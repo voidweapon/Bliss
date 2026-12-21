@@ -4,12 +4,13 @@
 > 本会话：多 agent 试点收尾、`/retro`、ADR 0004 试点数据、`agent-orchestrator-plan.md` 补记。
 > 主工作区：`/Users/voidweapon/GameDevelop/Unity/Bliss`，分支 `develop_issue_32`，HEAD `ed9daf8e3b1ef5dc781ba1ace69d7e55912e52b4`，与 `origin/develop_issue_32` 同步且 clean。
 > 先读：本文件 → [ADR 0004](../../../adr/0004-multi-agent-pilot.md) → 本机 `/Users/voidweapon/DeepSeekHarness/Bliss/agent-orchestrator-plan.md` 的 §8（需要背景时再回看 §3.10、§4.3–§5.6）。
-> `agent-orchestrator-plan.md` 是会话工作区里的草案（387 行），**不在 Git 仓库内**；§2–§4 是 12-19/20 的历史快照，最新结算与 Retro 在 §8。
+> `agent-orchestrator-plan.md` 是会话工作区里的草案，**不在 Git 仓库内**；§2–§4 是 12-19/20 的历史快照，最新结算与 Retro 在 §8。
 
 ## 1. 已确认方案
 
 - **ADR 0004 的候选票锁定为 #85 + #86**，不是后续 #87 或 #101+。两票均已通过 Gate、验收并 CLOSED；`accepted_at` 分别是 `2026-12-19 12:09:47.184Z`、`12:37:43.680Z`（不是 close 或 merge 时间）。
-- 没有可比的单 agent 基线；ADR 0004 只记录实际值，**未使用 25% 阈值**。试点数据（墙钟、用户/外部 Gate 等待、预算、轮次、返工、冲突）已写入 `agent-orchestrator-plan.md` §8.1；Retro 候选写入 §8.3；试点后的跟进写入 §8.2。
+- 没有可比的单 agent 基线；ADR 0004 只记录实际值，**未使用 25% 阈值**。试点数据（墙钟、用户/外部 Gate 等待、预算、轮次、返工、冲突）已写入 `agent-orchestrator-plan.md` §8.1；五个相关会话与 #85/#86 的 **21 张已收尾衍生票**覆盖统计见 §8.1.1；Retro 候选写入 §8.3；试点后的跟进写入 §8.2。
+- 相关 Copilot 会话固定为：`W1`、`W2`、`W1-followup`、`W2-followup`、`W2-followup-2`。候选 accepted 仍只算 #85 + #86；衍生票属于试点覆盖统计，不改变候选验收边界。
 - 候选票验收之后的后续修复也都已合入：`#115`、`#140`、`#141`、`#146`、`#149`、`#151`、`#158`。最终 `develop_multiagent_pilot` 在 `ed9daf8` 合入 `develop_issue_32` 并推送。
 - 编排器方向（已由用户确认，仍在草案阶段）：OpenHands **只借鉴设计，不直接采用**；worker transport 以 **DSH 用官方 Copilot SDK 驱动 CLI session + Rider 1.23 Load/Continue** 为首选，官方 SDK/CLI 新 worker 为备案。现有 Rider Copilot Chat 没有受支持的 send/attach API，DSH 不能直接给已有 W1/W2 注入消息；混合路径按 plan §3.10 的记录验证到一次性探针，未成为生产调度通道。
 - `agent-orchestrator-plan.md` 仍是 **draft**：V0–V4、数据模型、调度规则、完成判据都还没有批准实施。
