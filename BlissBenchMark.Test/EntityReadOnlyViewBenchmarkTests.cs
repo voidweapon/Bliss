@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using BlissBenchMark;
 using Bliss;
 using Bliss.Core;
@@ -12,25 +13,37 @@ namespace BlissBenchMark.Tests;
 public class EntityReadOnlyViewBenchmarkTests
 {
     private const string CHILD_PROCESS_ENVIRONMENT = "BLISS_ISSUE129_TEST_CHILD";
+    private const string CHILD_PROCESS_ENABLED = "1";
     private const int CHILD_PROCESS_TIMEOUT_MILLISECONDS = 60000;
     private const int ENABLE_INFO_LOG_LEVEL = 1;
+    private const string OBJECT_POOL_INSTANCE_FIELD = "instance";
     private const string VSTEST_ENGLISH_LOCALE_ID = "1033";
+    private static readonly FieldInfo objectPoolInstanceField =
+        typeof(ObjectPool).GetField(OBJECT_POOL_INSTANCE_FIELD, BindingFlags.NonPublic | BindingFlags.Static)
+        ?? throw new InvalidOperationException("ObjectPool singleton field was not found.");
 
     /// <summary>A child benchmark test cannot replace the caller's registry or clear its pool.</summary>
     [Test]
     public void ChildProcessPreservesParentGlobals()
     {
         if (this.runIsolated()) return;
+        this.assertParentGlobals(() =>
+            this.runChild(nameof(LifecycleRequiresRemovalAndRemount), "Children", "False"));
+    }
+
+    private void assertParentGlobals(Action runChild)
+    {
+        using var poolScope = new TemporaryObjectPoolScope();
         EntityRegistrationBenchmark existing = new();
         existing.InitializeEntitySystems();
-        TypeManager original = TypeManager.Instance;
-        ObjectPool.Instance.Clear(typeof(SortedDictionary<long, Entity>));
-        ObjectPool.Instance.Recycle(new SortedDictionary<long, Entity>());
-        SortedDictionary<long, Entity> marker = new();
-        ObjectPool.Instance.Recycle(marker);
         try
         {
-            this.runChild(nameof(LifecycleRequiresRemovalAndRemount), "Children", "False");
+            TypeManager original = TypeManager.Instance;
+            ObjectPool.Instance.Clear(typeof(SortedDictionary<long, Entity>));
+            ObjectPool.Instance.Recycle(new SortedDictionary<long, Entity>());
+            SortedDictionary<long, Entity> marker = new();
+            ObjectPool.Instance.Recycle(marker);
+            runChild();
             Assert.That(TypeManager.Instance, Is.SameAs(original));
             Assert.That(ObjectPool.Instance.Fetch<SortedDictionary<long, Entity>>(), Is.SameAs(marker));
         }
@@ -38,6 +51,134 @@ public class EntityReadOnlyViewBenchmarkTests
         {
             existing.DisposeEntitySystems();
         }
+    }
+
+    /// <summary>The direct parent-globals probe preserves an existing pool and its contents.</summary>
+    [Test]
+    public void ExistingPoolSurvivesDirectParentGlobalsProbe()
+    {
+        if (this.runIsolated()) return;
+        object? previousPool = objectPoolInstanceField.GetValue(null);
+        string? previousChildFlag = Environment.GetEnvironmentVariable(CHILD_PROCESS_ENVIRONMENT);
+        ObjectPool original = new();
+        SortedDictionary<long, Entity> first = new();
+        SortedDictionary<long, Entity> second = new();
+        try
+        {
+            objectPoolInstanceField.SetValue(null, original);
+            seedPoolMarkers(original, first, second);
+            Environment.SetEnvironmentVariable(CHILD_PROCESS_ENVIRONMENT, CHILD_PROCESS_ENABLED);
+
+            this.ChildProcessPreservesParentGlobals();
+
+            Assert.That(objectPoolInstanceField.GetValue(null), Is.SameAs(original));
+            assertPoolMarkers(original, first, second);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(CHILD_PROCESS_ENVIRONMENT, previousChildFlag);
+            objectPoolInstanceField.SetValue(null, previousPool);
+        }
+    }
+
+    /// <summary>The direct parent-globals probe preserves an uninitialized pool.</summary>
+    [Test]
+    public void UninitializedPoolSurvivesDirectParentGlobalsProbe()
+    {
+        if (this.runIsolated()) return;
+        object? previousPool = objectPoolInstanceField.GetValue(null);
+        string? previousChildFlag = Environment.GetEnvironmentVariable(CHILD_PROCESS_ENVIRONMENT);
+        try
+        {
+            objectPoolInstanceField.SetValue(null, null);
+            Environment.SetEnvironmentVariable(CHILD_PROCESS_ENVIRONMENT, CHILD_PROCESS_ENABLED);
+
+            this.ChildProcessPreservesParentGlobals();
+
+            Assert.That(objectPoolInstanceField.GetValue(null), Is.Null);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(CHILD_PROCESS_ENVIRONMENT, previousChildFlag);
+            objectPoolInstanceField.SetValue(null, previousPool);
+        }
+    }
+
+    /// <summary>A child failure preserves an existing pool and propagates the failure.</summary>
+    [Test]
+    public void ChildFailureRestoresExistingPool()
+    {
+        if (this.runIsolated()) return;
+        object? previousPool = objectPoolInstanceField.GetValue(null);
+        ObjectPool original = new();
+        SortedDictionary<long, Entity> first = new();
+        SortedDictionary<long, Entity> second = new();
+        InvalidOperationException expected = new("Child process failed.");
+        try
+        {
+            objectPoolInstanceField.SetValue(null, original);
+            seedPoolMarkers(original, first, second);
+
+            InvalidOperationException actual =
+                Assert.Throws<InvalidOperationException>(() => this.assertParentGlobals(() => throw expected))!;
+
+            Assert.That(actual, Is.SameAs(expected));
+            Assert.That(TypeManager.Instance, Is.Null);
+            Assert.That(EntitySystemManager.Instance, Is.Null);
+            Assert.That(objectPoolInstanceField.GetValue(null), Is.SameAs(original));
+            assertPoolMarkers(original, first, second);
+        }
+        finally
+        {
+            objectPoolInstanceField.SetValue(null, previousPool);
+        }
+    }
+
+    /// <summary>A child failure preserves an uninitialized pool and propagates the failure.</summary>
+    [Test]
+    public void ChildFailureRestoresUninitializedPool()
+    {
+        if (this.runIsolated()) return;
+        object? previousPool = objectPoolInstanceField.GetValue(null);
+        InvalidOperationException expected = new("Child process failed.");
+        try
+        {
+            objectPoolInstanceField.SetValue(null, null);
+
+            InvalidOperationException actual =
+                Assert.Throws<InvalidOperationException>(() => this.assertParentGlobals(() => throw expected))!;
+
+            Assert.That(actual, Is.SameAs(expected));
+            Assert.That(TypeManager.Instance, Is.Null);
+            Assert.That(EntitySystemManager.Instance, Is.Null);
+            Assert.That(objectPoolInstanceField.GetValue(null), Is.Null);
+        }
+        finally
+        {
+            objectPoolInstanceField.SetValue(null, previousPool);
+        }
+    }
+
+    private static void seedPoolMarkers(
+        ObjectPool pool, SortedDictionary<long, Entity> first, SortedDictionary<long, Entity> second)
+    {
+        // Keep both markers observable despite the pool's fast slot.
+        pool.Recycle(new SortedDictionary<long, Entity>());
+        pool.Recycle(first);
+        pool.Recycle(second);
+    }
+
+    private static void assertPoolMarkers(
+        ObjectPool pool, SortedDictionary<long, Entity> first, SortedDictionary<long, Entity> second)
+    {
+        SortedDictionary<long, Entity>[] retrieved =
+        {
+            pool.Fetch<SortedDictionary<long, Entity>>(),
+            pool.Fetch<SortedDictionary<long, Entity>>(),
+            pool.Fetch<SortedDictionary<long, Entity>>(),
+        };
+        Assert.That(retrieved.Any(item => ReferenceEquals(item, first)), Is.True, "The first pool marker was lost.");
+        Assert.That(retrieved.Any(item => ReferenceEquals(item, second)), Is.True, "The second pool marker was lost.");
     }
 
     /// <summary>A Root setup failure releases the registries installed by either benchmark.</summary>
@@ -259,7 +400,7 @@ public class EntityReadOnlyViewBenchmarkTests
 
     private bool runIsolated()
     {
-        if (Environment.GetEnvironmentVariable(CHILD_PROCESS_ENVIRONMENT) == "1") return false;
+        if (Environment.GetEnvironmentVariable(CHILD_PROCESS_ENVIRONMENT) == CHILD_PROCESS_ENABLED) return false;
         TestContext.TestAdapter test = TestContext.CurrentContext.Test;
         string[] arguments = Array.ConvertAll(test.Arguments,
             argument => argument?.ToString() ?? throw new InvalidOperationException("Test argument was null."));
@@ -286,7 +427,7 @@ public class EntityReadOnlyViewBenchmarkTests
         start.ArgumentList.Add(typeof(EntityReadOnlyViewBenchmarkTests).Assembly.Location);
         start.ArgumentList.Add($"--TestCaseFilter:{filter}");
         start.ArgumentList.Add("--logger:console;verbosity=normal");
-        start.Environment[CHILD_PROCESS_ENVIRONMENT] = "1";
+        start.Environment[CHILD_PROCESS_ENVIRONMENT] = CHILD_PROCESS_ENABLED;
         start.Environment["VSLANG"] = VSTEST_ENGLISH_LOCALE_ID;
         using Process child = Process.Start(start) ?? throw new InvalidOperationException("Failed to start isolated test.");
         Task<string> output = child.StandardOutput.ReadToEndAsync();
@@ -300,6 +441,23 @@ public class EntityReadOnlyViewBenchmarkTests
         string result = output.GetAwaiter().GetResult() + error.GetAwaiter().GetResult();
         Assert.That(child.ExitCode, Is.Zero, result);
         Assert.That(result, Does.Contain("Total tests: 1"), result);
+    }
+
+    private sealed class TemporaryObjectPoolScope : IDisposable
+    {
+        private readonly object? previousPool = objectPoolInstanceField.GetValue(null);
+
+        /// <summary>Installs a temporary pool without changing the saved pool.</summary>
+        public TemporaryObjectPoolScope()
+        {
+            objectPoolInstanceField.SetValue(null, new ObjectPool());
+        }
+
+        /// <summary>Restores the saved singleton reference.</summary>
+        public void Dispose()
+        {
+            objectPoolInstanceField.SetValue(null, this.previousPool);
+        }
     }
 
     private sealed class ThrowOnInfoLogger : ILogger
