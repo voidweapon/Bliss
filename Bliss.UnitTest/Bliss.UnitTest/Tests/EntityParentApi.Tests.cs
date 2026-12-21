@@ -34,6 +34,25 @@ public class EntityParentApiTests
         EntityViewTestHelper.dispose(_root, _entitySystemManager, _typeManager);
     }
 
+    private void assertSubtreeUnchanged(
+        ProbeEntity originalParent,
+        ProbeEntity child,
+        ProbeEntity grandchild,
+        IReadOnlyDictionary<long, Entity> originalChildren,
+        IReadOnlyDictionary<long, Entity> subtreeChildren)
+    {
+        Assert.That(child.Parent, Is.SameAs(originalParent));
+        Assert.That(child.LogicScene, Is.SameAs(_root.Scene));
+        Assert.That(grandchild.Parent, Is.SameAs(child));
+        Assert.That(grandchild.LogicScene, Is.SameAs(_root.Scene));
+        Assert.That(originalParent.ReadOnlyChildren, Is.SameAs(originalChildren));
+        Assert.That(originalChildren, Has.Count.EqualTo(1));
+        Assert.That(originalChildren[child.Id], Is.SameAs(child));
+        Assert.That(child.ReadOnlyChildren, Is.SameAs(subtreeChildren));
+        Assert.That(subtreeChildren, Has.Count.EqualTo(1));
+        Assert.That(subtreeChildren[grandchild.Id], Is.SameAs(grandchild));
+    }
+
     /// <summary>Verifies that Parent remains readable while writes use the assembly-scoped setter.</summary>
     [Test]
     public void ParentKeepsPublicGetterAndRestrictsSetterToAssembly()
@@ -81,17 +100,8 @@ public class EntityParentApiTests
 
         void assertUnchanged()
         {
+            this.assertSubtreeUnchanged(parent, child, grandchild, parentChildren, childChildren);
             Assert.That(parent.Parent, Is.SameAs(_root.Scene));
-            Assert.That(child.Parent, Is.SameAs(parent));
-            Assert.That(grandchild.Parent, Is.SameAs(child));
-            Assert.That(child.LogicScene, Is.SameAs(_root.Scene));
-            Assert.That(grandchild.LogicScene, Is.SameAs(_root.Scene));
-            Assert.That(parent.ReadOnlyChildren, Is.SameAs(parentChildren));
-            Assert.That(parentChildren, Has.Count.EqualTo(1));
-            Assert.That(parentChildren[child.Id], Is.SameAs(child));
-            Assert.That(child.ReadOnlyChildren, Is.SameAs(childChildren));
-            Assert.That(childChildren, Has.Count.EqualTo(1));
-            Assert.That(childChildren[grandchild.Id], Is.SameAs(grandchild));
             Assert.That(grandchild.ReadOnlyChildren, Is.SameAs(grandchildChildren));
             Assert.That(grandchildChildren, Is.Empty);
         }
@@ -286,16 +296,8 @@ public class EntityParentApiTests
 
         void assertUnchanged()
         {
-            Assert.That(child.Parent, Is.SameAs(originalParent));
-            Assert.That(child.LogicScene, Is.SameAs(_root.Scene));
-            Assert.That(grandchild.Parent, Is.SameAs(child));
-            Assert.That(grandchild.LogicScene, Is.SameAs(_root.Scene));
-            Assert.That(originalParent.ReadOnlyChildren, Is.SameAs(originalChildren));
-            Assert.That(originalChildren, Has.Count.EqualTo(1));
-            Assert.That(originalChildren[child.Id], Is.SameAs(child));
-            Assert.That(child.ReadOnlyChildren, Is.SameAs(subtreeChildren));
-            Assert.That(subtreeChildren, Has.Count.EqualTo(1));
-            Assert.That(subtreeChildren[grandchild.Id], Is.SameAs(grandchild));
+            this.assertSubtreeUnchanged(
+                originalParent, child, grandchild, originalChildren, subtreeChildren);
             Assert.That(destination.ReadOnlyChildren, Is.SameAs(destinationChildren));
             Assert.That(destinationChildren, Is.Empty);
             Assert.That(destination.LogicScene, Is.Null);
