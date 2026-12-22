@@ -124,3 +124,6 @@ __pycache__/
 *.py[cod]
 # jscpd duplication report
 /Tools/ProjectChecks/duplication-report/
+
+# Local-only implementation and review artifacts
+/LocalArtifacts/

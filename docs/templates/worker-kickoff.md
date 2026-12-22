@@ -9,7 +9,7 @@
 1. #[issue] — [一句话范围]
 2. #[issue] — [一句话范围]
 
-每张开始前先读它的正文、评论、已批准方案（如有）和 .review-git/issues/#<issue>/ 下自己的评审记录。当前分支 HEAD 是本轮任务起点；不要用 #<旧 issue> 或旧 head/旧评审记录作为这次的基线。若 Gate A 记录的 headAtApproval 与本分支的实际任务起点不同，先停下来报告并请用户确认，不要 reset 分支。
+每张开始前先读它的正文、评论、已批准方案（如有）和启动方提供的评审记录；评审记录位于当前 worktree 之外时，只使用启动方给出的绝对路径，不要自行搜索。当前分支 HEAD 是本轮任务起点；不要用 #<旧 issue> 或旧 head/旧评审记录作为这次的基线。若 Gate A 记录的 headAtApproval 与本分支的实际任务起点不同，先停下来报告并请用户确认，不要 reset 分支。
 
 开工前按 docs/agents/workflows/Bliss.EnvironmentPreflight.md 读并核对 issue 上的环境预检记录（模板 docs/templates/environment-preflight.md）；缺失或与当前 worktree / HEAD 不符就停下报告“未验证”，不要把环境预检当新增验收项。实际机器路径只放 issue 评论，不进版本库。
 
@@ -17,6 +17,7 @@
 - 写方案 → 用该 issue 自己的 .review-git/issues/#<issue> 通道送 Gate A → 等 closed + PASS → 向用户确认 acceptance map / 写域 / 预算 → 实施（TDD）→ 自主 Standards/Spec 双轴审查（需要时补注释审查）→ Gate B → Gate B PASS → completion gate 逐项 verified → 按 CommitProtocol 请求提交批准。
 - 用户明确批准前，不 commit、不 push、不 close issue。Gate A 或 Gate B 的旧记录不要复用、覆盖。
 - 遵守当前 issue 的范围和预算上限；要改预算/写域/范围，先请求确认。预算触顶时完成正在进行的验证后停下。
+- 实现与审查临时产物只写入当前 worktree 根目录的 `LocalArtifacts/`（审查工具默认在 `LocalArtifacts/code-review/`）；该目录被 Git 忽略，不提交，也不作为验收证据。不要写到 `Logs/`、`~/.copilot`、主仓库或 worktree 之外；给审查子代理的路径必须来自实际命令输出，文件不存在就停止报告，禁止逐级向上搜索。
 
 评审结果返回后，下一条提示按 docs/templates/review-followup.md 写：在「本次授权」逐项列出批准的动作（修改代码、送 Gate、commit、push、评论、close），未列出即不授权；不要把“仅 commit”标成推荐。
 

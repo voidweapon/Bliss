@@ -12,19 +12,20 @@
 
 使用仓库工具 `Tools/CodeReview/review_snapshot.py` 固定审查输入。任务开始时记录基点；用户未指定其他基点时，使用任务开始时的 `HEAD` 完整 commit hash。审查范围是本次改动中的精确文件路径，不把整个目录或工作区状态不加区分地纳入补丁。
 
+快照和任务级审查日志统一保存在**当前 worktree 根目录的 `LocalArtifacts/code-review/`**。该目录由根 `.gitignore` 忽略，只保存当前 worktree 的本地临时审查产物，不是提交内容、验收证据或共享台账；不得放到 `Logs/`、`~/.copilot`、主仓库或 worktree 之外。审查子代理只接收当前 worktree 内的实际路径；路径不存在时停止并报告，不得逐级向上搜索。
+
 ```bash
 base_commit="$(git rev-parse HEAD)"
 python3 Tools/CodeReview/review_snapshot.py capture \
   --base "$base_commit" \
   --tracked path/to/changed-file.cs \
-  --untracked path/to/new-file.cs \
-  --output /path/to/new/review-snapshot
+  --untracked path/to/new-file.cs
 ```
 
-每个选定文件重复对应的 `--tracked` 或 `--untracked` 参数。输出目录必须不存在。工具只读取 Git 状态并写入指定输出目录，不暂存、清理或修改源码；忽略文件不能作为未跟踪文件纳入。将同一路径同时作为 tracked 与 untracked 选择，仅用于捕获“已暂存删除、随后在工作树重建为未跟踪文件”的删除与替换内容。文件路径被目录及其子文件取代时，工具拒绝该路径，避免把子项意外扩展进精确文件范围。空补丁直接报告，无需启动审查。快照只包含补丁和清单；审查事件与结论保存在任务级审查日志中，不在每个快照重复生成空白记录。
+每个选定文件重复对应的 `--tracked` 或 `--untracked` 参数。省略 `--output` 时，工具在当前 worktree 的 `LocalArtifacts/code-review/` 下从 `snapshot-r1` 起选择下一个未使用的编号并打印实际路径；显式 `--output` 仍可用，但必须位于该目录下且目标目录不存在。工具只读取 Git 状态并写入输出目录，不暂存、清理或修改源码；忽略文件不能作为未跟踪文件纳入。将同一路径同时作为 tracked 与 untracked 选择，仅用于捕获“已暂存删除、随后在工作树重建为未跟踪文件”的删除与替换内容。文件路径被目录及其子文件取代时，工具拒绝该路径，避免把子项意外扩展进精确文件范围。空补丁直接报告，无需启动审查。快照只包含补丁和清单；审查事件与结论保存在任务级审查日志中，不在每个快照重复生成空白记录。
 
 ```bash
-python3 Tools/CodeReview/review_snapshot.py verify /path/to/review-snapshot
+python3 Tools/CodeReview/review_snapshot.py verify LocalArtifacts/code-review/snapshot-r1
 bash Tools/CodeReview/check-local.sh
 ```
 
@@ -36,24 +37,24 @@ bash Tools/CodeReview/check-local.sh
 
 ## 问题裁定记录
 
-每项审查任务只维护一个 `review-log.json`，由 `Tools/CodeReview/review_log.py` 写入；同目录的 `review-summary.md` 是自动生成的统计和阅读视图，不手工编辑。原始审查报告复制到 `raw-reports/` 并记录 SHA-256。快照只记录各自的补丁和状态，多个快照共享同一个任务日志，避免重复模板和手动复制旧状态。
+每项审查任务只维护一个 `review-log.json`，由 `Tools/CodeReview/review_log.py` 写入当前 worktree 的 `LocalArtifacts/code-review/`；同目录的 `review-summary.md` 是自动生成的统计和阅读视图，不手工编辑。原始审查报告复制到当前审查目录下的 `raw-reports/`（默认即 `LocalArtifacts/code-review/raw-reports/`）并记录 SHA-256。快照只记录各自的补丁和状态，多个快照共享同一个任务日志，避免重复模板和手动复制旧状态。`review_log.py` 的 `--directory` 默认也是 `LocalArtifacts/code-review`。
 
 ```bash
-# 每项任务初始化一次；目录应是本任务专用、可保留的审查产物目录
-python3 Tools/CodeReview/review_log.py init --directory /path/to/review-artifacts
+# 每项任务初始化一次；--directory 默认即 LocalArtifacts/code-review
+python3 Tools/CodeReview/review_log.py init
 
 # 每次完整或增量审查开始时运行，--snapshot 指向本轮已 capture 的快照
 python3 Tools/CodeReview/review_log.py start-round \
-  --directory /path/to/review-artifacts --mode full \
-  --snapshot /path/to/review-snapshot --scope "Standards 与 Spec 完整双轴审查"
+  --mode full \
+  --snapshot LocalArtifacts/code-review/snapshot-r1 --scope "Standards 与 Spec 完整双轴审查"
 
 # 收到每轴报告时运行；报告按原文归档，接收时间与哈希自动记录。
 # 即使零发现也需归档报告并用 --finding-count 0。
 python3 Tools/CodeReview/review_log.py add-report \
-  --directory /path/to/review-artifacts --round R1 --axis Standards \
-  --reviewer "reviewer name" --file /path/to/standards-report.md --finding-count 1
+  --round R1 --axis Standards \
+  --reviewer "reviewer name" --file LocalArtifacts/code-review/standards-report.md --finding-count 1
 python3 Tools/CodeReview/review_log.py add-finding \
-  --directory /path/to/review-artifacts --round R1 --report R1-SR1 \
+  --round R1 --report R1-SR1 \
   --item "报告中的一个原始发现摘要"
 ```
 

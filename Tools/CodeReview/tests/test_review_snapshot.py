@@ -86,6 +86,25 @@ class ReviewSnapshotCliTests(unittest.TestCase):
         self.assertFalse((output / "review-record.md").exists())
         self.assertIn("sha256", manifest["patch"])
 
+    def test_capture_defaults_to_local_artifacts_and_increments_snapshot(self):
+        (self.repository / "tracked.txt").write_text("reviewed change\n", encoding="utf-8")
+
+        first = self.run_tool("capture", "--base", self.base, "--tracked", "tracked.txt")
+
+        self.assertEqual(first.returncode, 0, first.stderr)
+        first_output = self.repository / "LocalArtifacts" / "code-review" / "snapshot-r1"
+        self.assertTrue((first_output / "manifest.json").is_file())
+        self.assertTrue((first_output / "patch.diff").is_file())
+        self.assertIn(str(first_output), first.stdout)
+        self.assertEqual(self.run_tool("verify", str(first_output)).returncode, 0)
+
+        second = self.run_tool("capture", "--base", self.base, "--tracked", "tracked.txt")
+
+        self.assertEqual(second.returncode, 0, second.stderr)
+        second_output = self.repository / "LocalArtifacts" / "code-review" / "snapshot-r2"
+        self.assertTrue((second_output / "patch.diff").is_file())
+        self.assertIn(str(second_output), second.stdout)
+
     def test_capture_rejects_empty_patch_without_creating_output(self):
         output = self.temp_root / "empty-snapshot"
 

@@ -43,6 +43,9 @@
 ### 12. SpintTest 目录
 - 内容: 真实服务器联调编排；`real-server-login/Sprint-1/` 的测试与探针位置见 `docs/agents/workflows/Bliss.TestAndBenchmarkConventions.md`。
 
+### 13. LocalArtifacts 目录
+- 内容: 本 worktree 的本地实现与审查临时产物（如审查快照、review log），由 Git 忽略，不提交，也不作为验收证据。
+
 ## 共享编码规范
 
 Unity 与 Server 的新增、修改及审查代码统一遵循仓库根目录 `CODING_STANDARDS.md`，包括命名例外、注释、容器字段以及 Entity、System 与回调约定。该文档是两端共用规则的唯一来源；本文件只保留仓库导航和 Agent 工作流。测试与基准另遵守 `docs/agents/workflows/Bliss.TestAndBenchmarkConventions.md` 的夹具入口、等待与超时、基准边界约定。

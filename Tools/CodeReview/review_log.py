@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -20,6 +21,7 @@ RULINGS = {"valid", "duplicate", "not-an-issue", "deferred"}
 STATES = {"open", "fixed", "accepted", "deferred"}
 KINDS = {"substantive", "suggestion"}
 ORIGINS = {"reviewer", "implementer-probe"}
+ARTIFACTS_DIRECTORY = Path("LocalArtifacts") / "code-review"
 
 
 class ReviewLogError(Exception):
@@ -43,6 +45,22 @@ def parse_time(value):
 
 def sha256(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def default_directory():
+    repository = Path.cwd().resolve()
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            cwd=repository,
+            capture_output=True,
+            check=False,
+        )
+    except OSError:
+        return repository / ARTIFACTS_DIRECTORY
+    if result.returncode == 0:
+        repository = Path(os.fsdecode(result.stdout.strip())).resolve()
+    return repository / ARTIFACTS_DIRECTORY
 
 
 def session_paths(directory):
@@ -702,12 +720,19 @@ def make_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
 
+    def add_directory_argument(command_parser):
+        command_parser.add_argument(
+            "--directory",
+            default=default_directory(),
+            help="review artifacts directory (default: %(default)s)",
+        )
+
     init_parser = commands.add_parser("init", help="create one task-level review log")
-    init_parser.add_argument("--directory", required=True)
+    add_directory_argument(init_parser)
     init_parser.set_defaults(handler=init)
 
     start_parser = commands.add_parser("start-round", help="start timing a review round")
-    start_parser.add_argument("--directory", required=True)
+    add_directory_argument(start_parser)
     start_parser.add_argument("--mode", choices=("full", "incremental"), required=True)
     start_parser.add_argument("--snapshot", required=True)
     start_parser.add_argument("--prior-snapshot")
@@ -716,14 +741,14 @@ def make_parser():
 
     for name, handler in (("pause", pause_round), ("resume", resume_round)):
         command = commands.add_parser(name, help=f"{name} review timing")
-        command.add_argument("--directory", required=True)
+        add_directory_argument(command)
         command.add_argument("--round", required=True)
         if name == "pause":
             command.add_argument("--reason", required=True)
         command.set_defaults(handler=handler)
 
     report_parser = commands.add_parser("add-report", help="archive a verbatim axis report")
-    report_parser.add_argument("--directory", required=True)
+    add_directory_argument(report_parser)
     report_parser.add_argument("--round", required=True)
     report_parser.add_argument("--axis", choices=tuple(AXIS_CODES), required=True)
     report_parser.add_argument("--reviewer", required=True)
@@ -735,14 +760,14 @@ def make_parser():
         "set-report-count",
         help="correct a declared finding count before completing a round",
     )
-    report_count_parser.add_argument("--directory", required=True)
+    add_directory_argument(report_count_parser)
     report_count_parser.add_argument("--round", required=True)
     report_count_parser.add_argument("--report", required=True)
     report_count_parser.add_argument("--finding-count", type=int, required=True)
     report_count_parser.set_defaults(handler=set_report_count)
 
     occurrence_parser = commands.add_parser("add-finding", help="register one raw report occurrence")
-    occurrence_parser.add_argument("--directory", required=True)
+    add_directory_argument(occurrence_parser)
     occurrence_parser.add_argument("--round", required=True)
     occurrence_parser.add_argument("--report", required=True)
     occurrence_parser.add_argument("--item", required=True)
@@ -754,7 +779,7 @@ def make_parser():
     occurrence_parser.set_defaults(handler=add_occurrence)
 
     discovery_parser = commands.add_parser("discovery", help="record an implementation discovery")
-    discovery_parser.add_argument("--directory", required=True)
+    add_directory_argument(discovery_parser)
     discovery_parser.add_argument("--round", required=True)
     discovery_parser.add_argument("--description", required=True)
     discovery_parser.add_argument("--evidence", required=True)
@@ -763,7 +788,7 @@ def make_parser():
     discovery_parser.set_defaults(handler=record_discovery)
 
     state_parser = commands.add_parser("set-state", help="update one stable finding's current state")
-    state_parser.add_argument("--directory", required=True)
+    add_directory_argument(state_parser)
     state_parser.add_argument("--finding-id", required=True)
     state_parser.add_argument("--state", choices=tuple(sorted(STATES)), required=True)
     state_parser.add_argument("--evidence")
@@ -771,7 +796,7 @@ def make_parser():
 
     for name, handler in (("complete-round", finish_round), ("interrupt-round", interrupt_round)):
         command = commands.add_parser(name, help=f"{name} without estimating missing times")
-        command.add_argument("--directory", required=True)
+        add_directory_argument(command)
         command.add_argument("--round", required=True)
         if name == "interrupt-round":
             command.add_argument("--reason", required=True)
@@ -779,7 +804,7 @@ def make_parser():
 
     for name, handler in (("render", render_command), ("verify", verify_command)):
         command = commands.add_parser(name, help=f"{name} the task-level review record")
-        command.add_argument("--directory", required=True)
+        add_directory_argument(command)
         command.set_defaults(handler=handler)
     return parser
 
