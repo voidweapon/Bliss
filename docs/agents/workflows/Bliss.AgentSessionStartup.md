@@ -74,7 +74,7 @@ git status --short --branch
 | Server 代码或共享代码 | [Server 验证流程](Bliss.ServerValidationWorkflow.md)：构建及相关 .NET 测试 |
 | Unity 代码或共享代码 | [Unity 工作流](Bliss.UnityClientWorkflow.md)：使用项目版本 Editor 编译，并按行为选择客户端测试 |
 | 客户端独有纯逻辑 | Unity 工作流中的 EditMode 入口 |
-| 客户端登录协议路径 | Unity 工作流中的协议模拟 PlayMode 入口；不等于真实 Server 联调 |
+| 客户端登录协议路径 | Unity 工作流中的批处理协议模拟 PlayMode 入口（验收优先；Editor Test Runner 手动运行等效）；不等于真实 Server 联调 |
 | Player 构建请求 | Unity 工作流中的 Player 构建分支，先确定目标与输出位置 |
 | 真实 Server 启动或端到端业务 | Server 验证流程中的真实进程边界；不以进程内测试替代 |
 | 仅文档修改 | 核对路径、命令与现有实现，不启动无关运行时 |

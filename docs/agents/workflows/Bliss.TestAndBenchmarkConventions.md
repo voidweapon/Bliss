@@ -2,6 +2,8 @@
 
 本文是测试工程（`Bliss.UnitTest`、`Bliss.UnitTest/Bliss.GameplayIntegrationTest`）、基准工程（`BlissBenchMark`、`BlissBenchMark.Test`）以及 Unity 测试目录（`Unity/Assets/Scripts/Tests`、`Unity/Assets/Scripts/PlayModeTests`、`Unity/Tests`、`Unity/Assets/Scripts/**/Tests`）的操作约定。规则正文见根 [编码规范](../../../CODING_STANDARDS.md) 的「测试与基准」一节；本文只说明入口、边界与判定标准。
 
+Unity PlayMode 验收优先使用批处理入口；批处理结果与 Unity Editor Test Runner 手动运行等效，手动运行仅作为等效的手动入口。具体口径见 [Unity 客户端流程](Bliss.UnityClientWorkflow.md)。
+
 ## 目录与放置规则
 
 | 路径 | 只放 | 不放 |
