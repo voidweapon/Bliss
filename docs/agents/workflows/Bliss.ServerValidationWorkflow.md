@@ -27,7 +27,7 @@ dotnet test Bliss.UnitTest/Bliss.GameplayIntegrationTest/Bliss.GameplayIntegrati
 dotnet test Bliss.ProjectRule/Bliss.ProjectRule.Test/Bliss.ProjectRule.Test.csproj --configuration Debug
 ```
 
-仅在依赖已恢复且未改变时追加 `--no-restore`；不要使用 `--no-build` 验证可能过期的产物。确认测试实际被发现并执行，过滤后零测试不能作为行为通过的证据。需要保存报告时使用 `--logger "trx;LogFileName=..." --results-directory <本次专用目录>`，将结果留在 Git 忽略目录或仓库外。
+仅在依赖已恢复且未改变时追加 `--no-restore`；不要使用 `--no-build` 验证可能过期的产物。确认测试实际被发现并执行，过滤后零测试不能作为行为通过的证据。需要保存报告时使用 `--logger "trx;LogFileName=..." --results-directory "$PWD/LocalArtifacts/test-results/<run>"`；不要写到仓库外。
 
 `Bliss.GameplayIntegrationTest` 按主题拆分为 `MoverComponentTests`、`CharacterMovementTests`、`MoverPhysicsTests`、`MoverMigrationTests`、`RootLifecycleTests`、`RootSchedulingTests`、`GatewayMessagingTests` 七个 NUnit fixture；共享 SetUp/TearDown、探针与观察器在 `Support/MoverIntegrationTestBase.cs` 及其 `Types` partial 中。集成套件共用 `IntegrationRootTestHelper`：`createManualRoot` 创建未注册调度器、由当前线程拥有的 Unmanaged MainThread Root，调用者负责同线程更新和释放；`completeRootCreation` 通过完整 World EarlyUpdate/Update/LateUpdate 帧等待已有 `RootManager.Create` 任务，超时断言失败并原样传播任务异常。观察 Initializing 或失败过程的测试仍须自行驱动异步过程，不使用该方法强制等待就绪。
 

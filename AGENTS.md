@@ -45,12 +45,15 @@
 
 ### 13. LocalArtifacts 目录
 - 内容: 本 worktree 的本地实现与审查临时产物（如审查快照、review log），由 Git 忽略，不提交，也不作为验收证据。
+- 规范: [Bliss.LocalArtifactsStandard.md](docs/agents/workflows/Bliss.LocalArtifactsStandard.md)。
 
 ## 共享编码规范
 
 Unity 与 Server 的新增、修改及审查代码统一遵循仓库根目录 `CODING_STANDARDS.md`，包括命名例外、注释、容器字段以及 Entity、System 与回调约定。该文档是两端共用规则的唯一来源；本文件只保留仓库导航和 Agent 工作流。测试与基准另遵守 `docs/agents/workflows/Bliss.TestAndBenchmarkConventions.md` 的夹具入口、等待与超时、基准边界约定。
 
 分支命名和清理遵循 [`Bliss.BranchNamingStandard.md`](docs/agents/workflows/Bliss.BranchNamingStandard.md)。DSH 和 Copilot 不得自行使用时间戳、个人名或工具自动生成的临时名作为最终分支名。
+
+仓库工具产生的本地临时产物统一放在当前 worktree 的 `LocalArtifacts/`，遵循 [`Bliss.LocalArtifactsStandard.md`](docs/agents/workflows/Bliss.LocalArtifactsStandard.md)；不得默认写到 worktree 外。
 
 ## 提交工作流
 

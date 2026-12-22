@@ -12,7 +12,7 @@
 
 使用仓库工具 `Tools/CodeReview/review_snapshot.py` 固定审查输入。任务开始时记录基点；用户未指定其他基点时，使用任务开始时的 `HEAD` 完整 commit hash。审查范围是本次改动中的精确文件路径，不把整个目录或工作区状态不加区分地纳入补丁。
 
-快照和任务级审查日志统一保存在**当前 worktree 根目录的 `LocalArtifacts/code-review/`**。该目录由根 `.gitignore` 忽略，只保存当前 worktree 的本地临时审查产物，不是提交内容、验收证据或共享台账；不得放到 `Logs/`、`~/.copilot`、主仓库或 worktree 之外。审查子代理只接收当前 worktree 内的实际路径；路径不存在时停止并报告，不得逐级向上搜索。
+快照和任务级审查日志统一保存在**当前 worktree 根目录的 `LocalArtifacts/code-review/`**。目录策略见 [`Bliss.LocalArtifactsStandard.md`](Bliss.LocalArtifactsStandard.md)。该目录由根 `.gitignore` 忽略，只保存当前 worktree 的本地临时审查产物，不是提交内容、验收证据或共享台账；不得放到 `Logs/`、`~/.copilot`、主仓库或 worktree 之外。审查子代理只接收当前 worktree 内的实际路径；路径不存在时停止并报告，不得逐级向上搜索。
 
 ```bash
 base_commit="$(git rev-parse HEAD)"
