@@ -5,6 +5,8 @@
 - Status: agreed
 - Related issue: [#150](https://github.com/voidweapon/Bliss/issues/150)、[#64](https://github.com/voidweapon/Bliss/issues/64)（暂缓）
 - Related ADR: [ADR 0005](../adr/0005-shared-document-graph-core.md)
+- Implementation spec: [#160](https://github.com/voidweapon/Bliss/issues/160)（Gate A PASS，2026-12-22）
+- Follow-up: [#161](https://github.com/voidweapon/Bliss/issues/161)（图登记辅助工具，待 triage）
 - Decision owner: 用户
 - Updated: 2026-12-22
 
@@ -136,6 +138,13 @@ relations:
 2. 扫描 `docs/graph/nodes/*.yaml` 中的节点声明。
 3. 不维护另一份发现清单；未登记的文档不进入图，也不会因未登记而产生错误。
 
+### 登记责任
+
+- 共享文档图核心只发现、解析、校验和查询显式声明，不替真实工件生成声明，也不设中央“图登记员”。
+- 文档节点的 `graph` front matter 由文档作者维护。需要纳入追溯的代码、测试、YAML 等，由引入或修改该工件的变更负责人在同一个 issue／PR 中新建或更新 `docs/graph/nodes/<ID>.yaml`；已有节点按需更新 `sources` 和关系，不改 ID。
+- Epic／需求负责人决定哪些工件必须纳入追溯、哪些关系是验收所需；评审者检查来源与关系是否准确。
+- `impact --path` 未命中节点时只产生 `unregistered_path` 警告，不自动补声明。分工由流程和评审保证；校验器只检查已声明内容。
+
 ## 校验与结果
 
 ### 默认错误项
@@ -192,10 +201,14 @@ CI 接入先以报告方式运行；等 fixture、试点节点和全库基线校
 - 排除的模板和未登记文档不进入图；sidecar 文件名与 `ID` 不一致时报错。
 - 校验不修改来源文件、Git 或 GitHub，也不调用编译器、测试或写操作。
 
+## 后续工具
+
+后续任务 [#161](https://github.com/voidweapon/Bliss/issues/161) 记录了一个便利工具方向（优先考虑 skill）：人只决定哪些工件必须纳入追溯、哪些关系是验收所需，工具承担候选枚举、稳定 ID、节点声明、`sources`、校验诊断、反链与影响面预览等机械工作。该工具不得代人选语义或凭文本推测关系，且在核心可用后另行授权实施。
+
 ## 未决问题
 
-以下留给实施阶段，不阻塞本轮设计收口：
+以下不属于本轮核心设计的阻塞项：
 
-- 命令入口、JSON 字段、排序与诊断格式。
 - 视图如何声明并显式覆盖默认的成环策略，以及视图自有字段的保存方式。
-- 实现归属与预算；#64 何时解除暂缓。
+- #64 何时解除暂缓；未来视图与 #161 的实施另行安排。
+- 核心实现的具体命令、JSON、验收与预算以 #160 的已批准 spec 为准。
