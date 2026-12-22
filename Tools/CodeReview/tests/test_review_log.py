@@ -22,10 +22,10 @@ class ReviewLogCliTests(unittest.TestCase):
     def tearDown(self):
         self.temporary_directory.cleanup()
 
-    def run_tool(self, *arguments, check=True):
+    def run_tool(self, *arguments, cwd=None, check=True):
         result = subprocess.run(
             [sys.executable, str(REVIEW_LOG_TOOL), *arguments],
-            cwd=self.root,
+            cwd=cwd or self.root,
             capture_output=True,
             text=True,
             check=False,
@@ -63,6 +63,26 @@ class ReviewLogCliTests(unittest.TestCase):
             "selected change",
         )
         return "R1"
+
+    def test_default_directory_is_local_artifacts_code_review(self):
+        result = self.run_tool("init")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        directory = self.root / "LocalArtifacts" / "code-review"
+        self.assertTrue((directory / "review-log.json").is_file())
+        self.assertTrue((directory / "review-summary.md").is_file())
+
+    def test_default_directory_uses_worktree_root_from_subdirectory(self):
+        subprocess.run(["git", "init", "--quiet"], cwd=self.root, check=True, capture_output=True)
+        subdirectory = self.root / "nested"
+        subdirectory.mkdir()
+
+        result = self.run_tool("init", cwd=subdirectory)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(
+            (self.root / "LocalArtifacts" / "code-review" / "review-log.json").is_file()
+        )
 
     def add_report(self, round_id, axis, name, finding_count, text):
         source = self.reports / name

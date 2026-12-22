@@ -35,6 +35,10 @@
 
 保留现有 Unity 和 Server 测试位置，以 Sprint 专用脚本编排；先在 macOS Apple Silicon、现有生产 MainThread 配置和开发者准备的资源上运行真实登录。后续按垂直切片扩展，不删除已有防御检查或原有验收要求。流程失败显式报错并只清理本次进程。
 
+### PlayMode 验收口径（用户确认，2026-12-23）
+
+批处理 PlayMode 的结果与 Editor Test Runner 手动运行的结果等效，二者均可作为验收证据。项目验收优先使用批处理 PlayMode 入口，而不是 Editor Test Runner 手动运行；批处理通过后不再要求手动重复运行。Editor Test Runner 手动运行只作为等效的手动入口，适用于调试或批处理入口不可用时的验收。
+
 ## Delivery Plan
 
 ### 切片策略
@@ -170,7 +174,7 @@ Sprint 3–4 的其他目标、ticket 和 Demo 仍需各 Sprint 启动前确认�
 
 - **分阶段**：Unity 首期只实施离线 EditMode；PlayMode 客户端协议模拟与真实联调为后续阶段。进程内业务集成测试、Server E2E 和 Root 调度分别按方案实施；未来 CI、数据库和多进程拓扑不阻塞首期 EditMode。
 - **Unity EditMode**：沿用 Editor-only 测试程序集及已有测试；新增客户端比较器测试，比较结果仅断言符号。macOS/Windows 命令入口要求显式提供项目匹配的 Editor，默认运行全部 EditMode 测试；保留 Test Runner 操作和使用说明。
-- **PlayMode**：另建一个测试程序集，以分类或过滤提供协议模拟、真实联调及完整顺序入口。模拟组使用轻量测试 bootstrap、真实客户端网络路径和 fake Realm/Gate；真实组加载生产 Init 场景及资源，待可靠就绪后直接调用登录逻辑，不操作登录 UI。两组分别独占 World、使用唯一驱动器并清理各自资源；已有不兼容 World 时失败，不接管。
+- **PlayMode**：另建一个测试程序集，以分类或过滤提供协议模拟、真实联调及完整顺序入口。模拟组使用轻量测试 bootstrap、真实客户端网络路径和 fake Realm/Gate；真实组加载生产 Init 场景及资源，待可靠就绪后直接调用登录逻辑，不操作登录 UI。两组分别独占 World、使用唯一驱动器并清理各自资源；已有不兼容 World 时失败，不接管。验收优先使用批处理 PlayMode 入口；Editor Test Runner 手动运行是等效的手动入口。
 - **资源**：真实客户端启动资源由开发者预先准备；预检存在性、记录版本或标识，在可验证时检查兼容性，不能验证时提示开发者确认而不声称匹配。客户端启动失败或超时明确失败。
 - **Server E2E**：独立 .NET 8/NUnit 测试工程和显式 `dotnet test` 入口。按 Server 实例封装生命周期；首批使用当前单个 Process 1 配置、完整初始化、真实资源、生产协议/序列化/帧格式及合成账号。每测试组一个实例、组内串行。
 - **业务契约**：成功登录后进入有效地图，验证 `G2C_EnterMap` 成功、对应地图切换和自身单位推送；成功响应是迁移完成屏障，推送本身不是。无效 MapId 返回 `ERR_NOT_FOUND_MAP` 且不误报成功。

@@ -42,22 +42,23 @@ unity command console get --project-path "$PWD/Unity" --caller plugin --skill un
 
 ### 没有 Editor 占用工程
 
-若工程未被其他 Editor 打开，可在仓库根目录用批处理启动项目指定版本的 Editor，日志写到仓库外：
+若工程未被其他 Editor 打开，可在仓库根目录用批处理启动项目指定版本的 Editor，日志写入当前 worktree 的 `LocalArtifacts/unity/`：
 
 ```bash
+mkdir -p LocalArtifacts/unity
 unity run "$PWD/Unity" --timeout 600 \
-  --log-file /tmp/bliss-unity-client-compile.log --no-tail --format json -- -nographics
+  --log-file "$PWD/LocalArtifacts/unity/compile.log" --no-tail --format json -- -nographics
 ```
 
 该命令会启动 Editor 并导入项目、编译脚本；检查命令结果及 Editor 日志中的编译错误，逐批修复后重新运行。`unity run` 自行管理 `-batchmode`、`-quit` 和 `-projectPath`，不要通过 `--` 重复传入。若 Editor 未安装、许可不可用或命令超时，应报告实际阻碍；不要自动安装 Editor、修改许可或提交日志。批处理编译通过不等于已验证 Player 构建、场景切换或运行时行为。
 
-上例是 macOS / Linux 的日志路径；Windows 使用仓库外的可写路径。并行会话为日志选择各自的路径。批处理退出后没有实时控制台可查询，以本次 Editor 日志为依据，不把“未读取实时控制台”表述为 CLI 不具备该能力。
+上例是 macOS / Linux 的日志路径；Windows 使用当前 worktree 的 `LocalArtifacts\unity\compile.log`。并行会话使用各 worktree 自己的 `LocalArtifacts/unity/` 并在同一 worktree 内选择不同文件名，不要写到 `Logs/` 或 worktree 外。批处理退出后没有实时控制台可查询，以本次 Editor 日志为依据，不把“未读取实时控制台”表述为 CLI 不具备该能力。
 
 ### 隔离 worktree 的预检
 
 在 `git worktree` 建立的独立工作副本中，`Unity/` 是另一条绝对项目路径，主工作区已打开的 Editor 不会注册到这个路径下。`unity status --project-path "$PWD/Unity"` 返回 `STATUS_NO_INSTANCES` 时，先用 `unity editors running --format json` 确认；若确实没有 Editor 为这个 worktree 的工程运行，不要把该结果当作环境故障，也不要把 `--project-path` 指向主工作区的 `Unity/`。
 
-- 默认按上一节「没有 Editor 占用工程」运行 `unity run "$PWD/Unity" ...`。首次会为该 worktree 导入 `Library`，用 600 秒超时，并把日志写到各 worker 独有的仓库外路径。`unity run` 的返回和日志作为本次 Unity 编译证据；它不会留下可连接的 Editor，也不证明 PlayMode、Player 或运行时行为。
+- 默认按上一节「没有 Editor 占用工程」运行 `unity run "$PWD/Unity" ...`。首次会为该 worktree 导入 `Library`，用 600 秒超时，并把日志写到当前 worktree 的 `LocalArtifacts/unity/`。`unity run` 的返回和日志作为本次 Unity 编译证据；它不会留下可连接的 Editor，也不证明 PlayMode、Player 或运行时行为。
 - 只有票面验收明确要求 `unity recompile` 时，才在这个 worktree 用项目匹配版本的 Editor 单独打开工程：`unity open "$PWD/Unity" --until-ready --timeout 600`；随后用 `unity status --project-path "$PWD/Unity" --format json` 确认实例出现，再执行 `unity recompile`。每个 worktree 各占一个 Editor 实例，不要重复启动同一个工程，也不要关闭或抢占他人的 Editor。
 - Editor 未安装、许可不可用或 `unity run` 超时：按票面把对应验收记为 blocked/unverified 并写明实际原因；不要用 dotnet 构建替代 Unity 编译。
 
@@ -78,7 +79,11 @@ python3 SpintTest/real-server-login/Sprint-2/run.py --editor "/Applications/Unit
 
 两个命令分别运行，按任务选择；需要两组时串行执行。运行前确认没有其他 Editor 打开同一工程；协议组还要求 Realm UDP `127.0.0.1:30300` 空闲。共享逻辑仍由 `Bliss.UnitTest/` 测试覆盖。
 
-两个入口分别覆盖 `Unity/TestResults/EditMode/` 和 `Unity/TestResults/ProtocolPlayMode/` 中的 `results.xml`、`editor.log`。它们校验退出码、报告中的实际执行结果和必需测试；缺失、失败、跳过或超时均非零退出。命令带有禁用 Burst 编译参数，因此不验证 Burst 编译行为。可以在 Editor Test Runner 中手动调试对应测试，但不能与命令入口同时占用同一工程。
+**PlayMode 验收口径（用户确认，2026-12-23）：** 批处理 PlayMode 的结果与在 Unity Editor Test Runner 中手动运行的结果等效，二者均可作为验收证据。项目验收优先使用批处理 PlayMode，而不是 Editor Test Runner 手动运行；批处理通过后无需再手动运行一次。Editor Test Runner 手动运行只作为等效的手动入口，适用于调试或批处理入口不可用时的验收。
+
+两个入口分别覆盖 `Unity/TestResults/EditMode/` 和 `Unity/TestResults/ProtocolPlayMode/` 中的 `results.xml`、`editor.log`。它们校验退出码、报告中的实际执行结果和必需测试；缺失、失败、跳过或超时均非零退出。命令带有禁用 Burst 编译参数，因此不验证 Burst 编译行为。Editor Test Runner 保留为等效的手动入口，可用于手动调试或批处理不可用时的验收，但不能与命令入口同时占用同一工程。
+
+使用 Editor Test Runner 手动运行作为验收证据时，必须执行同一测试程序集、同一组必需用例和同一目标平台，并记录实际范围、Unity 版本、结果与 Editor 日志；不能与批处理入口同时占用同一工程。
 
 协议模拟不加载生产 `Init`，也不启动真实 Server；需要真实联调时使用 Sprint-2 入口。历史测试数量和其他平台通过记录不作为本次执行结果。
 Sprint-2 默认依次运行协议组与真实 Server 组；`--group protocol`、`--group real-server` 可单独运行。该入口只覆盖 macOS Apple Silicon，不配置 CI；资源版本兼容性未验证，需使用交互确认或 `--confirm-resource-compatibility`。协议结果保存在 `Unity/TestResults/ProtocolPlayMode/`；每次真实组运行在 `Unity/TestResults/RealServerLogin/<UTC timestamp>-<nonce>/` 新建目录，保存 NUnit XML、Editor/Server/runner 日志及 `environment.json`。
@@ -87,11 +92,13 @@ Sprint-2 默认依次运行协议组与真实 Server 组；`--group protocol`、
 
 用户要求 Player 构建时，先确定目标平台、已有 Build Profile 或生产构建方法及输出位置；不要以 `dotnet build Unity/Unity.sln` 或脚本编译代替。通过 `unity build "$PWD/Unity" --list-profiles --format json` 查看已有 profile，使用当前 CLI 的 `unity build --help` 核对选项。
 
-确认目标后可按 CLI 的 profile 入口执行，以下占位符须替换；输出与日志选择本次专用、不会覆盖现有产物的仓库外位置：
+确认目标后可按 CLI 的 profile 入口执行，以下占位符须替换；输出与日志选择当前 worktree 的 `LocalArtifacts/unity/player/` 下本次专用、不会覆盖现有产物的位置：
 
 ```bash
+mkdir -p LocalArtifacts/unity/player
 unity build "$PWD/Unity" --profile "<已确认的 profile 名称或路径>" \
-  --output "<构建输出绝对路径>" --log-file "<构建日志绝对路径>" \
+  --output "$PWD/LocalArtifacts/unity/player/<target>" \
+  --log-file "$PWD/LocalArtifacts/unity/player/build-<target>.log" \
   --timeout 900 --no-tail --format json
 ```
 

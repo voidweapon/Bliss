@@ -112,6 +112,8 @@ void OnCreateResult(CreateResult message)
 - `dotnet test Bliss.UnitTest/Bliss.GameplayIntegrationTest/Bliss.GameplayIntegrationTest.csproj --configuration Debug --no-restore --filter 'FullyQualifiedName~RootRejectsOwnerBoundOperationsFromAnotherThread|FullyQualifiedName~RootRejectsDisposalFromAnotherThread' --verbosity quiet`：4 例通过，仅覆盖选中的 Root 越界入口。
 - `unity run <repo>/Unity --timeout 600 --log-file /tmp/bliss-issue50-handoff-unity-20261205.log --no-tail --format json -- -nographics`：Editor `6000.3.6f1` 批处理退出成功，日志未发现脚本编译错误；不证明运行时、Player 或分析器新 DLL 已发布。
 
+注：上面的 `/tmp` 是 2026-12-05 的历史执行记录；现行流程统一使用当前 worktree 的 `LocalArtifacts/unity/`。
+
 本会话曾运行旧 Entity 检查方案的 `GetComponent` BenchmarkDotNet 对比；检查现已撤除，结果不证明修正方案性能。当前 session 创建了 HEAD `0d2eaa7` 的隔离基准 worktree，可用 `git worktree list` 定位；清理前先保存所需证据并确认目标，只处理本任务创建的工作树。
 
 ## 继续工作的门槛

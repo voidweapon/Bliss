@@ -117,8 +117,14 @@ Unity\Tests\run_editmode_tests.bat --editor "C:\Program Files\Unity\Hub\Editor\6
 - 真实联调等待客户端框架、登录所需 Root 和网络组件的可靠就绪条件后才调用登录；若现有启动链缺少可靠信号，实施时增加或暴露该信号。初始化失败或有界等待超时须明确失败并保留 Editor 日志，不以固定延时代替就绪检查。
 - 启动器持续读取本次 Server 子进程的 stdout/stderr，将其写入 Unity 测试结果目录；仅从该子进程实时输出识别就绪信号并确认进程存活。运行前清除旧结果，提前退出或信号超时即失败；不修改 NLog 开发配置或清理共享日志。
 - Server 尚无专用优雅关闭协议。运行器只跟踪并停止本次启动的 Server 子进程；退出或超时后有界等待，必要时强制停止该子进程，不按进程名清理其他实例。
-- Unity Editor Test Runner 保留用于手动调试：fake 端点测试自行管理端点；手动运行真实联调测试前，开发者需自行启动兼容的本机 Server。完整自动构建、启动、清理流程以本地命令入口为准。
+- Unity Editor Test Runner 可独立手动运行 fake 与真实联调测试：fake 端点测试自行管理端点；手动运行真实联调测试前，开发者需自行启动兼容的本机 Server。批处理入口不可用时手动验收的范围与记录要求见下方“PlayMode 验收入口口径”。完整自动构建、启动、清理流程以本地命令入口为准。
 - 协议组输出到 Git 忽略的 `Unity/TestResults/ProtocolPlayMode/`，每次真实组运行则使用 `Unity/TestResults/RealServerLogin/<UTC timestamp>-<nonce>/` 独立目录，避免覆盖先前证据。命令入口运行完两组测试后汇总结果；任何一组失败、启动未就绪、超时或缺少有效报告都返回非零状态，并保留诊断日志。测试结果和日志不提交版本库。
+
+### PlayMode 验收入口口径（用户确认，2026-12-23）
+
+- 批处理 PlayMode 的结果与 Unity Editor Test Runner 手动运行的结果等效，二者均可作为验收证据。
+- 项目验收优先使用批处理 PlayMode 入口，而不是 Editor Test Runner 手动运行；批处理通过后，不得再以“未在 Test Runner 手动运行”为由要求重复验收。
+- Editor Test Runner 手动运行只作为等效的手动入口，用于调试或批处理入口不可用时的验收；用于验收时须执行同一测试程序集、同一组必需用例和同一目标平台，记录实际范围、Unity 版本、结果及 Editor 日志，且不得与批处理同时占用同一工程。
 
 ### 后续阶段验收
 

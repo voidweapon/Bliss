@@ -17,6 +17,7 @@ MANIFEST_VERSION = 1
 PATCH_FILE_NAME = "patch.diff"
 MANIFEST_FILE_NAME = "manifest.json"
 SUMMARY_FILE_NAME = "summary.md"
+ARTIFACTS_DIRECTORY = Path("LocalArtifacts") / "code-review"
 ACCESS_MODIFIER_RE = re.compile(r"^\s*(?:\[[^\]]*\]\s*)*(?:public|protected|internal|private)\b")
 DECLARATION_RE = re.compile(r"\b(?:class|struct|interface|enum|record)\s+\w+|\b\w+\s*\([^;{}]*\)\s*(?:\{|=>|$)|\b\w+\s*\{\s*get\b")
 
@@ -41,6 +42,17 @@ def run_git(repository, arguments, allowed_return_codes=(0,)):
 def find_repository(start_directory):
     result = run_git(start_directory, ["rev-parse", "--show-toplevel"])
     return Path(os.fsdecode(result.stdout.strip())).resolve()
+
+
+def next_default_snapshot_directory(repository):
+    parent = repository / ARTIFACTS_DIRECTORY
+    numbers = []
+    if parent.is_dir():
+        for child in parent.iterdir():
+            match = re.fullmatch(r"snapshot-r(\d+)", child.name)
+            if match:
+                numbers.append(int(match.group(1)))
+    return parent / f"snapshot-r{max(numbers, default=0) + 1}"
 
 
 def resolve_commit(repository, revision):
@@ -366,7 +378,10 @@ def capture(arguments):
         },
     }
 
-    output = Path(arguments.output).expanduser().absolute()
+    if arguments.output:
+        output = Path(arguments.output).expanduser().absolute()
+    else:
+        output = next_default_snapshot_directory(repository)
     if output.exists() or output.is_symlink():
         raise SnapshotError(f"Output already exists; refusing to overwrite: {output}")
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -469,7 +484,10 @@ def make_parser():
     capture_parser.add_argument("--base", required=True, help="fixed commit/ref for the review diff")
     capture_parser.add_argument("--tracked", action="append", default=[], metavar="PATH")
     capture_parser.add_argument("--untracked", action="append", default=[], metavar="PATH")
-    capture_parser.add_argument("--output", required=True, help="new directory for patch and manifest")
+    capture_parser.add_argument(
+        "--output",
+        help="new directory for patch and manifest; defaults to <repository>/LocalArtifacts/code-review/snapshot-rN",
+    )
     capture_parser.set_defaults(handler=capture)
 
     verify_parser = commands.add_parser("verify", help="verify the worktree still matches a captured snapshot")
