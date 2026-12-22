@@ -6,6 +6,7 @@
 | [0002](0002-root-thread-scheduling.md) | Root Thread Scheduling and Ownership | accepted | 2026-11-22 | #31, #50 |
 | [0003](0003-tree-access-constraints.md) | 实体树与场景树的访问约束 | accepted | 2026-12-16 | #6, #85–#89 |
 | [0004](0004-multi-agent-pilot.md) | 受控多 agent 并行试点 | accepted | 2026-12-19 | none |
+| [0005](0005-shared-document-graph-core.md) | 共享文档图核心：只读派生与显式声明 | accepted | 2026-12-22 | #150, #64 |
 
 ## 状态词表
 
