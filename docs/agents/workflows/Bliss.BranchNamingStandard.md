@@ -68,12 +68,13 @@
     -b feat/34-unity-real-server-login <base>
   ```
 
-- Copilot 或宿主工具已经创建临时分支且当前 worktree 属于本次任务时，在首次修改前执行：
+- Copilot 新建 worktree 后，在第一次修改任何文件前必须执行 `git branch --show-current`，并与开工提示指定的规范分支名逐字比对。若不一致且它只是本次新建、尚无提交的 `copilot/worktree-*` 等临时分支，立即执行：
 
   ```bash
   git branch -m <type>/<issue>-<slug>
   ```
 
+- 如果是其他已有分支、分支已有提交，或该 worktree 不是本次任务新建的，停止并报告，不得切换、reset 或强行抢改。**HEAD 相同不能作为跳过分支核对或继续修改的理由。**
 - 开工提示、worktree 记录、issue 评论和评审记录中使用同一个规范分支名；worktree 的目录路径可以不同，但分支名不能随意另起。
 - 不得把自动生成的临时名用于推送或 PR；推送、改名和合并仍须遵守既有的用户审批流程。
 - 当前分支已符合本规范时不要重复改名；存量分支正在被其他人使用时，不得抢改。

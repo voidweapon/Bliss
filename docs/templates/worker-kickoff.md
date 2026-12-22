@@ -18,7 +18,7 @@
 - 用户明确批准前，不 commit、不 push、不 close issue。Gate A 或 Gate B 的旧记录不要复用、覆盖。
 - 遵守当前 issue 的范围和预算上限；要改预算/写域/范围，先请求确认。预算触顶时完成正在进行的验证后停下。
 - 实现与审查临时产物只写入当前 worktree 根目录的 `LocalArtifacts/`，遵循 `docs/agents/workflows/Bliss.LocalArtifactsStandard.md`；该目录被 Git 忽略，不提交，也不作为验收证据。不要写到 `Logs/`、`~/.copilot`、主仓库或 worktree 之外；给审查子代理的路径必须来自实际命令输出，文件不存在就停止报告，禁止逐级向上搜索。
-- 分支命名按 `docs/agents/workflows/Bliss.BranchNamingStandard.md` 执行；若工具刚创建了 `copilot/worktree-*` 等临时分支，在首次修改前改名为 `<type>/<issue>-<slug>`。不要自行使用时间戳、个人名或自造前缀；无法确定规范名时先问用户。
+- 分支命名按 `docs/agents/workflows/Bliss.BranchNamingStandard.md` 执行。新建 worktree 后、第一次修改任何文件前，先用 `git branch --show-current` 与上面给出的规范分支名逐字核对；若分支不一致且它只是本次新建、尚无提交的 `copilot/worktree-*` 等临时分支，立即用 `git branch -m <type>/<issue>-<slug>` 改名，再重新核对后继续。若是其他已有分支或分支已有提交，停下来报告；HEAD 相同不能作为继续修改的理由。不要自行使用时间戳、个人名或自造前缀；无法确定规范名时先问用户。
 
 评审结果返回后，下一条提示按 docs/templates/review-followup.md 写：在「本次授权」逐项列出批准的动作（修改代码、送 Gate、commit、push、评论、close），未列出即不授权；不要把“仅 commit”标成推荐。
 

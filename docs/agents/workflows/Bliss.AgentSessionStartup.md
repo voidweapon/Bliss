@@ -34,7 +34,7 @@ git status --short --branch
 
 记录分支和已有修改；保留他人的未提交内容。每次独立 shell 调用重新切换到根目录，或使用已解析的绝对路径。
 
-新任务创建或改名分支时按 [`Bliss.BranchNamingStandard.md`](Bliss.BranchNamingStandard.md) 执行；若当前分支是工具自动生成的临时名且任务尚未开始修改，先按规范改名。存量分支不要自行批量改名或删除。
+新任务创建或改名分支时按 [`Bliss.BranchNamingStandard.md`](Bliss.BranchNamingStandard.md) 执行。Copilot 新建 worktree 后、第一次修改任何文件前，先用 `git branch --show-current` 核对开工提示指定的规范分支名；若分支不一致且它只是本次新建、尚无提交的自动临时分支，立即按规范用 `git branch -m` 改名。其他不一致应停下报告，不能因 HEAD 相同而继续。存量分支不要自行批量改名或删除。
 
 仓库工具的日志、快照、报告和预检草稿等本地临时产物，按 [`Bliss.LocalArtifactsStandard.md`](Bliss.LocalArtifactsStandard.md) 写入当前 worktree 的 `LocalArtifacts/`，不要使用用户目录、系统临时目录或 worktree 外的输出路径。
 
