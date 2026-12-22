@@ -22,8 +22,11 @@
 | `Unity/Assets/Scripts/**/Tests/` | 测试专用组件、handler 与辅助 | 生产实现 |
 | `Unity/Tests/` | EditMode/PlayMode 测试运行脚本（`.sh`/`.py`/`.bat`） | C# 测试类 |
 | `SpintTest/real-server-login/Sprint-1/` | 真实 Server 登录联调编排及其测试 | 生产逻辑、运行日志 |
+| `SpintTest/real-server-login/Sprint-2/` | 生产 Init 与真实 Server PlayMode 联调编排及其测试 | 生产逻辑、运行日志 |
 
-`RealServerInjectionTests` 和 `RealServerLoginTests` 依赖独立 Editor 进程与生产 Init，真实登录还需要 Server。需要让生产 `TypeManager` 发现探针程序集时，测试应在启动前订阅 `CodeLoader.AdditionalAssembliesProvider`，并在清理时退订；不要在 `BootProcesser` 中增加测试专用注入状态。通过 `python3 SpintTest/real-server-login/Sprint-1/run.py --editor <Editor可执行文件>` 串行运行五个精确过滤器，不与普通 PlayMode 全套放在同一进程执行。
+`RealServerInjectionTests` 和 `RealServerLoginTests` 依赖独立 Editor 进程与生产 Init，真实登录还需要 Server。需要让生产 `TypeManager` 发现探针程序集时，测试应在启动前订阅 `CodeLoader.AdditionalAssembliesProvider`，并在清理时退订；不要在 `BootProcesser` 中增加测试专用注入状态。Sprint-1 用自身入口运行其过滤器；Sprint-2 入口串行运行协议组与真实 Server 组，并与协议入口共享 `Unity/TestResults/ProtocolPlayMode/run.lock`。
+
+macOS Apple Silicon 的完整入口为 `python3 SpintTest/real-server-login/Sprint-2/run.py --editor <Editor可执行文件> --confirm-resource-compatibility`；`--group protocol`、`--group real-server` 可分别运行，默认 `all`。协议结果写入 Git 忽略的 `Unity/TestResults/ProtocolPlayMode/`；每次真实组运行在 `Unity/TestResults/RealServerLogin/<UTC timestamp>-<nonce>/` 新建目录，保存 `results.xml`、`editor.log`、`server-build.log`、`server.log`、`runner.log` 和 `environment.json`。资源兼容性未验证时必须显式确认，记录 SHA-256 清单和确认来源。
 
 `RealServerLoginTestHelper.assertCleanWorld` 在 `Support/` 中受控反射读取 `World.instance`，因为 `World.Instance` 会创建实例；字段缺失时报明检查入口需更新，不销毁已有 World。
 

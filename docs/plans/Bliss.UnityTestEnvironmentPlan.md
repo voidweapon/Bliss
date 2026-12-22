@@ -35,7 +35,7 @@
 
 ## 后续阶段：客户端 PlayMode 与 Server 联调
 
-本阶段方案已通过讨论确认。客户端协议模拟组已实现；生产启动与真实 Server 联调及完整入口仍属后续工作。它扩展第一阶段的 EditMode 环境，不改变共享代码由 `Bliss.UnitTest/` 覆盖的边界。
+本阶段方案已通过讨论确认。#34 的实现范围为 macOS Apple Silicon 的生产启动与真实 Server 联调；Windows 归 #98，当前不配置 CI。客户端协议模拟组和真实联调组可分别运行，也可由统一入口按顺序组合；这不改变共享代码由 `Bliss.UnitTest/` 覆盖的边界。
 
 Server 进程内业务集成测试和 .NET 驱动的服务端端到端测试（Server E2E）另见 [Server 测试环境计划](Bliss.ServerTestEnvironmentPlan.md)；两类测试与 Unity 客户端联调互为补充，不相互替代。
 
@@ -69,6 +69,22 @@ py -3 Unity/Tests/run_protocol_playmode_tests.py --editor "C:\Program Files\Unit
 
 本组通过 `UdpNetDriver` fake Realm/Gate 和真实客户端 `LoginHelper`、Session、UDP/KCP 网络路径执行登录成功与 Gate 拒绝，不启动生产 `Init` 或真实 Server；另验证已有 World 和端口占用保护，以及登录后 Session 和网络线程释放。测试固定串行，独占测试 World，由测试协程推进。为避开本机 Unity 6000.3.6f1 的 Burst 编译器原生崩溃，命令入口使用 `--burst-disable-compilation`；本组不验证 Burst 编译行为。
 
+### #34 生产启动与真实 Server 入口
+
+macOS Apple Silicon 使用项目指定 Unity Editor 可执行文件运行：
+
+```bash
+python3 SpintTest/real-server-login/Sprint-2/run.py \
+  --editor "/Applications/Unity/Unity-6000.3.6f1/Unity.app/Contents/MacOS/Unity" \
+  --confirm-resource-compatibility
+```
+
+默认 `--group all` 先运行协议组，再构建并启动 Server Process 1，等待本次子进程输出 `Server Init Success` 后运行真实登录组。`--group protocol` 和 `--group real-server` 可单独执行；三种模式共享 `Unity/TestResults/ProtocolPlayMode/run.lock`。真实组断言生产 Client scene 已就绪后调用 `LoginHelper.Login`，检查活动 Session、Player 和同一 Client scene 上恰好一次的 `Event_LoginSuccess`；测试自身不驱动 World。
+
+资源版本兼容性当前不可验证。运行前检查所需 prefab、Init scene、BootSetting、Server 配置与场景文件；`environment.json` 记录每项相对路径的 SHA-256、Unity 版本、Server revision、平台及兼容性状态 `unverified`。TTY 输入 `confirm-unverified-resource-compatibility` 或传 `--confirm-resource-compatibility` 才会继续，确认来源也写入记录。
+
+本组通过独立 Unity Editor 进程生成新鲜 NUnit XML 和 Editor 日志；协议结果保存在 Git 忽略的 `Unity/TestResults/ProtocolPlayMode/`。每次真实组运行在 `Unity/TestResults/RealServerLogin/<UTC timestamp>-<nonce>/` 新建目录，保存 `results.xml`、`editor.log`、`server-build.log`、`server.log`、`runner.log` 和 `environment.json`。报告须包含全部必需用例且通过；启动失败且 Unity 尚未生成报告时，写入标明失败阶段的 `NotRun` NUnit 结果。Server 只启动并清理本次 runner 建立的进程组。
+
 **实际验证（2026-11-23）**：macOS arm64 使用 Unity 6000.3.6f1 和当前机器已有许可证，协议组及完整 PlayMode 均为 6 项通过，完整 EditMode 15 项通过；首次尝试未正确禁用 Burst 时 Editor 发生 SIGSEGV，日志定位到 Burst 编译线程，使用正确的双连字符参数后运行通过。Python 运行器测试 7 项通过。当前执行环境为 macOS，无法实际运行 Windows 命令；Windows Editor、许可证和运行结果均尚待在 Windows 机器上验证，不能将 macOS 结果视作 Windows 验收。
 
 ### 离线 EditMode 本地运行方式
@@ -95,14 +111,14 @@ Unity\Tests\run_editmode_tests.bat --editor "C:\Program Files\Unity\Hub\Editor\6
 
 ### 本地运行与进程生命周期
 
-- 提供 macOS 和 Windows 本地命令入口，使用显式指定的 Unity Editor 路径和项目指定版本；支持单独运行任一组，也支持按顺序运行完整测试。真实联调入口自动构建当前工作区的 .NET 8 Server。
+- #34 提供 macOS Apple Silicon 本地入口，使用显式指定的 Unity Editor 路径和项目指定版本；支持单独运行任一组，也支持按顺序运行完整测试。真实联调入口自动构建当前工作区的 .NET 8 Server；Windows 留给 #98。
 - 生产客户端启动所需资源包由开发者预先准备；运行前检查所需资源存在并记录版本或标识，能验证兼容性时进行校验，不能验证时明确提示由开发者确认，不声称已验证资源与当前代码一致。
 - 完整入口先在没有实际 Server 监听时运行 fake 协议端点测试；再启动配置中的 Server process 1，等待 `Server Init Success` 初始化信号，并运行真实联调测试。Server 就绪语义见 [Server 测试计划](Bliss.ServerTestEnvironmentPlan.md)。
 - 真实联调等待客户端框架、登录所需 Root 和网络组件的可靠就绪条件后才调用登录；若现有启动链缺少可靠信号，实施时增加或暴露该信号。初始化失败或有界等待超时须明确失败并保留 Editor 日志，不以固定延时代替就绪检查。
 - 启动器持续读取本次 Server 子进程的 stdout/stderr，将其写入 Unity 测试结果目录；仅从该子进程实时输出识别就绪信号并确认进程存活。运行前清除旧结果，提前退出或信号超时即失败；不修改 NLog 开发配置或清理共享日志。
 - Server 尚无专用优雅关闭协议。运行器只跟踪并停止本次启动的 Server 子进程；退出或超时后有界等待，必要时强制停止该子进程，不按进程名清理其他实例。
 - Unity Editor Test Runner 保留用于手动调试：fake 端点测试自行管理端点；手动运行真实联调测试前，开发者需自行启动兼容的本机 Server。完整自动构建、启动、清理流程以本地命令入口为准。
-- 两组测试分别输出 NUnit XML 及对应日志到 `Unity/` 下 Git 忽略的专用结果目录，使用固定文件名并覆盖上次对应结果。命令入口运行完两组测试后汇总结果；任何一组失败、启动未就绪、超时或缺少有效报告都返回非零状态，并保留诊断日志。测试结果和日志不提交版本库。
+- 协议组输出到 Git 忽略的 `Unity/TestResults/ProtocolPlayMode/`，每次真实组运行则使用 `Unity/TestResults/RealServerLogin/<UTC timestamp>-<nonce>/` 独立目录，避免覆盖先前证据。命令入口运行完两组测试后汇总结果；任何一组失败、启动未就绪、超时或缺少有效报告都返回非零状态，并保留诊断日志。测试结果和日志不提交版本库。
 
 ### 后续阶段验收
 

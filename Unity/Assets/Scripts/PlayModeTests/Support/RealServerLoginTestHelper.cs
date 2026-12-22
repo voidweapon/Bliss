@@ -19,6 +19,12 @@ internal static class RealServerLoginTestHelper
     private const float SCENE_LOAD_TIMEOUT_SECONDS = 30f;
     private const int MAIN_ROOT_ID = 0;
     private const int CLIENT_SCENE_ID = 1;
+    private static bool ownsProductionInit;
+    private static Init testOwnedInit;
+    private static World testOwnedWorld;
+    private static Session testOwnedSession;
+    private static NetworkComponent testOwnedNetwork;
+    private static System.Threading.Thread testOwnedNetworkThread;
 
     internal static IEnumerator pumpUntil(Func<bool> condition, float deadline, string failureMessage)
     {
@@ -35,20 +41,107 @@ internal static class RealServerLoginTestHelper
 
     internal static IEnumerator loadProductionInit()
     {
+        assertCleanWorld();
+        ownsProductionInit = true;
         AsyncOperation load = SceneManager.LoadSceneAsync("Init", LoadSceneMode.Single);
         Assert.That(load, Is.Not.Null);
         yield return pumpUntil(() => load.isDone, Time.realtimeSinceStartup + SCENE_LOAD_TIMEOUT_SECONDS,
             "Production Init scene did not load before the deadline.");
         Assert.That(SceneManager.GetActiveScene().path, Is.EqualTo("Assets/Scenes/Init.unity"));
-        Assert.That(UnityEngine.Object.FindObjectsByType<Init>(FindObjectsSortMode.None).Length, Is.EqualTo(1));
+        Init[] inits = UnityEngine.Object.FindObjectsByType<Init>(FindObjectsSortMode.None);
+        Assert.That(inits.Length, Is.EqualTo(1));
+        testOwnedInit = inits[0];
+        testOwnedWorld = getWorldInstanceField().GetValue(null) as World;
+        Assert.That(testOwnedWorld, Is.Not.Null, "Production Init did not create its World.");
     }
 
     internal static void assertCleanWorld()
     {
-        FieldInfo worldField = typeof(World).GetField("instance", BindingFlags.Static | BindingFlags.NonPublic);
+        FieldInfo worldField = getWorldInstanceField();
         Assert.That(worldField, Is.Not.Null, "World.instance field not found; update the clean-World check.");
         Assert.That(worldField.GetValue(null), Is.Null, "A World already exists.");
         Assert.That(UnityEngine.Object.FindObjectsByType<Init>(FindObjectsSortMode.None), Is.Empty);
+    }
+
+    internal static void assertWorldInstance(World expected)
+    {
+        Assert.That(getWorldInstanceField().GetValue(null), Is.SameAs(expected));
+    }
+
+    internal static void captureClientResources(Session session)
+    {
+        testOwnedSession = session;
+        testOwnedNetwork = session.NetworkComponent;
+        Assert.That(testOwnedNetwork, Is.Not.Null, "The logged-in Session has no NetworkComponent.");
+        testOwnedNetworkThread = testOwnedNetwork.NetThread;
+        Assert.That(testOwnedNetworkThread, Is.Not.Null, "The real login did not start a network thread.");
+    }
+
+    internal static void cleanupTestWorld()
+    {
+        if (!ownsProductionInit)
+        {
+            return;
+        }
+
+        Init init = testOwnedInit;
+        if (init == null)
+        {
+            Init[] inits = UnityEngine.Object.FindObjectsByType<Init>(FindObjectsSortMode.None);
+            Assert.That(inits.Length, Is.LessThanOrEqualTo(1),
+                "More than one Init exists while cleaning up the test-owned production scene.");
+            if (inits.Length == 1)
+            {
+                init = inits[0];
+            }
+        }
+
+        FieldInfo worldField = getWorldInstanceField();
+        World world = testOwnedWorld ?? worldField.GetValue(null) as World;
+        try
+        {
+            if (init != null)
+            {
+                init.enabled = false;
+                UnityEngine.Object.DestroyImmediate(init.gameObject);
+            }
+            Assert.That(init == null, Is.True, "The test-owned production Init was not destroyed.");
+
+            world?.Dispose();
+            // GameDebugStatesView.Destroy accesses World.Instance while disposing the captured World.
+            World recreatedWorld = worldField.GetValue(null) as World;
+            if (recreatedWorld != null && !ReferenceEquals(recreatedWorld, world))
+            {
+                recreatedWorld.Dispose();
+            }
+
+            Assert.That(worldField.GetValue(null), Is.Null, "The test-owned World was not disposed.");
+            Assert.That(UnityEngine.Object.FindObjectsByType<Init>(FindObjectsSortMode.None), Is.Empty,
+                "An Init remained after test cleanup.");
+            if (testOwnedSession != null)
+            {
+                Assert.That(testOwnedSession.IsDisposed, Is.True, "The test-owned Session was not disposed.");
+                Assert.That(testOwnedNetwork.IsStop, Is.True, "The test-owned NetworkComponent did not stop.");
+                Assert.That(testOwnedNetworkThread.IsAlive, Is.False,
+                    "The test-owned network thread remained alive after World disposal.");
+            }
+        }
+        finally
+        {
+            ownsProductionInit = false;
+            testOwnedInit = null;
+            testOwnedWorld = null;
+            testOwnedSession = null;
+            testOwnedNetwork = null;
+            testOwnedNetworkThread = null;
+        }
+    }
+
+    private static FieldInfo getWorldInstanceField()
+    {
+        FieldInfo worldField = typeof(World).GetField("instance", BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.That(worldField, Is.Not.Null, "World.instance field not found; update the World lifecycle helper.");
+        return worldField;
     }
 
     internal static Root getMainRoot()

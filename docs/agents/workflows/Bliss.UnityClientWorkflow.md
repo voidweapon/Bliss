@@ -71,13 +71,17 @@ python3 Unity/Tests/run_editmode_tests.py --editor "/Applications/Unity/Unity-60
 
 # 客户端登录协议：fake Realm/Gate 的 PlayMode
 python3 Unity/Tests/run_protocol_playmode_tests.py --editor "/Applications/Unity/Unity-6000.3.6f1/Unity.app/Contents/MacOS/Unity"
+
+# 生产 Init + 真实 Server（macOS Apple Silicon）
+python3 SpintTest/real-server-login/Sprint-2/run.py --editor "/Applications/Unity/Unity-6000.3.6f1/Unity.app/Contents/MacOS/Unity" --confirm-resource-compatibility
 ```
 
 两个命令分别运行，按任务选择；需要两组时串行执行。运行前确认没有其他 Editor 打开同一工程；协议组还要求 Realm UDP `127.0.0.1:30300` 空闲。共享逻辑仍由 `Bliss.UnitTest/` 测试覆盖。
 
 两个入口分别覆盖 `Unity/TestResults/EditMode/` 和 `Unity/TestResults/ProtocolPlayMode/` 中的 `results.xml`、`editor.log`。它们校验退出码、报告中的实际执行结果和必需测试；缺失、失败、跳过或超时均非零退出。命令带有禁用 Burst 编译参数，因此不验证 Burst 编译行为。可以在 Editor Test Runner 中手动调试对应测试，但不能与命令入口同时占用同一工程。
 
-协议模拟不加载生产 `Init`，也不启动真实 Server；真实客户端与 Server 联调及完整自动入口仍属测试计划的后续阶段。历史测试数量和其他平台通过记录不作为本次执行结果。
+协议模拟不加载生产 `Init`，也不启动真实 Server；需要真实联调时使用 Sprint-2 入口。历史测试数量和其他平台通过记录不作为本次执行结果。
+Sprint-2 默认依次运行协议组与真实 Server 组；`--group protocol`、`--group real-server` 可单独运行。该入口只覆盖 macOS Apple Silicon，不配置 CI；资源版本兼容性未验证，需使用交互确认或 `--confirm-resource-compatibility`。协议结果保存在 `Unity/TestResults/ProtocolPlayMode/`；每次真实组运行在 `Unity/TestResults/RealServerLogin/<UTC timestamp>-<nonce>/` 新建目录，保存 NUnit XML、Editor/Server/runner 日志及 `environment.json`。
 
 ## Player 构建入口
 

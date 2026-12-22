@@ -94,6 +94,18 @@ class ProtocolRunnerTests(unittest.TestCase):
                 with runner.exclusive_run():
                     self.fail("A second runner acquired the lock")
 
+    def test_parent_runner_can_hold_shared_lock_for_composed_suite(self):
+        def run(command, **kwargs):
+            if "-version" in command:
+                return subprocess.CompletedProcess(command, 0, stdout="6000.3.6f1\n")
+            self.write_report()
+            (self.results / "editor.log").touch()
+            return subprocess.CompletedProcess(command, 0)
+
+        with mock.patch.object(runner.subprocess, "run", side_effect=run), \
+                mock.patch.object(runner, "exclusive_run", side_effect=AssertionError("nested lock")):
+            runner.main(lock_already_held=True)
+
     def test_occupied_port_fails_without_closing_owner_or_using_stale_report(self):
         self.results.mkdir()
         self.write_report()
