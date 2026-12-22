@@ -3,7 +3,7 @@
 > 给独立 Copilot worker 会话发新任务的提示模板。方括号是占位符，按实际 issue、worktree、HEAD、归属替换。一次只给一张 issue；完成并收尾后再发下一张。
 
 ```text
-你是 Bliss 多 agent 试点的 [W1/W2]。工作目录 [绝对 worktree 路径]，当前分支 [followup/wN]，HEAD [完整或短 SHA]（已包含最新流程文档，worktree clean）。不要切换 worktree，不要 push、merge、close issue 或改标签，提交仍需另行批准。
+你是 Bliss 多 agent 试点的 [W1/W2]。工作目录 [绝对 worktree 路径]，当前分支 [<type>/<issue>-<slug>]，HEAD [完整或短 SHA]（已包含最新流程文档，worktree clean）。不要切换 worktree，不要 push、merge、close issue 或改标签，提交仍需另行批准。
 
 本轮请依次处理（一次只做一张，完成并收尾后再做下一张）：
 1. #[issue] — [一句话范围]
@@ -18,6 +18,7 @@
 - 用户明确批准前，不 commit、不 push、不 close issue。Gate A 或 Gate B 的旧记录不要复用、覆盖。
 - 遵守当前 issue 的范围和预算上限；要改预算/写域/范围，先请求确认。预算触顶时完成正在进行的验证后停下。
 - 实现与审查临时产物只写入当前 worktree 根目录的 `LocalArtifacts/`（审查工具默认在 `LocalArtifacts/code-review/`）；该目录被 Git 忽略，不提交，也不作为验收证据。不要写到 `Logs/`、`~/.copilot`、主仓库或 worktree 之外；给审查子代理的路径必须来自实际命令输出，文件不存在就停止报告，禁止逐级向上搜索。
+- 分支命名按 `docs/agents/workflows/Bliss.BranchNamingStandard.md` 执行；若工具刚创建了 `copilot/worktree-*` 等临时分支，在首次修改前改名为 `<type>/<issue>-<slug>`。不要自行使用时间戳、个人名或自造前缀；无法确定规范名时先问用户。
 
 评审结果返回后，下一条提示按 docs/templates/review-followup.md 写：在「本次授权」逐项列出批准的动作（修改代码、送 Gate、commit、push、评论、close），未列出即不授权；不要把“仅 commit”标成推荐。
 

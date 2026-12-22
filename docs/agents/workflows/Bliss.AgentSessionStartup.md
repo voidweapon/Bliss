@@ -34,6 +34,8 @@ git status --short --branch
 
 记录分支和已有修改；保留他人的未提交内容。每次独立 shell 调用重新切换到根目录，或使用已解析的绝对路径。
 
+新任务创建或改名分支时按 [`Bliss.BranchNamingStandard.md`](Bliss.BranchNamingStandard.md) 执行；若当前分支是工具自动生成的临时名且任务尚未开始修改，先按规范改名。存量分支不要自行批量改名或删除。
+
 使用根 `Bliss.sln` 作为 Rider 聚合入口前，先启动 Unity Editor 生成被忽略的 `Unity/Unity.sln`，再从仓库根运行 `python3 Tools/Dev/generate_solution.py`；用 `python3 Tools/Dev/generate_solution.py --check` 检查是否同步。`Bliss.sln` 的 solution folders 按领域组织：`Server` 下放服务端运行时、ThirdParty 和集成测试；`Client` 下放客户端运行时、Generated、ThirdParty、Tools 和按类型分类的测试；跨端生产依赖放 `Shared`，通用工具和基准分别放顶层 `Tools`、`Benchmarks`。工程必须在生成器分类表中有唯一归属；新增或重命名工程后，更新分类表与测试，否则生成会失败。当前集合要求 15 个已跟踪的非 Unity `.csproj` 与 `Unity/Unity.sln` 中的 30 个工程合计 45 个；验收记录中保存 `dotnet sln Bliss.sln list` 的完整输出并注明实际工程数。工程集合变化时，须同步更新生成器的预期计数、分类和相应用例。`Bliss.sln` 仅供 Rider 聚合使用且不会提交；`Server/Server.sln` 和 `Unity/Unity.sln` 保持各自原有工作流入口；避免在仓库根目录直接运行未指定项目的 `dotnet build` 或 `dotnet test`，以免默认发现聚合解决方案。
 
 本地可选：`git config core.hooksPath .githooks` 启用提交守卫（whitespace、`.meta` 配对、新增 public 成员的 XML 注释与公共 API 删除/签名检查；API 检查在本地只警告，CI 为权威）。破坏性 API 变更需在 `.github/api-breaking-allowlist.txt` 登记或给 PR 打 `api-breaking` 标签。

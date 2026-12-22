@@ -50,6 +50,8 @@
 
 Unity 与 Server 的新增、修改及审查代码统一遵循仓库根目录 `CODING_STANDARDS.md`，包括命名例外、注释、容器字段以及 Entity、System 与回调约定。该文档是两端共用规则的唯一来源；本文件只保留仓库导航和 Agent 工作流。测试与基准另遵守 `docs/agents/workflows/Bliss.TestAndBenchmarkConventions.md` 的夹具入口、等待与超时、基准边界约定。
 
+分支命名和清理遵循 [`Bliss.BranchNamingStandard.md`](docs/agents/workflows/Bliss.BranchNamingStandard.md)。DSH 和 Copilot 不得自行使用时间戳、个人名或工具自动生成的临时名作为最终分支名。
+
 ## 提交工作流
 
 完成代码修改后，向用户展示变更及拟创建 commit 的 Summary 和 Description，并征求审查与提交批准。只有获得用户明确同意后才创建 commit，否则保持修改未提交。若用户指定了 issue，拟定提交信息和创建 commit 前都要检查是否正确引用该 issue。
