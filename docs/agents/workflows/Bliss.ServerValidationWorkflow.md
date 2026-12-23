@@ -6,6 +6,39 @@
 
 Server 使用链接自 Unity 的共享源码及 Unity.Mathematics；本机包来源由工程中的 `UnityMathematicsPackagePath` 决定。缺少包或匹配版本缓存时明确报告，按 `Unity/Packages/packages-lock.json` 恢复正确版本；显式包路径可通过 `-p:UnityMathematicsPackagePath=...` 传给构建及依赖它的测试。干净 CI 如何准备包见 [现有 .NET CI](../../../.github/workflows/dotnet-ci.yml)，不以删减源码引用绕过缺失依赖。
 
+## 隔离 worktree 缺少 Unity.Mathematics 包
+
+在新建 worktree 中首次执行 `dotnet build Server/Server.sln --configuration Debug` 时，如果出现大量 `CS0246`（常见缺少 `Unity.Mathematics.float3` 等类型），并且 `Unity/Library/PackageCache/com.unity.mathematics@*` 不存在，说明当前 worktree 还没有完成 Unity 包导入。`dotnet restore` 不会生成这个缓存，不能通过改源码引用绕过。
+
+`Unity/Library` 是 Unity 按项目生成的本地目录，不会随新 worktree 复制。处理方式是用当前 worktree 和项目版本匹配的 Editor 做一次批处理导入，让 Unity 按 `Unity/Packages/packages-lock.json` 生成当前 worktree 的 `PackageCache`：
+
+```bash
+mkdir -p LocalArtifacts/unity
+unity run "$PWD/Unity" --timeout 600 \
+  --log-file "$PWD/LocalArtifacts/unity/import-unity-mathematics.log" --no-tail --format json -- -nographics
+```
+
+该命令只需导入项目，不传 `-executeMethod`；`unity run` 自行管理 `-batchmode`、`-quit` 和 `-projectPath`，不要通过 `--` 重复传入。确认命令退出 0 后，检查：
+
+- `Unity/Library/PackageCache` 中恰好有一个 `com.unity.mathematics@*` 目录；
+- 该目录 `package.json` 的 `version` 与 `Unity/Packages/packages-lock.json` 顶层 `dependencies["com.unity.mathematics"].version` 相同（当前锁定为 `1.3.3`）。
+
+确认后原样重跑 `dotnet build Server/Server.sln --configuration Debug`，通常即可成功，不需要修改项目文件或包版本。需要显式指定包路径时，用当前 worktree 的实际目录：
+
+```bash
+dotnet build Server/Server.sln --configuration Debug \
+  -p:UnityMathematicsPackagePath="$PWD/Unity/Library/PackageCache/com.unity.mathematics@<hash>"
+```
+
+`SpintTest/real-server-login/Sprint-2/run.py` 会在缓存缺失时自动执行一次上述 Unity 导入，并在构建前校验只有一个包且版本匹配 `packages-lock.json`；`Tools/CodeReview/check-local.sh` 也会要求唯一且匹配的本地包。手动排查时使用同样规则。
+
+注意：
+
+- 不要手工修改 `packages-lock.json`、删除数学库引用或切换到其他 Editor 版本来“修复”缺失。
+- 不要把主 worktree 或其他 worktree 的 `Unity/Library` / `PackageCache` 复制过来；那会掩盖当前项目的导入或版本问题。
+- 如果 Unity 导入失败或超时，保留 `LocalArtifacts/unity/import-unity-mathematics.log` 并报告 Editor、许可证、包源或网络阻碍；不要自行安装依赖、修改配置或删除共享文件。
+- 该缓存属于 Unity 包导入产物，不是构建测试的应用生成文件；不要提交或手工创建版本目录。
+
 ## 构建与定向测试
 
 ```bash

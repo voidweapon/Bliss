@@ -99,6 +99,7 @@ Unity/Assets/Res/Code/Bliss.ViewLogic.dll.bytes
 - 不要用主 worktree 的 `Res/Code` 内容覆盖当前 worktree，也不要假设旧 DLL 可用。源码、宏定义、激活的 Build Target 或构建配置不同都会导致二进制不一致。
 - `BuildGameplayDLL` 只处理四个 gameplay 程序集；`Assets/Res/AotCode` 属于 HybridCLR AOT 产物，由单独的 `BuildHybridCLR_AOT_DLL` 入口生成。若 AOT 缺失或 HybridCLR 未初始化，按该入口的门禁另行处理并报告，不要为绕过错误自动执行 Installer。
 - 执行后检查 `git status`：`Unity/Assets/Res/Code` 应继续被忽略；若出现额外未跟踪文件，先确认是否属于当前任务的受控范围。
+- 如果 Server 构建报 `CS0246` 且提示缺少 `Unity.Mathematics` 类型，这是另一个新 worktree 首次导入问题，按 [Server 验证流程的 Unity.Mathematics 排错](Bliss.ServerValidationWorkflow.md#隔离-worktree-缺少-unitymathematics-包) 处理。
 
 ## 客户端测试入口
 
