@@ -12,7 +12,6 @@ import select
 import signal
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import uuid
@@ -507,7 +506,8 @@ def resolve_unity_mathematics_package(root, editor, server_runner):
     package_cache = root / "Unity" / "Library" / "PackageCache"
     cached_packages = list(package_cache.glob(f"{UNITY_MATHEMATICS_PACKAGE_NAME}@*"))
     if not cached_packages:
-        import_log_path = Path(tempfile.gettempdir()) / "bliss-unity-import.log"
+        import_log_path = root / "LocalArtifacts" / "unity" / "import-unity-mathematics.log"
+        import_log_path.parent.mkdir(parents=True, exist_ok=True)
         command = [
             "unity", "run", str(root / "Unity"),
             "--editor-path", str(editor),

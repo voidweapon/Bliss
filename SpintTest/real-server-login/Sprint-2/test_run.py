@@ -323,6 +323,7 @@ class ServerReadinessTests(unittest.TestCase):
                     root, root / "results/server-build.log", timeout_seconds=5,
                     server_runner=server_runner, editor=Path("/UnityEditor")
                 )
+                self.assertTrue((root / "LocalArtifacts/unity").is_dir())
 
         self.assertEqual(version, "1.2.3")
         self.assertEqual(run_command.call_count, 2)
@@ -338,7 +339,7 @@ class ServerReadinessTests(unittest.TestCase):
                 "--timeout",
                 "600",
                 "--log-file",
-                str(Path(tempfile.gettempdir()) / "bliss-unity-import.log"),
+                str(root / "LocalArtifacts/unity/import-unity-mathematics.log"),
                 "--no-tail",
                 "--format",
                 "json",
