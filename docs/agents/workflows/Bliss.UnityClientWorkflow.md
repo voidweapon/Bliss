@@ -61,6 +61,44 @@ unity run "$PWD/Unity" --timeout 600 \
 - 默认按上一节「没有 Editor 占用工程」运行 `unity run "$PWD/Unity" ...`。首次会为该 worktree 导入 `Library`，用 600 秒超时，并把日志写到当前 worktree 的 `LocalArtifacts/unity/`。`unity run` 的返回和日志作为本次 Unity 编译证据；它不会留下可连接的 Editor，也不证明 PlayMode、Player 或运行时行为。
 - 只有票面验收明确要求 `unity recompile` 时，才在这个 worktree 用项目匹配版本的 Editor 单独打开工程：`unity open "$PWD/Unity" --until-ready --timeout 600`；随后用 `unity status --project-path "$PWD/Unity" --format json` 确认实例出现，再执行 `unity recompile`。每个 worktree 各占一个 Editor 实例，不要重复启动同一个工程，也不要关闭或抢占他人的 Editor。
 - Editor 未安装、许可不可用或 `unity run` 超时：按票面把对应验收记为 blocked/unverified 并写明实际原因；不要用 dotnet 构建替代 Unity 编译。
+- 新建 worktree 没有 Git 忽略的 `Unity/Assets/Res/Code/`。在生产 Init/PlayMode 前按下一节「Worktree 首次运行缺少 Unity/Assets/Res/Code 的 DLL」用当前源码生成，不要从主工作区或其他 worktree 复制。
+
+### Worktree 首次运行缺少 Unity/Assets/Res/Code 的 DLL
+
+症状：在新建 worktree 首次执行生产 Init/PlayMode（例如 Sprint-2 真实联调）时，预检或加载报以下文件缺失：
+
+```text
+Unity/Assets/Res/Code/Bliss.Model.dll.bytes
+Unity/Assets/Res/Code/Bliss.Logic.dll.bytes
+Unity/Assets/Res/Code/Bliss.ViewModel.dll.bytes
+Unity/Assets/Res/Code/Bliss.ViewLogic.dll.bytes
+```
+
+`Unity/Assets/Res/Code` 被根 `.gitignore` 整目录忽略，所以新建 worktree 不会带着这些文件。它们必须在**当前 worktree**中按当前源码和当前目标重新生成，不能从主工作区或其他 worktree 复制。
+
+生成入口是 `Bliss.BuildTools.BuildEditor.BuildGameplayDLL`（Unity 菜单 `Tools/Bliss/Build/2.Build Gameplay DLL`）。它调用 `AssemblyTool.MenuItemOfCompile()`，实际编译当前工程的 Player 脚本，并清理、重新写入 `Assets/Res/Code` 下四个程序集的 `.dll.bytes` 和 `.pdb.bytes`（Unity 随后还会生成对应 `.meta`）。
+
+修复步骤：
+
+1. 退出当前 worktree 的 Play Mode，确认没有其他 Unity Editor 正在打开该 worktree 的 `Unity/` 工程。
+2. 在当前 worktree 根目录运行（日志放 `LocalArtifacts/unity/`；`unity run` 自行管理 `-batchmode`、`-quit` 和 `-projectPath`，不要重复传入）：
+
+   ```bash
+   mkdir -p LocalArtifacts/unity
+   unity run "$PWD/Unity" --timeout 900 \
+     --log-file "$PWD/LocalArtifacts/unity/build-gameplay-dll.log" --no-tail --format json -- \
+     -executeMethod Bliss.BuildTools.BuildEditor.BuildGameplayDLL -nographics
+   ```
+
+3. 命令必须成功退出，且本次日志中应出现 `Compile Finish!`。然后确认当前 worktree 的 `Unity/Assets/Res/Code/` 中四个 `.dll.bytes` 及对应 `.pdb.bytes` 已生成，再重跑原来的预检或 PlayMode 入口。
+4. 如果该 worktree 的 Editor 已经打开，也可在 Editor 中执行菜单 `Tools/Bliss/Build/2.Build Gameplay DLL`（同一实现），等待编译和资源导入完成后再重跑测试。
+
+注意：
+
+- 这些文件是当前编译产物，已被 Git 忽略；不要 `git add`、提交，也不要删除 `.gitignore` 规则。
+- 不要用主 worktree 的 `Res/Code` 内容覆盖当前 worktree，也不要假设旧 DLL 可用。源码、宏定义、激活的 Build Target 或构建配置不同都会导致二进制不一致。
+- `BuildGameplayDLL` 只处理四个 gameplay 程序集；`Assets/Res/AotCode` 属于 HybridCLR AOT 产物，由单独的 `BuildHybridCLR_AOT_DLL` 入口生成。若 AOT 缺失或 HybridCLR 未初始化，按该入口的门禁另行处理并报告，不要为绕过错误自动执行 Installer。
+- 执行后检查 `git status`：`Unity/Assets/Res/Code` 应继续被忽略；若出现额外未跟踪文件，先确认是否属于当前任务的受控范围。
 
 ## 客户端测试入口
 
