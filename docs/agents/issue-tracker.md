@@ -89,6 +89,16 @@ At session start record `start_requests` (or the current available counter). Che
 
 When the executing environment provides the `spend-guard` skill (for example a Copilot/Rider session with local Copilot session usage data), spend tracking is part of issue workflow by default: run its mark command once after the start gate is confirmed and before the first implementation action, query status at the budget checkpoints above, and settle once at task end. Do not wait for the user to say “开始计费”. The skill lives in the external skills repository; refer to it by name and do not modify its files. Keep model requests as the authoritative budget unit; `spend-guard` credits are an auxiliary reading and must be labeled separately—never pass a model-request ceiling to its `--budget` unless the issue also approves a credits ceiling. Call status/settle at most five times per session and prefer checkpoint queries over repeated `--status` polling; do not run blocking `--live` without `--for`. If the skill, session usage data, or model-request counter is unavailable, state that actual usage cannot be measured and apply the unmeasurable-environment rule above; do not present the planning estimate as actual spend. Record the baseline/settlement result or the unavailable/unmeasurable reason in the delivery checklist. An existing convergence checkpoint remains in force independently of budget status.
 
+### 预算检查点执行与审批记录边界
+
+预算检查点只在当前 issue 的已批准预算计划中的时点执行，不是每条用户消息都查询。仓库的检查点规则优先于通用 `spend-guard` skill 中“每轮查询/处理每条用户请求前查询”的默认提示；`spend-guard` 是计量工具，不能自行改变预算或授权。
+
+- **何时停**：达到或预计将超过已批准上限、需要调整行数或模型请求上限时，停止新的实质性工作，按 [checkpoint 模板](../templates/checkpoint.md) 向用户提出明确决定请求。不得通过继续发起会触发权限审核的写入/命令来征询预算批准。
+- **分别写清楚**：模型请求上限和行数上限是两个独立口径，请求中必须分别列出当前值、已批准值、建议的新值和影响范围，不得混写或互相替代。`spend-guard` 的 credits 也只能作为辅助读数。
+- **权限弹窗不是审批记录**：工具权限审批、Assisted Approve 的弹窗及其理由、批准/拒绝时的 feedback 文本，只作用于那个具体工具动作。它们不是预算或行数上限的批准记录，Assisted Approve 审核器写出的预算解释也不能作为权威状态。即使用户在权限反馈里输入“新上限 N”，worker 也应停下，回到普通对话请求确认；不得据此写“用户已批准”。
+- **什么才算审批记录**：用户在普通对话中明确确认后，worker 必须先在对应 `#<issue>` 评论中记录批准：日期/时间、批准的模型请求上限（旧→新）、行数上限（旧→新，如适用）、适用范围和仍保持不变的限制。评论发布成功前，旧上限继续生效，不能靠评论草稿或权限弹窗继续超过旧上限。记录评论失败时就报告失败并继续暂停，不得声称已记录。
+- 权限弹窗可以批准具体工具动作，但不能替代上述预算裁定；不要为了绕过预算检查而请求扩大全局权限。
+
 ### 检查点报告必须带具体的审批请求
 
 用户检查点是**一次明确的决定请求**，不是只有状态描述的暂停。结束报告前，用 [checkpoint 模板](../templates/checkpoint.md) 写清「需要你决定：<一句话问题>」、建议、选项及后果、批准后的下一步、预算/范围影响；不要只写「已暂停」「等待指示」就让用户猜下一步。若本次无需用户决定，就明确写「无需决定」并继续执行已批准步骤。
