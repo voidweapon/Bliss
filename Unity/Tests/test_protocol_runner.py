@@ -50,6 +50,23 @@ class ProtocolRunnerTests(unittest.TestCase):
         with mock.patch.object(runner.subprocess, "run", side_effect=run):
             runner.main()
 
+    def test_default_timeout_is_600_seconds(self):
+        calls = []
+
+        def run(command, **kwargs):
+            calls.append((command, kwargs))
+            if "-version" in command:
+                return subprocess.CompletedProcess(command, 0, stdout="6000.3.6f1\n")
+            self.write_report()
+            (self.results / "editor.log").touch()
+            return subprocess.CompletedProcess(command, 0)
+
+        with mock.patch("sys.argv", ["runner", "--editor", str(self.editor)]), \
+                mock.patch.object(runner.subprocess, "run", side_effect=run):
+            runner.main()
+
+        self.assertEqual(calls[-1][1]["timeout"], 600)
+
     def test_missing_or_skipped_tests_are_not_success(self):
         self.results.mkdir()
         name = next(iter(runner.REQUIRED_TESTS))

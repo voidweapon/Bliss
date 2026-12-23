@@ -79,6 +79,8 @@ python3 SpintTest/real-server-login/Sprint-2/run.py --editor "/Applications/Unit
 
 两个命令分别运行，按任务选择；需要两组时串行执行。运行前确认没有其他 Editor 打开同一工程；协议组还要求 Realm UDP `127.0.0.1:30300` 空闲。共享逻辑仍由 `Bliss.UnitTest/` 测试覆盖。
 
+独立协议 PlayMode 入口默认等待 600 秒，可用 `--timeout` 覆盖。
+
 **PlayMode 验收口径（用户确认，2026-12-23）：** 批处理 PlayMode 的结果与在 Unity Editor Test Runner 中手动运行的结果等效，二者均可作为验收证据。项目验收优先使用批处理 PlayMode，而不是 Editor Test Runner 手动运行；批处理通过后无需再手动运行一次。Editor Test Runner 手动运行只作为等效的手动入口，适用于调试或批处理入口不可用时的验收。
 
 两个入口分别覆盖 `Unity/TestResults/EditMode/` 和 `Unity/TestResults/ProtocolPlayMode/` 中的 `results.xml`、`editor.log`。它们校验退出码、报告中的实际执行结果和必需测试；缺失、失败、跳过或超时均非零退出。命令带有禁用 Burst 编译参数，因此不验证 Burst 编译行为。Editor Test Runner 保留为等效的手动入口，可用于手动调试或批处理不可用时的验收，但不能与命令入口同时占用同一工程。

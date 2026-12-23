@@ -87,7 +87,7 @@ def validate_report(path):
 def main(arguments=None, lock_already_held=False):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--editor", required=True, help="Path to the Unity Editor executable")
-    parser.add_argument("--timeout", type=int, default=300, help="Test timeout in seconds (default: 300)")
+    parser.add_argument("--timeout", type=int, default=600, help="Test timeout in seconds (default: 600)")
     arguments = sys.argv[1:] if arguments is None else arguments
     if "-h" in arguments or "--help" in arguments:
         parser.parse_args(arguments)

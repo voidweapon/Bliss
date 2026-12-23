@@ -55,12 +55,21 @@
 
 | Sprint | 目标 | 包含 ticket | Demo 命令 |
 |---|---|---|---|
-| Sprint 1 | 真实 Server 与 Unity 生产启动链登录（已完成） | #55（closed） | `python3 SpintTest/real-server-login/Sprint-1/run.py --editor "$UNITY_EDITOR"` → #55 收尾记录五份 XML 均 1/1 Passed、runner exit 0，Server 就绪及真实登录屏障日志齐全 |
-| Sprint 2 | 在 macOS Apple Silicon 完成 Server E2E 登录/进图与 Unity 生产登录 | #32 → #34 | `export UNITY_EDITOR="<项目匹配的 Editor 可执行文件>"; dotnet test Bliss.UnitTest/Bliss.ServerE2ETest/Bliss.ServerE2ETest.csproj --configuration Debug && python3 Unity/Tests/run_protocol_playmode_tests.py --editor "$UNITY_EDITOR" && python3 SpintTest/real-server-login/Sprint-2/run.py --editor "$UNITY_EDITOR"` → Server 正常/无效地图路径、协议模拟及真实登录均通过；显式手动运行，不配置 CI |
+| Sprint 1 | 真实 Server 与 Unity 生产启动链登录（2026-12-16 验收通过） | #55（closed） | `python3 SpintTest/real-server-login/Sprint-1/run.py --editor "$UNITY_EDITOR"` → #55 收尾记录五份 XML 均 1/1 Passed、runner exit 0，Server 就绪及真实登录屏障日志齐全 |
+| Sprint 2 | 在 macOS Apple Silicon 完成 Server E2E 登录/进图与 Unity 生产登录（2026-12-23 验收通过） | #32 → #34 | `export UNITY_EDITOR="<项目匹配的 Editor 可执行文件>"; dotnet test Bliss.UnitTest/Bliss.ServerE2ETest/Bliss.ServerE2ETest.csproj --configuration Debug && python3 Unity/Tests/run_protocol_playmode_tests.py --editor "$UNITY_EDITOR" && python3 SpintTest/real-server-login/Sprint-2/run.py --editor "$UNITY_EDITOR"` → Server 正常/无效地图路径、协议模拟及真实登录均通过；本次验收证据见下方记录；显式手动运行，不配置 CI |
 | Sprint 3 | 补齐调度、失败/关停和防御性验证 | 待拆分；关联 #31、#33、#50–#53 | 待 Sprint 启动前确定 |
 | Sprint 4 | 完成剩余平台证据与性能工作并逐项验收 #27 | #98（Windows：#32/#34）、#99（Ubuntu：#32）、#48 及相关票 | Windows CMD：`set "UNITY_EDITOR=C:\Program Files\Unity\Hub\Editor\6000.3.6f1\Editor\Unity.exe" && dotnet test Bliss.UnitTest/Bliss.ServerE2ETest/Bliss.ServerE2ETest.csproj --configuration Debug && py -3 Unity/Tests/run_protocol_playmode_tests.py --editor "%UNITY_EDITOR%" && py -3 SpintTest/real-server-login/Sprint-2/run.py --editor "%UNITY_EDITOR%"`；Ubuntu：`dotnet test Bliss.UnitTest/Bliss.ServerE2ETest/Bliss.ServerE2ETest.csproj --configuration Debug` → 分别记录真实平台版本、资源与运行证据；手动运行，不配置 CI |
 
 Sprint 3–4 的其他目标、ticket 和 Demo 仍需各 Sprint 启动前确认。Sprint 2 平台切分与 Demo 已于 2026-12-17 确认。Sprint 结束前不开始下一 Sprint 实现，未完成项手动移入下一 Sprint。
+
+### Sprint 验收记录
+
+- **Sprint 1 — 2026-12-16 验收通过**：#55 的 macOS Apple Silicon tracer bullet 记录五份 NUnit XML 均 1/1 Passed、runner exit 0，并有 Server 就绪及真实登录屏障日志；证据目录：`Logs/Sprint1RealLogin/20261216-144338-flvn1fsz/`。
+- **Sprint 2 — 2026-12-23 验收通过（macOS 26.6.2 arm64，Unity 6000.3.6f1）**：
+  - #32 Server E2E：4/4 Passed，覆盖有效登录/进图、无效 MapId、Server 早退和就绪超时；新鲜报告与日志：`Bliss.UnitTest/Bliss.ServerE2ETest/TestResults/20261223T061923Z-d2276489/`。
+  - #34 协议 PlayMode：43/43 Passed；生产 Init + 真实 Server 登录：2/2 Passed，Server 就绪和六份真实联调产物齐全，证据分别位于 `Unity/TestResults/ProtocolPlayMode/` 与 `Unity/TestResults/RealServerLogin/20261223T063628Z-73b4ffee/`。独立协议入口首次以 300 秒默认值超时无报告；随后使用 Sprint 2 编排器的 600 秒协议组入口通过。
+  - Runner 回归：#32 为 15/15，#34 Sprint 2 为 29/29。
+  - 资源兼容性仍为 `unverified`；`--confirm-resource-compatibility` 只记录人工确认继续，不代表资源兼容。Windows/Ubuntu 平台验证仍留给 #98/#99；本记录不代表 #27 Epic 完成。
 
 ### 依赖
 
