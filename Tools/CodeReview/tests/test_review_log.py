@@ -102,7 +102,7 @@ class ReviewLogCliTests(unittest.TestCase):
         )
         return source, result.stdout.split()[1].rstrip(":")
 
-    def next_round(self, mode="incremental"):
+    def new_snapshot(self):
         number = len(list(self.root.glob("snapshot-*"))) + 1
         snapshot = self.root / f"snapshot-{number}"
         snapshot.mkdir()
@@ -118,6 +118,10 @@ class ReviewLogCliTests(unittest.TestCase):
             ),
             encoding="utf-8",
         )
+        return snapshot
+
+    def next_round(self, mode="incremental"):
+        snapshot = self.new_snapshot()
         result = self.invoke(
             "start-round",
             "--mode",
@@ -128,6 +132,29 @@ class ReviewLogCliTests(unittest.TestCase):
             "next change",
         )
         return result.stdout.split()[1]
+
+    def complete_round_with_new_finding(self, round_id, item, category=""):
+        _, report = self.add_report(
+            round_id,
+            "Standards",
+            f"{round_id}-standards.md",
+            1,
+            f"{item}\n",
+        )
+        arguments = [
+            "add-finding",
+            "--round",
+            round_id,
+            "--report",
+            report,
+            "--item",
+            item,
+        ]
+        if category:
+            arguments.extend(["--category", category])
+        self.invoke(*arguments)
+        self.add_report(round_id, "Spec", f"{round_id}-spec.md", 0, "none\n")
+        self.invoke("complete-round", "--round", round_id)
 
     def test_round_records_reports_occurrences_deduplication_and_measured_time(self):
         round_id = self.init_and_start()
@@ -278,6 +305,99 @@ class ReviewLogCliTests(unittest.TestCase):
         self.assertIn("| R1 | full | 1 | 0 | 0 | 0 | 继续 |", summary)
         self.assertIn("| R3 | incremental | 0 | 0 | 0 | 0 | 建议停止 |", summary)
         self.assertIn("建议停止派发新审查轮", summary)
+        self.assertIn("Status: **BLOCKED**", summary)
+
+        blocked = self.invoke(
+            "start-round",
+            "--mode",
+            "incremental",
+            "--snapshot",
+            str(self.new_snapshot()),
+            "--scope",
+            "should be blocked",
+            check=False,
+        )
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertIn("marginal-yield", blocked.stderr)
+
+    def test_stop_gate_blocks_third_full_review_with_new_substantive(self):
+        first = self.init_and_start()
+        self.complete_round_with_new_finding(first, "first finding")
+
+        second = self.next_round("full")
+        self.complete_round_with_new_finding(second, "second finding")
+
+        third = self.next_round("full")
+        self.complete_round_with_new_finding(third, "third finding")
+
+        snapshot = self.new_snapshot()
+        blocked = self.invoke(
+            "start-round",
+            "--mode",
+            "incremental",
+            "--snapshot",
+            str(snapshot),
+            "--scope",
+            "should be blocked",
+            check=False,
+        )
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertIn("design-convergence-third-full", blocked.stderr)
+        self.assertIn("R3", blocked.stderr)
+
+        summary = (self.session / "review-summary.md").read_text(encoding="utf-8")
+        self.assertIn("Status: **BLOCKED**", summary)
+        self.assertIn("design-convergence-third-full", summary)
+
+        self.invoke(
+            "start-round",
+            "--mode",
+            "incremental",
+            "--snapshot",
+            str(snapshot),
+            "--scope",
+            "user-approved continuation",
+            "--stop-gate-user-decision",
+            "User confirmed the design convergence checkpoint and approved continuing.",
+        )
+        session = json.loads((self.session / "review-log.json").read_text(encoding="utf-8"))
+        acknowledged = session["stop_gate_acknowledgements"][0]
+        self.assertEqual(acknowledged["through_round"], "R3")
+        self.assertEqual(acknowledged["through_round_number"], 3)
+        self.assertIn(
+            "design-convergence-third-full",
+            [trigger["code"] for trigger in acknowledged["triggers"]],
+        )
+        self.invoke("verify")
+
+    def test_stop_gate_blocks_same_category_in_consecutive_completed_reviews(self):
+        first = self.init_and_start()
+        self.complete_round_with_new_finding(
+            first,
+            "conditional access is not analyzed",
+            "conditional-access",
+        )
+
+        second = self.next_round("full")
+        self.complete_round_with_new_finding(
+            second,
+            "conditional access assignment is still not analyzed",
+            "conditional-access",
+        )
+
+        blocked = self.invoke(
+            "start-round",
+            "--mode",
+            "incremental",
+            "--snapshot",
+            str(self.new_snapshot()),
+            "--scope",
+            "should be blocked",
+            check=False,
+        )
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertIn("design-convergence-same-category", blocked.stderr)
+        self.assertIn("conditional-access", blocked.stderr)
 
     def test_probe_is_counted_separately_from_new_findings(self):
         round_id = self.init_and_start()
