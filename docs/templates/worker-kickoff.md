@@ -17,6 +17,7 @@
 - 写方案 → 用该 issue 自己的 .review-git/issues/#<issue> 通道送 Gate A → 等 closed + PASS → 向用户确认 acceptance map / 写域 / 预算 → 实施（TDD）→ 自主 Standards/Spec 双轴审查（需要时补注释审查）→ Gate B → Gate B PASS → completion gate 逐项 verified → 按 CommitProtocol 请求提交批准。
 - Gate 评审通道：`.review-git` 位于主 worktree 根；linked worktree 必须通过其根目录的 `.review-git` 符号链接接入同一份主仓库台账（不能复制、不能新建普通目录）。使用 worktree 内路径 `.review-git/issues/#<issue>/plan`（或启动方给出的该路径），不要直接使用主仓库绝对路径。开工时先核对 `readlink .review-git` 指向主 worktree 的 `.review-git`；缺失、指错或它是普通目录就停下报告。该链接是未跟踪本地设置，不得提交。
 - 完成自主 Standards/Spec 双轴审查并写好 Gate B 请求后，给用户的送审简报必须按 `docs/templates/gate-b-brief.md`：列出请求、base、planHash、审查轮次与结论、最终快照核验、验收测试、ticket 检查和模型请求预算；它不是 Gate B PASS。
+- 当实现完成、准备启动自主 Standards/Spec 双轴审查前，先停在「自审启动前检查点」：读 `docs/agents/workflows/Bliss.WorktreeCodeReviewWorkflow.md` 的该节和「增量复审规则」，可按 `docs/templates/review-entry-checkpoint.md` 回报本轮 mode、snapshot、previous snapshot、上一轮状态与改动范围。首轮才用 full；已有已审快照时优先增量复审；收齐双轴报告并成批修复后再启动下一轮。该检查点不是用户审批，无需为此等待用户回复。
 - 用户明确批准前，不 commit、不 push、不 close issue。Gate A 或 Gate B 的旧记录不要复用、覆盖。
 - 遵守当前 issue 的范围和预算上限；要改预算/写域/范围，必须用 checkpoint 正式请求确认，不能通过权限弹窗或权限反馈征询预算批准。预算触顶时完成正在进行的验证后停下；只有普通对话明确确认并先在 `#<issue>` 评论中记录新上限后，才能继续超过旧上限。模型请求上限与行数上限分开写，不混用。
 - 实现与审查临时产物只写入当前 worktree 根目录的 `LocalArtifacts/`，遵循 `docs/agents/workflows/Bliss.LocalArtifactsStandard.md`；该目录被 Git 忽略，不提交，也不作为验收证据。不要写到 `Logs/`、`~/.copilot`、主仓库或 worktree 之外；给审查子代理的路径必须来自实际命令输出，文件不存在就停止报告，禁止逐级向上搜索。
