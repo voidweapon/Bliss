@@ -127,6 +127,10 @@ Completion and closure are separate decisions. Even when the gate passes, close 
 
 Gate B PASS 后，同一次评审的全部 non-blocking 汇总成**一条**后续 triage issue，不要逐条拆票；没有 non-blocking 就不建。正文按条目编号逐条写清问题、reviewId、kind、原文件和行号，已有 issue 的条目注明链接即可。它只是留给后续 triage / Gate A 判断的待办，不属于当前 issue 的验收范围或 blocking；不要因此再送 Gate B。
 
+### Gate B 送审简报
+
+完成自主双轴审查并写好 `implementation/request.json` 后，worker 给用户的送审通知统一按 [Gate B 送审简报模板](../templates/gate-b-brief.md)；必须列请求路径、base、planHash、审查轮次/结论、最终快照核验、实际验收测试、ticket 检查和当前模型请求预算。该简报只是送审通知，不代表 Gate B 已 PASS；缺失或未验证的项不得省略。
+
 ### Worktree 的 Gate 评审通道
 
 `.review-git/` 是主 worktree 根下由 review-bridge/DSH 监听的本地评审台账，不随 `git worktree add` 复制。linked worktree 必须在自己的根目录通过符号链接接入同一份台账：
