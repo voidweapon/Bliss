@@ -11,7 +11,7 @@
 这样处理 worktree 的原因：
 
 - 模板和流程在 Git 里：新建 worktree 会自动带上，不需要复制文件。
-- 实际结果在 issue 评论里：任何 worktree 的 worker 都能用 `gh issue view` / URL 读到，不依赖未跟踪文件或 `.review-git` 符号链接。
+- 实际结果在 issue 评论里：任何 worktree 的 worker 都能用 `gh issue view` / URL 读到，不依赖未跟踪文件或只放在 `.review-git` 的本地副本。Gate 评审通道本身仍按 [issue-tracker](../issue-tracker.md#worktree-的-gate-评审通道) 的符号链接规则接入。
 - 换物理机、换 worktree、升级工具或环境变化后，重新做预检并留下新记录；不要把旧机器的路径抄过来。
 - 如果本地留草稿，放到当前 worktree 的 `LocalArtifacts/preflight/`（已被 Git 忽略），不能提交。**不要**把机器路径写进仓库文件，也不要写到用户级临时目录或 worktree 外。
 

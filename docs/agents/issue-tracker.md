@@ -127,6 +127,20 @@ Completion and closure are separate decisions. Even when the gate passes, close 
 
 Gate B PASS 后，同一次评审的全部 non-blocking 汇总成**一条**后续 triage issue，不要逐条拆票；没有 non-blocking 就不建。正文按条目编号逐条写清问题、reviewId、kind、原文件和行号，已有 issue 的条目注明链接即可。它只是留给后续 triage / Gate A 判断的待办，不属于当前 issue 的验收范围或 blocking；不要因此再送 Gate B。
 
+### Worktree 的 Gate 评审通道
+
+`.review-git/` 是主 worktree 根下由 review-bridge/DSH 监听的本地评审台账，不随 `git worktree add` 复制。linked worktree 必须在自己的根目录通过符号链接接入同一份台账：
+
+```bash
+ln -s "<主 worktree 根>/.review-git" "<linked worktree 根>/.review-git"
+```
+
+- 使用 worktree 内的路径，例如 `.review-git/issues/#87/plan/plan.md`；写文件通过符号链接落到主仓库的同一台账，review-bridge 才能看到。不要把主仓库绝对路径直接交给 Copilot，也不要在 worktree 里新建一个普通 `.review-git` 目录或复制一份。
+- 链接已存在时先核对目标：`readlink .review-git` 应指向主 worktree 的 `.review-git`。若它是普通目录、指向别处或已被占用，停止并报告，不要删除、覆盖或合并。
+- 该链接是本机未跟踪设置，不得提交。确认本地 Git exclude 已忽略 `.review-git` / `.review-git/`（本仓库位于共享的 `.git/info/exclude`）；如果 `git status` 把它显示为未跟踪，先在本地 info/exclude 中补齐，再继续。
+- 启动方创建 worktree 后应先准备好该链接，并在开工提示中给出 worktree 内的通道路径；Copilot 开始工作时如发现链接缺失或目标不符，就先报告，不要自行扫描主仓库或擅自改设。
+- 这条规则只涉及 Gate 评审通道。环境预检等实际结果仍须记录到 GitHub issue 评论，不能只放在 `.review-git` 或 worktree 外的本地文件里。
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** Pull requests are not triaged as feature requests by default.

@@ -15,6 +15,7 @@
 
 流程沿用：
 - 写方案 → 用该 issue 自己的 .review-git/issues/#<issue> 通道送 Gate A → 等 closed + PASS → 向用户确认 acceptance map / 写域 / 预算 → 实施（TDD）→ 自主 Standards/Spec 双轴审查（需要时补注释审查）→ Gate B → Gate B PASS → completion gate 逐项 verified → 按 CommitProtocol 请求提交批准。
+- Gate 评审通道：`.review-git` 位于主 worktree 根；linked worktree 必须通过其根目录的 `.review-git` 符号链接接入同一份主仓库台账（不能复制、不能新建普通目录）。使用 worktree 内路径 `.review-git/issues/#<issue>/plan`（或启动方给出的该路径），不要直接使用主仓库绝对路径。开工时先核对 `readlink .review-git` 指向主 worktree 的 `.review-git`；缺失、指错或它是普通目录就停下报告。该链接是未跟踪本地设置，不得提交。
 - 用户明确批准前，不 commit、不 push、不 close issue。Gate A 或 Gate B 的旧记录不要复用、覆盖。
 - 遵守当前 issue 的范围和预算上限；要改预算/写域/范围，先请求确认。预算触顶时完成正在进行的验证后停下。
 - 实现与审查临时产物只写入当前 worktree 根目录的 `LocalArtifacts/`，遵循 `docs/agents/workflows/Bliss.LocalArtifactsStandard.md`；该目录被 Git 忽略，不提交，也不作为验收证据。不要写到 `Logs/`、`~/.copilot`、主仓库或 worktree 之外；给审查子代理的路径必须来自实际命令输出，文件不存在就停止报告，禁止逐级向上搜索。
