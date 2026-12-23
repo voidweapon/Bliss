@@ -13,7 +13,15 @@
 - 该目录位于当前 worktree 内，由根 `.gitignore` 的 `/LocalArtifacts/` 忽略；每个 worktree 各自独立，不在 worktree 间共享。
 - 如果需要保存，工具自行创建目录；不要再修改 `.gitignore` 或添加 `.gitkeep`。
 - `LocalArtifacts` 是本地产物，不是源码、提交内容或共享台账。验收结论仍须按各工作流记录在 issue、提交说明或手写证据中；不能只把本地文件当作唯一真相源。
-- 现有项目已约定的 worktree 内输出目录继续沿用：`Bin/`、`obj/`、`Unity/Library/`、`Unity/TestResults/`、`Bliss.UnitTest/.../TestResults/`、`Logs/` 等。`Logs/` 专用于服务器进程日志，不放实现和审查临时产物。
+- 既有允许的 worktree 内输出目录如下；它们已在 `.gitignore` 中忽略，继续沿用，不需要搬到 `LocalArtifacts/`：
+  - 构建与编辑器：`Bin/`、`obj/`、`Unity/Library/`；
+  - 测试结果：`Unity/TestResults/`、`Bliss.UnitTest/Bliss.UnitTest/TestResults/`、`Bliss.UnitTest/Bliss.ServerE2ETest/TestResults/`；
+  - 服务器进程日志：`Logs/`（只用于服务器日志，不放实现和审查临时产物）；
+  - 重复度报告：`Tools/ProjectChecks/duplication-report/`；
+  - 生成器输出：`Tools/Configs/Generate/`、`Tools/ProtoGenerator/Generate/`；
+  - 基准输出：`BlissBenchMark/artifacts/`、`BlissBenchMark/BenchmarkDotNet.Artifacts/`。
+
+  后续新增的临时/诊断输出如果不在上述清单，就必须写入 `LocalArtifacts/`；确实需要新增既有允许目录时，先更新本清单并取得用户确认，不能静默扩展。
 
 ## 2. 推荐布局
 
