@@ -25,6 +25,8 @@
 | 预期验证证据 | Server build / 定向测试数 / Unity 编译日志判据 |  |  |
 | 未覆盖 / 环境缺项 | 缺什么、影响哪个验收 |  |  |
 
-失败时：停止并报告“未验证”；不得自动切换 Editor、安装或登记版本。需要一次修正重试时由用户明确批准，并记录结果。
+新 worktree 的 .NET 预检第一次使用正常的 `dotnet test` / `dotnet build`（允许 restore）或先 `dotnet restore`，不要一开始加 `--no-restore`；`NETSDK1004 / obj/project.assets.json not found` 是 restore 尚未运行的预期信号，正常 restore 不是需要用户审批的环境变更。
+
+除上述正常 NuGet restore 外，失败时：停止并报告“未验证”；不得自动切换 Editor、安装或登记版本。需要一次修正重试时由用户明确批准，并记录结果。
 
 证据位置：<这条 issue 评论的 URL；acceptance map / worker 开工提示引用它。>

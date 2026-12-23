@@ -62,6 +62,21 @@ dotnet test Bliss.ProjectRule/Bliss.ProjectRule.Test/Bliss.ProjectRule.Test.cspr
 
 仅在依赖已恢复且未改变时追加 `--no-restore`；不要使用 `--no-build` 验证可能过期的产物。确认测试实际被发现并执行，过滤后零测试不能作为行为通过的证据。需要保存报告时使用 `--logger "trx;LogFileName=..." --results-directory "$PWD/LocalArtifacts/test-results/<run>"`；不要写到仓库外。
 
+### 新 worktree 的 NuGet assets 与 `--no-restore`
+
+在新建 worktree 中首次对一个尚未恢复依赖的项目执行 `dotnet test ... --no-restore` 时，可能看到：
+
+```text
+error NETSDK1004: Assets file '<project>/obj/project.assets.json' not found.
+Run a NuGet package restore to generate this file.
+```
+
+原因是 `obj/project.assets.json` 属于 NuGet restore 生成的本地文件，`obj/` 被 Git 忽略，新 worktree 不会带有它；而 `--no-restore` 明确跳过了生成该文件的 restore。这不是分析器、项目配置或包源损坏，也不是缺少某个代码依赖。
+
+处理方式：在该 worktree 首次正常执行不带 `--no-restore` 的 `dotnet test` / `dotnet build`，让 SDK 自动还原依赖；也可以先执行 `dotnet restore <project>`，再重跑原命令。项目级、解决方案级以及 `Bliss.ProjectRule.Test` 等任何 .NET 工程都适用同一规则。成功 restore 后，且依赖输入未改变时，才可使用 `--no-restore` 缩短后续迭代。
+
+正常的 NuGet restore（写入该 worktree 的 `obj/` 和工具链缓存的 NuGet 包）是构建/测试的前置步骤，不需要为此单独向用户申请批准。只有 restore 因网络、包源、凭据或版本冲突失败时，保留实际错误并报告 blocked；不要修改 `packages-lock.json`、降级/删除依赖，或自行切换环境来绕过。
+
 `Bliss.GameplayIntegrationTest` 按主题拆分为 `MoverComponentTests`、`CharacterMovementTests`、`MoverPhysicsTests`、`MoverMigrationTests`、`RootLifecycleTests`、`RootSchedulingTests`、`GatewayMessagingTests` 七个 NUnit fixture；共享 SetUp/TearDown、探针与观察器在 `Support/MoverIntegrationTestBase.cs` 及其 `Types` partial 中。集成套件共用 `IntegrationRootTestHelper`：`createManualRoot` 创建未注册调度器、由当前线程拥有的 Unmanaged MainThread Root，调用者负责同线程更新和释放；`completeRootCreation` 通过完整 World EarlyUpdate/Update/LateUpdate 帧等待已有 `RootManager.Create` 任务，超时断言失败并原样传播任务异常。观察 Initializing 或失败过程的测试仍须自行驱动异步过程，不使用该方法强制等待就绪。
 
 ## 共享构建服务的取舍
