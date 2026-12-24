@@ -4,9 +4,9 @@
 
 - Epic: #27
 - Owner: voidweapon+agent#27
-- Status: draft
-- Draft review: 2026-12-17 用户确认 Sprint 2 规划：#32/#34 先完成 macOS 功能路径，Windows/Ubuntu 平台证据拆到 Sprint 4；不配置 CI。
-- Milestone: Sprint 2 — Server E2E 与 Unity 真实联调
+- Status: in-progress
+- Draft review: 2026-12-17 用户确认 Sprint 2 规划：#32/#34 先完成 macOS 功能路径，Windows/Ubuntu 平台证据拆到 Sprint 4；不配置 CI。2026-12-24 用户确认 Sprint 3 规划：#31 的 macOS 闭环与 #33，S2 拆为 #167–#169。
+- Milestone: Sprint 3 — Dedicated Root 调度闭环
 - Related ADR: `docs/adr/0002-root-thread-scheduling.md`
 - Created: 2026-12-13
 
@@ -45,7 +45,7 @@
 
 - 第一张 ticket #55（Sprint 1 tracer bullet）已完成并于 2026-12-16 关闭；Sprint 2 按依赖先完成 #32 Server E2E，再完成 #34 Unity 生产启动真实登录。
 - Sprint 2 先在 macOS Apple Silicon 验证功能主路径；#32/#34 的 Windows/Ubuntu 要求不删除，拆为 Sprint 4 的 #98（Windows：#32 与 #34）和 #99（Ubuntu：#32）。
-- Sprint 3 补齐调度、失败/关停和防御性验证；Sprint 4 完成平台证据与性能工作。直接阻塞主流程的问题优先处理。
+- Sprint 3 完成 #31 的 macOS 闭环与 #33 的双调度验证；#31 S2 剩余缺口拆为 #167–#169 并纳入 Sprint 3；Sprint 4 完成 #48/#98/#99 平台证据并逐项验收 #27。直接阻塞主流程的问题优先处理。
 - 单张 ticket 目标为一个 agent 上下文窗口，默认 diff 目标 ≤ 300 行，具体以 ticket 确认的上限为准；若首个完整窄路径无法满足，重新讨论切片，不截断端到端行为。
 - 不按先完整实现单一底层组件的横向切法阻塞主流程。
 
@@ -57,10 +57,10 @@
 |---|---|---|---|
 | Sprint 1 | 真实 Server 与 Unity 生产启动链登录（2026-12-16 验收通过） | #55（closed） | `python3 SpintTest/real-server-login/Sprint-1/run.py --editor "$UNITY_EDITOR"` → #55 收尾记录五份 XML 均 1/1 Passed、runner exit 0，Server 就绪及真实登录屏障日志齐全 |
 | Sprint 2 | 在 macOS Apple Silicon 完成 Server E2E 登录/进图与 Unity 生产登录（2026-12-23 验收通过） | #32 → #34 | `export UNITY_EDITOR="<项目匹配的 Editor 可执行文件>"; dotnet test Bliss.UnitTest/Bliss.ServerE2ETest/Bliss.ServerE2ETest.csproj --configuration Debug && python3 Unity/Tests/run_protocol_playmode_tests.py --editor "$UNITY_EDITOR" && python3 SpintTest/real-server-login/Sprint-2/run.py --editor "$UNITY_EDITOR"` → Server 正常/无效地图路径、协议模拟及真实登录均通过；本次验收证据见下方记录；显式手动运行，不配置 CI |
-| Sprint 3 | 补齐调度、失败/关停和防御性验证 | 待拆分；关联 #31、#33、#50–#53 | 待 Sprint 启动前确定 |
+| Sprint 3 | 完成 DedicatedThread Root 调度 macOS 闭环与双调度验证 | #50 → #51 → #52 → #53 → #167 → #168 → #169 → #33 | `export UNITY_EDITOR="<项目匹配的 Editor 可执行文件>"; dotnet test Bliss.UnitTest/Bliss.GameplayIntegrationTest/Bliss.GameplayIntegrationTest.csproj --configuration Debug --filter "FullyQualifiedName~Root" && dotnet run --configuration Release --project BlissBenchMark -- explore --filter '*RootScheduling*' && python3 SpintTest/root-scheduling/Sprint-3/run.py --editor "$UNITY_EDITOR"` → Root 定向回归、RootScheduling 基准与真实 Dedicated Server 子进程证据齐全；显式手动运行，不配置 CI |
 | Sprint 4 | 完成剩余平台证据与性能工作并逐项验收 #27 | #98（Windows：#32/#34）、#99（Ubuntu：#32）、#48 及相关票 | Windows CMD：`set "UNITY_EDITOR=C:\Program Files\Unity\Hub\Editor\6000.3.6f1\Editor\Unity.exe" && dotnet test Bliss.UnitTest/Bliss.ServerE2ETest/Bliss.ServerE2ETest.csproj --configuration Debug && py -3 Unity/Tests/run_protocol_playmode_tests.py --editor "%UNITY_EDITOR%" && py -3 SpintTest/real-server-login/Sprint-2/run.py --editor "%UNITY_EDITOR%"`；Ubuntu：`dotnet test Bliss.UnitTest/Bliss.ServerE2ETest/Bliss.ServerE2ETest.csproj --configuration Debug` → 分别记录真实平台版本、资源与运行证据；手动运行，不配置 CI |
 
-Sprint 3–4 的其他目标、ticket 和 Demo 仍需各 Sprint 启动前确认。Sprint 2 平台切分与 Demo 已于 2026-12-17 确认。Sprint 结束前不开始下一 Sprint 实现，未完成项手动移入下一 Sprint。
+Sprint 3 的目标、ticket、依赖与 Demo 已于 2026-12-24 确认（见下方「Sprint 3 规划」）；Sprint 4 的具体 ticket 与 Demo 仍需 Sprint 4 启动前确认。Sprint 2 平台切分与 Demo 已于 2026-12-17 确认。Sprint 结束前不开始下一 Sprint 实现，未完成项手动移入下一 Sprint。
 
 ### Sprint 验收记录
 
@@ -71,6 +71,13 @@ Sprint 3–4 的其他目标、ticket 和 Demo 仍需各 Sprint 启动前确认�
   - Runner 回归：#32 为 15/15，#34 Sprint 2 为 29/29。
   - 资源兼容性仍为 `unverified`；`--confirm-resource-compatibility` 只记录人工确认继续，不代表资源兼容。Windows/Ubuntu 平台验证仍留给 #98/#99；本记录不代表 #27 Epic 完成。
 
+### Sprint 3 规划（2026-12-24 用户确认）
+
+- 目标：在 macOS Apple Silicon 完成 #31 的闭环验收，随后完成 #33 的双调度业务验证与性能基线；#48/#98/#99 的 Windows/Ubuntu 平台证据仍留 Sprint 4。
+- 顺序（WIP = 1）：#50 → #51 → #52 → #53 → #167 → #168 → #169 → #33。
+- #167 补脉冲/帧时间/Timer；#168 补共享可变服务与跨 Root 路径线程归属及 IdGenerator 审查；#169 补 Dedicated-only 真实 Server 子进程、Unity Editor 编译/受影响 EditMode 证据与可比基准。
+- 实施前每票仍须按 issue tracker 产出 acceptance map、预算和检查点并取得对应确认。
+
 ### 依赖
 
 - #55 不以完成 #32 为前置；依赖本机匹配的 Unity Editor、可用许可证、开发者准备的客户端资源、Server 资源和可用端口。
@@ -78,6 +85,8 @@ Sprint 3–4 的其他目标、ticket 和 Demo 仍需各 Sprint 启动前确认�
 - #32 在 macOS 功能验收完成后，#34 才开始；#98 等待 #32 与 #34，#99 等待 #32。#28/#29 为 #34 的既有前置且已关闭。
 - #98/#99 只执行和记录各自平台证据，不添加 GitHub Actions/CI；当前 Epic 的平台验收通过人工显式运行完成。
 - #27 完整验收仍需 #48 及所有适用要求；主流程直接阻塞项在发现时优先解决。
+- Sprint 3 顺序：#51←#50；#52←#50、#51；#53←#51、#52；#167、#168←#53；#169←#53、#167、#168；#33←#31。
+- #31 S2 的脉冲/帧时间/Timer、共享服务与真实 Server 证据由 #167–#169 覆盖；Windows/Ubuntu 平台验证仍归 #48/#98/#99（Sprint 4）。
 
 ### 完成门禁
 
@@ -108,12 +117,13 @@ Sprint 3–4 的其他目标、ticket 和 Demo 仍需各 Sprint 启动前确认�
 
 ## Open Questions
 
-- [ ] Sprint 3–4 中除 #98/#99 外的具体 ticket、依赖和 Demo 命令在对应 Sprint 启动前确认。
+- [x] Sprint 3 的具体 ticket、依赖和 Demo 命令已于 2026-12-24 确认（见 Sprint 计划与 Sprint 3 规划）。
+- [ ] Sprint 4 中除 #98/#99 外的具体 ticket、依赖和 Demo 命令在 Sprint 4 启动前确认。
 - [ ] #32/#34 实施前仍须按 issue tracker 准备各票 acceptance map、预算、检查点与运行环境，并取得实施切片和预算上限确认。
 
 ## Links
 
-- Tickets: #55、#28–#34、#48、#50–#53、#98、#99
+- Tickets: #55、#28–#34、#48、#50–#53、#98、#99、#167–#169
 - ADR: `docs/adr/0002-root-thread-scheduling.md`
 - 项目工作流：`docs/agents/large-task-workflow.md`
 
