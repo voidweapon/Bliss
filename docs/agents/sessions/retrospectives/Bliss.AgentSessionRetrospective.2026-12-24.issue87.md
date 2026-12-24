@@ -1,6 +1,6 @@
-# #87 会话复盘：子代理在错误 cwd 下越级搜索用户目录（2026-12-24）
+# #87 会话复盘：实现实体树访问约束分析器与环境改进（2026-12-24）
 
-> 范围：Copilot 实现 issue #87 的 R17 增量复审。11:35:51 主会话派发 R17 Standards / R17 Spec 两个只读 `code-review` 子代理；11:36:12 用户拒绝 R17 Spec 在 `/Users/voidweapon` 的 glob 权限；11:38:17 主会话被 abort。
+> 范围：Copilot 实现 issue #87 的完整会话（Gate A/B、R1–R25 自主复审、R17 中断事件）及接管后的续审。11:35:51 主会话派发 R17 Standards / R17 Spec 两个只读 `code-review` 子代理；11:36:12 用户拒绝 R17 Spec 在 `/Users/voidweapon` 的 glob 权限；11:38:17 主会话被 abort。
 > 依据：Copilot 会话 `da6834e8-5834-4330-b9a6-57ec8bea0a84` 的 `events.jsonl`（时间为 UTC，本地 +8）、`workspace.yaml`、worktree 的 `LocalArtifacts/code-review/review-log.json`、`.review-git/issues/#87/implementation/state.json` 和 `~/.copilot/logs/process-1798080659729-77553.log`。
 > 以下是候选改进，不构成实施授权。
 
@@ -37,6 +37,66 @@
 **验收：** 重放「用户拒绝子代理一次工具调用」：子代理返回带拒绝原因的结构化结果，主会话继续且出现可见提示；`review-log.json` 的 R17 不再是 `active`（`interrupted_at` / `interruption_reason` 有值）或已按用户选择重新派发；不产生未登记结果的 `completed` 轮次或新 Gate B request。
 
 **落点：** [Bliss.WorktreeCodeReviewWorkflow.md](../../workflows/Bliss.WorktreeCodeReviewWorkflow.md) 的「每轮时间与原始发现」/「自审启动前检查点」以及 `Tools/CodeReview/review_log.py`；agent runtime 的 subagent 权限拒绝返回值是实际实现点。
+
+**状态（2026-12-24）：** 未实施。
+
+### 3. 高：Gate B request 的 base 从已批准 plan state 自动填充，校验拒绝必须可见
+
+**证据：** 2026-12-23 `16:58:42Z` 和 `16:58:52Z` 两次 Gate B 请求因手写 base 错误被判 `base-invalid`：`state.json` 已写 `status: error`，但 watcher 没有创建评审会话，也没有会话内提示，只能人工读 `state.json` 发现。正确值其实在 Gate A 的 `plan/state.json: headAtApproval`；文档也明确其他前置拒绝仍无会话内提示。本次直到用户问“为什么没有评审会话”才定位。
+
+**建议：** `send-review` / request 写入端从 `plan/state.json` 的 `headAtApproval` 自动填 `base`，并在写文件前用 `git cat-file -t` 校验 commit 存在；watcher 对 `base-invalid` 等前置拒绝也创建提醒或通知（可复用 `limit-reached` 的提醒会话机制），并保留 `lastRejection`。人只应确认批准对象，不应手抄 40 位 hash。
+
+**验收：** 写一个错误 base 的 request：立即看到包含字段名、错误值、正确候选值（来自 state）的反馈；用自动填充路径送审无需手抄 hash 即可一次领取；`base-invalid` 不再静默。
+
+**落点：** review-bridge 文件通道的前置校验/通知，以及 `send-review` 技能里的 request 写入步骤。
+
+**状态（2026-12-24）：** 未实施。
+
+### 4. 高：Gate B 审查会话需要独立可写的构建输出
+
+**证据：** round 8 的 review 指出 Server build 因沙箱拒绝写 `Bin/` 出现 5 个 MSB3021；round 11 PASS 的“未评审”仍包括 Server Debug build、PublishUnityAnalyzer 与 Unity 编译。实现者能跑过 29/29 和 Server build 0 error，但 Gate B 审查者无法独立复跑这些验收命令。
+
+**建议：** 给审查会话每轮独立可写的 artifacts / output 目录（例如 `BaseOutputPath`、`IntermediateOutputPath`、`--artifacts-path`），不要写共享 `Bin/`；把确认可复跑的命令与参数写进审查 prompt。Unity 编译可用性另按环境预检结论决定。
+
+**验收：** Gate B 审查会话能独立执行 Server Debug build / PublishUnityAnalyzer 并得到 0 error；不需要人工在本地补跑后才敢接受结论。
+
+**落点：** review-bridge 的评审沙箱/启动配置、[Bliss.ServerValidationWorkflow.md](../../workflows/Bliss.ServerValidationWorkflow.md)。
+
+**状态（2026-12-24）：** 未实施。
+
+### 5. 中高：送 Gate B 前先建立“等价语法矩阵”
+
+**证据：** Gate B round 8–11 连续发现同一类提交边界：switch 语句与位置模式、接口泛型约束、`?.` 递增、括号递增重复诊断、无属性约束类型误豁免。10 轮 CONDITIONAL（分数 70–78）累计约 30 条 blocking，25 轮自主双轴复审也没能在 Gate B 前覆盖完。根因类别是 Roslyn 语法入口的覆盖矩阵缺失。
+
+**建议：** 在开工验收映射中要求枚举语法等价类（普通成员访问、`?.` 成员绑定、属性模式 + switch、赋值/复合赋值、递增、泛型约束、静态 helper），每类至少一个正例与负例；评审先核对矩阵是否完整，再进入实现/送审。
+
+**验收：** 同类分析器任务在首次 Gate B 前就有逐语法入口的正反例表与对应测试；复盘时可比较同类任务的 Gate B 轮次/blocking 数量是否下降。
+
+**落点：** [ticket 模板](../../../templates/ticket.md) 的验收映射、[Bliss.WorktreeCodeReviewWorkflow.md](../../workflows/Bliss.WorktreeCodeReviewWorkflow.md) 的自审检查清单。
+
+**状态（2026-12-24）：** 未实施。
+
+### 6. 中高：进入 Gate B 前必须把 valid finding 全部裁定，verify 也要强制
+
+**证据：** R9 的 7 条 valid substantive finding（F-016…F-022）到 Gate B PASS 时仍是 `open`；最终 `review-summary.md` 仍为 `Unique valid substantive findings: 24 (fixed 17, accepted 0, deferred 0, open 7)`，而 `review_log.py verify` 每一轮都通过。台账状态与“本轮 0 新增实质”的收敛判断并不可靠。
+
+**建议：** 在 `review_log.py` 增加 Gate B ready 校验：valid substantive finding 必须全部为 `fixed`/`accepted`/`deferred`，存在 `open` 就拒绝写 Gate B request；并提供批量裁定/状态更新入口，让“验证通过”与“无遗留 open”对得上。
+
+**验收：** 在含 1 条 open valid substantive 的临时台账上运行 readiness 校验必然失败；全部裁定后通过；尝试写 Gate B request 时能被此检查拦住。
+
+**落点：** `Tools/CodeReview/review_log.py` 与 [Bliss.WorktreeCodeReviewWorkflow.md](../../workflows/Bliss.WorktreeCodeReviewWorkflow.md) 的 Gate B 送审前检查。
+
+**状态（2026-12-24）：** 未实施。
+
+### 7. 中：行数上限不应迫使测试压成不可读长行
+
+**证据：** 2500 行上限只剩 1 行时，新增回归用例只能压成 200+ 字符的长行和 `i == 9 ? 6 : i > 9 ? i - 1 : i` 的下标映射；round 11 review 把它列为 non-blocking，说明行数审批按“所有新增行”统一计数会牺牲可读性。
+
+**建议：** 行数审批口径区分生产代码与测试夹具，或在批准时提前计入测试所需行数并留出修复余量；不要用可读性换行数。测试可复用 helper/partial，但不得因压缩而隐藏断言语义。
+
+**验收：** 新测试可保持可读格式且仍在批准上限内；审批评论给出的是“生产代码净行 + 测试预算”两个明确数，避免到 2499/2500 才停。
+
+**落点：** issue 行数审批口径、[Bliss.WorktreeCodeReviewWorkflow.md](../../workflows/Bliss.WorktreeCodeReviewWorkflow.md) 及工单 checklist。
 
 **状态（2026-12-24）：** 未实施。
 

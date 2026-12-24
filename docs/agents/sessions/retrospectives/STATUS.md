@@ -6,7 +6,7 @@
 
 ## 总览
 
-- 候选 26 条：未实施 7、部分 12、已实施 7；需复核 0 条。
+- 候选 31 条：未实施 12、部分 12、已实施 7；需复核 0 条。
 
 ## 未完成（按优先级）
 
@@ -16,6 +16,8 @@
 |---|---|---|---|---|
 | [ENV-2026-12-24-01](Bliss.AgentSessionRetrospective.2026-12-24.issue87.md) | 高：按 worktree 给 agent 隔离运行环境，并把 cwd 固定在 worktr… | 未实施 | 2026-12-24 | 未实施。 |
 | [ENV-2026-12-24-02](Bliss.AgentSessionRetrospective.2026-12-24.issue87.md) | 高：子代理的权限拒绝必须可见、可恢复，并给审查轮次收尾 | 未实施 | 2026-12-24 | 未实施。 |
+| [ENV-2026-12-24-03](Bliss.AgentSessionRetrospective.2026-12-24.issue87.md) | 高：Gate B request 的 base 从已批准 plan state 自动填充，… | 未实施 | 2026-12-24 | 未实施。 |
+| [ENV-2026-12-24-04](Bliss.AgentSessionRetrospective.2026-12-24.issue87.md) | 高：Gate B 审查会话需要独立可写的构建输出 | 未实施 | 2026-12-24 | 未实施。 |
 | [ENV-2026-12-19-01](Bliss.AgentSessionRetrospective.2026-12-19.issue32.md) | 高：部分提交后续跑，不停在交付汇报 | 未实施 | 2026-12-19 | 未实施。 |
 | [ENV-2026-12-19-02](Bliss.AgentSessionRetrospective.2026-12-19.issue32.md) | 高：先逐项验收，再判断是否可以关闭 | 未实施 | 2026-12-19 | 未实施。 |
 | [ENV-2026-12-13-01](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 高：审查没有「边际收益」出口，轮次与成本失控 | 部分 | 2026-12-13 | 部分（#65）。review_log 已加 origin（探针）、按轮边际收益表与连续两轮 0 新增的「建议停止」；工作流已写停止出口；自动终止与 findi… |
@@ -28,6 +30,8 @@
 
 | ID | 候选 | 状态 | 状态日期 | 说明 |
 |---|---|---|---|---|
+| [ENV-2026-12-24-05](Bliss.AgentSessionRetrospective.2026-12-24.issue87.md) | 中高：送 Gate B 前先建立“等价语法矩阵” | 未实施 | 2026-12-24 | 未实施。 |
+| [ENV-2026-12-24-06](Bliss.AgentSessionRetrospective.2026-12-24.issue87.md) | 中高：进入 Gate B 前必须把 valid finding 全部裁定，verify 也… | 未实施 | 2026-12-24 | 未实施。 |
 | [ENV-2026-12-13-05](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 中高：测试默认全量，夹具缺陷反复拖时间 | 部分 | 2026-12-13 | 部分（#59）。已在 Server 验证流程加入「测试节奏」五条（定向/全量/夹具/归因/证据）；analyzer 强制 owner 绑定与定向脚本未做。 |
 | [ENV-2026-12-13-06](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 中高：大文件与审查快照整读 | 部分 | 2026-12-13 | 部分（#60）。快照 capture 已生成 summary.md（文件/状态/增删/hunk/声明）并纳入 verify；工作流已加「先摘要、后相关 hun… |
 | [ENV-2026-12-13-07](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 中高：设计到实施缺判据文件 | 部分 | 2026-12-13 | 部分（#61）。已加设计决策模板（推荐方案/验收断言/不做项/未决问题）与 ticket Design 字段，交接模板要求引用设计文档；自动校验实施首轮引用未… |
@@ -36,6 +40,7 @@
 
 | ID | 候选 | 状态 | 状态日期 | 说明 |
 |---|---|---|---|---|
+| [ENV-2026-12-24-07](Bliss.AgentSessionRetrospective.2026-12-24.issue87.md) | 中：行数上限不应迫使测试压成不可读长行 | 未实施 | 2026-12-24 | 未实施。 |
 | [ENV-2026-12-19-03](Bliss.AgentSessionRetrospective.2026-12-19.issue32.md) | 中：用当前交付证据复核继承的缺口 | 未实施 | 2026-12-19 | 未实施。 |
 | [ENV-2026-12-13-10](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 中：技能与工具索引不一致 | 未实施 | 2026-12-13 | 未实施（排错流程已有，工具未改）。 |
 | [ENV-2026-11-27-03](Bliss.AgentSessionRetrospective.2026-11-27.md) | 中：保护不可热更新程序集的二进制接口 | 未实施 | 2026-12-13 | 未实施。2026-12-13 复核：未发现 ApiCompat 或公共接口基线的自动化兼容性检查；#37 期间的签名测试未形成通用机制。 |
