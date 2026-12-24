@@ -486,6 +486,9 @@ public abstract partial class MoverIntegrationTestBase
 
         /// <summary>Whether the next update mounts a Root initialization gate.</summary>
         public bool MountGateOnUpdate;
+
+        /// <summary>Optional callback invoked on the owner thread during Update, after the probe's failure hooks.</summary>
+        public Action? OnUpdate;
     }
 
     /// <summary>Records early Root updates.</summary>
@@ -538,6 +541,8 @@ public abstract partial class MoverIntegrationTestBase
             {
                 throw failure;
             }
+
+            entity.OnUpdate?.Invoke();
         }
     }
 

@@ -63,6 +63,23 @@ namespace Bliss
             new Dictionary<ERootSchedulingMode, IRootScheduler>();
         private readonly object _schedulingLock = new object();
         private RootSynchronizationContext _synchronizationContext = new RootSynchronizationContext();
+        private RootOwnerMailbox _managerMailbox;
+        // Owner thread id -> that owner's mailbox.
+        private readonly ConcurrentDictionary<int, RootOwnerMailbox> _ownerMailboxes =
+            new ConcurrentDictionary<int, RootOwnerMailbox>();
+        // Root id -> the removal request RootManager currently holds for it.
+        private readonly Dictionary<int, RootLifecycleRequestRecord> _removalRequests =
+            new Dictionary<int, RootLifecycleRequestRecord>();
+        private long _nextLifecycleRequestId;
+        private long _nextRootRegistrationToken;
+        // Root id -> token of the currently registered Root; removed when that Root retires.
+        private readonly ConcurrentDictionary<int, long> _rootRegistrationTokens =
+            new ConcurrentDictionary<int, long>();
+        // Root ids whose CreateRoot call has not completed yet; removal requests are rejected for them.
+        private readonly HashSet<int> _creatingRoots = new HashSet<int>();
+        // Registration token -> in-flight RequestRemove request id. One request owns a token until it settles.
+        private readonly ConcurrentDictionary<long, long> _activeRemovalClaims =
+            new ConcurrentDictionary<long, long>();
         
         private int idGenerator = 10000000;
         
@@ -70,6 +87,8 @@ namespace Bliss
         public void Init()
         {
             _ownerThreadId = Environment.CurrentManagedThreadId;
+            _managerMailbox = new RootOwnerMailbox(_ownerThreadId);
+            _ownerMailboxes[_ownerThreadId] = _managerMailbox;
             _rootSchedulers.Add(ERootSchedulingMode.MainThread,
                 RootSchedulerFactory.Create(this, ERootSchedulingMode.MainThread, _ownerThreadId, ReportFatal));
             _rootSchedulers.Add(ERootSchedulingMode.DedicatedThread,
@@ -222,6 +241,7 @@ namespace Bliss
         {
             AssertOwnerThread();
             _synchronizationContext.Drain();
+            pumpManagerMailbox();
             // while (_ownerActions.TryDequeue(out Action action))
             // {
             //     action();
@@ -267,6 +287,45 @@ namespace Bliss
                 throw new InvalidOperationException(
                     $"RootManager is owned by thread {_ownerThreadId}; current thread is {Environment.CurrentManagedThreadId}.");
             }
+        }
+
+        internal void registerOwnerMailbox(RootOwnerMailbox mailbox)
+        {
+            _ownerMailboxes[mailbox.OwnerThreadId] = mailbox;
+        }
+
+        internal void unregisterOwnerMailbox(RootOwnerMailbox mailbox)
+        {
+            if (_ownerMailboxes.TryGetValue(mailbox.OwnerThreadId, out RootOwnerMailbox current) &&
+                ReferenceEquals(current, mailbox))
+            {
+                _ownerMailboxes.TryRemove(mailbox.OwnerThreadId, out _);
+            }
+        }
+
+        internal void notifyDedicatedRootDisposed(int rootId)
+        {
+            if (!_managerMailbox.TryPost(new RootDisposedMessage(rootId)))
+            {
+                Log.Warning($"Discarded Dedicated Root {rootId} disposal because the RootManager mailbox is closed.");
+            }
+        }
+
+        private RootOwnerMailbox getCallerMailbox()
+        {
+            int threadId = Environment.CurrentManagedThreadId;
+            if (threadId == _ownerThreadId)
+            {
+                return _managerMailbox;
+            }
+
+            if (_ownerMailboxes.TryGetValue(threadId, out RootOwnerMailbox mailbox) && !mailbox.IsClosed)
+            {
+                return mailbox;
+            }
+
+            throw new InvalidOperationException(
+                "Top-level Root lifecycle requests require a Root owner mailbox on the calling thread.");
         }
 
         private static RootFrameSnapshot createFrameSnapshot()
@@ -340,6 +399,113 @@ namespace Bliss
             return await CreateRoot(id, zone, sceneType, name, rootScheduler, useInitializationGate);
         }
 
+        /// <summary>Requests creation of a top-level Root from the current owner thread through the RootManager owner mailbox.</summary>
+        /// <param name="zone">The Root zone.</param>
+        /// <param name="sceneType">The initialization handler's scene type.</param>
+        /// <param name="name">The Root name.</param>
+        /// <param name="schedulingMode">The owner scheduling mode for the created Root.</param>
+        /// <param name="useInitializationGate">Whether to mount the Server initialization gate before invoking the handler. DedicatedThread Roots require it.</param>
+        /// <returns>The owner-local task completes on the calling owner with the generated Root identifier once the Root is Ready. Before claim, stopping the calling owner faults the wait with <see cref="TaskAbortedException"/> and starts no Root; after claim, the wait can fault the same way while RootManager continues the claimed operation. Creation failures fault the task with the original exception. Calling while RootManager is stopping faults the wait with <see cref="TaskAbortedException"/> before a claim.</returns>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="schedulingMode"/> is unsupported.</exception>
+        /// <exception cref="ArgumentException"><paramref name="schedulingMode"/> is DedicatedThread and <paramref name="useInitializationGate"/> is false.</exception>
+        /// <exception cref="InvalidOperationException">The calling thread has no open Root owner mailbox.</exception>
+        /// <remarks>The created top-level Root is owned by RootManager, not by the requester.</remarks>
+        public ETTask<int> RequestCreate(int zone, ELogicSceneType sceneType, string name,
+            ERootSchedulingMode schedulingMode, bool useInitializationGate)
+        {
+            return requestCreate(0, zone, sceneType, name, schedulingMode, useInitializationGate, true);
+        }
+
+        /// <summary>Requests creation of a top-level Root with the specified identifier through the RootManager owner mailbox.</summary>
+        /// <param name="id">The Root identifier.</param>
+        /// <param name="zone">The Root zone.</param>
+        /// <param name="sceneType">The initialization handler's scene type.</param>
+        /// <param name="name">The Root name.</param>
+        /// <param name="schedulingMode">The owner scheduling mode for the created Root.</param>
+        /// <param name="useInitializationGate">Whether to mount the Server initialization gate before invoking the handler. DedicatedThread Roots require it.</param>
+        /// <returns>The owner-local task completes on the calling owner with the specified Root identifier once the Root is Ready. Before claim, stopping the calling owner faults the wait with <see cref="TaskAbortedException"/> and starts no Root; after claim, the wait can fault the same way while RootManager continues the claimed operation. Creation failures fault the task with the original exception. Calling while RootManager is stopping faults the wait with <see cref="TaskAbortedException"/> before a claim.</returns>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="schedulingMode"/> is unsupported.</exception>
+        /// <exception cref="ArgumentException"><paramref name="schedulingMode"/> is DedicatedThread and <paramref name="useInitializationGate"/> is false.</exception>
+        /// <exception cref="InvalidOperationException">The calling thread has no open Root owner mailbox.</exception>
+        /// <remarks>The created top-level Root is owned by RootManager, not by the requester.</remarks>
+        public ETTask<int> RequestCreate(int id, int zone, ELogicSceneType sceneType, string name,
+            ERootSchedulingMode schedulingMode = ERootSchedulingMode.MainThread, bool useInitializationGate = false)
+        {
+            return requestCreate(id, zone, sceneType, name, schedulingMode, useInitializationGate, false);
+        }
+
+        /// <summary>Requests removal of a top-level Root from the current owner thread through the RootManager owner mailbox.</summary>
+        /// <param name="id">The registered top-level Root identifier.</param>
+        /// <returns>The owner-local task completes on the calling owner when RootManager finishes the removal. A Root id that is not registered when the request is made faults it with <see cref="InvalidOperationException"/> (including an id awaiting retirement). A Root that is still being created faults it with <see cref="InvalidOperationException"/>. A Root that was registered then and is removed by another path before this request is processed completes successfully without touching any replacement Root. A second RequestRemove for the same registered Root, whether the first is still in flight or already completed its removal, faults it with <see cref="InvalidOperationException"/>. Calling while RootManager is stopping faults the wait with <see cref="TaskAbortedException"/> before a claim. Before claim, stopping the calling owner faults the wait with <see cref="TaskAbortedException"/> and starts no removal; after claim, the wait can fault the same way while RootManager continues the claimed removal.</returns>
+        /// <exception cref="InvalidOperationException">The calling thread has no open Root owner mailbox.</exception>
+        public ETTask RequestRemove(int id)
+        {
+            RootOwnerMailbox mailbox = getCallerMailbox();
+            if (IsStopping)
+            {
+                return faultedTask(new TaskAbortedException("Root removal was rejected because the Server is stopping."));
+            }
+
+            long requestId = Interlocked.Increment(ref _nextLifecycleRequestId);
+            RootLifecycleRequestRecord request = new RootLifecycleRequestRecord(requestId,
+                ERootLifecycleRequestKind.Remove, mailbox, id, false, 0, ELogicSceneType.None, string.Empty,
+                ERootSchedulingMode.MainThread, false);
+            request.ObservedRegistrationToken = getRootRegistrationToken(id);
+            if (request.ObservedRegistrationToken != 0 &&
+                !_activeRemovalClaims.TryAdd(request.ObservedRegistrationToken, requestId))
+            {
+                return faultedTask(new InvalidOperationException($"Root {id} is already being removed."));
+            }
+            ETTask wait = ETTask.Create();
+            mailbox.addRemovePending(requestId, request, wait);
+            if (!_managerMailbox.TryPost(new RootLifecycleRequestMessage(request)))
+            {
+                mailbox.failPending(requestId,
+                    new TaskAbortedException("Root removal was rejected because the RootManager mailbox is closed."));
+                releaseRemovalClaim(request);
+            }
+            return wait;
+        }
+
+        private ETTask<int> requestCreate(int id, int zone, ELogicSceneType sceneType, string name,
+            ERootSchedulingMode schedulingMode, bool useInitializationGate, bool generateId)
+        {
+            RootOwnerMailbox mailbox = getCallerMailbox();
+            getRootScheduler(schedulingMode);
+            assertDedicatedRootIsGated(schedulingMode, useInitializationGate);
+            if (IsStopping)
+            {
+                return faultedCreateTask(new TaskAbortedException("Root creation was rejected because the Server is stopping."));
+            }
+
+            long requestId = Interlocked.Increment(ref _nextLifecycleRequestId);
+            RootLifecycleRequestRecord request = new RootLifecycleRequestRecord(requestId,
+                ERootLifecycleRequestKind.Create, mailbox, id, generateId, zone, sceneType, name,
+                schedulingMode, useInitializationGate);
+            ETTask<int> wait = ETTask<int>.Create();
+            mailbox.addCreatePending(requestId, request, wait);
+            if (!_managerMailbox.TryPost(new RootLifecycleRequestMessage(request)))
+            {
+                mailbox.failPending(requestId,
+                    new TaskAbortedException("Root creation was rejected because the RootManager mailbox is closed."));
+            }
+            return wait;
+        }
+
+        private static ETTask<int> faultedCreateTask(Exception exception)
+        {
+            ETTask<int> task = ETTask<int>.Create();
+            task.SetException(exception);
+            return task;
+        }
+
+        private static ETTask faultedTask(Exception exception)
+        {
+            ETTask task = ETTask.Create();
+            task.SetException(exception);
+            return task;
+        }
+
         private static void assertDedicatedRootIsGated(ERootSchedulingMode schedulingMode, bool useInitializationGate)
         {
             if (schedulingMode == ERootSchedulingMode.DedicatedThread && !useInitializationGate)
@@ -380,6 +546,7 @@ namespace Bliss
                 {
                     throw new InvalidOperationException($"Root {id} is already registered, initializing, or retiring.");
                 }
+                _rootRegistrationTokens[id] = Interlocked.Increment(ref _nextRootRegistrationToken);
             }
             
             rootScheduler.AddRoot(id);
@@ -397,47 +564,20 @@ namespace Bliss
             long requestId = ++_nextRootCreationRequestId;
             ETTask completion = ETTask.Create();
             _pendingRootCreations.Add(requestId, completion);
+            RootCreationRequestMessage creation = new RootCreationRequestMessage(root, sceneType,
+                initialization?.CancellationToken, useInitializationGate, requestId, _managerMailbox);
             try
             {
+                _creatingRoots.Add(id);
                 LogThreadInfo($"Step1:  Creating root[{root.Scene.Name}] with ID {id}");
-                
-                rootScheduler.Start(id, async (_) =>
+                if (rootScheduler is DedicatedThreadScheduler dedicatedScheduler)
                 {
-                    Exception failure = null;
-                    try
-                    {
-                        LogThreadInfo($"Step3:  Starting initialization for root[{root.Scene.Name}] with ID {id}");
-                        
-                        if (useInitializationGate)
-                        {
-                            root.BeginInitialization();
-                        }
-                        await EventSystem.Instance.Invoke<Invoke_RootInit, ETTask>((long)sceneType, new Invoke_RootInit()
-                        {
-                            Root = root,
-                            CancellationToken = initialization?.CancellationToken,
-                        });
-
-                        root.CompleteInitialization();
-                        LogThreadInfo($"Step4:  Completed initialization for root[{root.Scene.Name}] with ID {id}");
-                        
-                    }
-                    catch (Exception initException)
-                    {
-                        failure = initException;
-                        try
-                        {
-                            root.FailInitialization();
-                        }
-                        catch (Exception failureException)
-                        {
-                            failure = new AggregateException("Root initialization and failure handling both failed.",
-                                initException, failureException);
-                        }
-                    }
-
-                    _synchronizationContext.Post(_ => completeRootCreation(requestId, failure), null);
-                }, null);
+                    dedicatedScheduler.startRootCreation(id, creation);
+                }
+                else
+                {
+                    rootScheduler.Start(id, async _ => await initializeCreatedRoot(creation), null);
+                }
 
                 LogThreadInfo($"Step2:  Awaiting initialization for root[{root.Scene.Name}] with ID {id}");
                 await completion;
@@ -461,6 +601,7 @@ namespace Bliss
             }
             finally
             {
+                _creatingRoots.Remove(id);
                 _pendingRootCreations.Remove(requestId);
                 if (initialization != null)
                 {
@@ -475,6 +616,43 @@ namespace Bliss
 
             Log.Info($"======================== End root[{root.Scene.Name}] with ID {id} ==========================");
             return id;
+        }
+
+        internal static async ETTask initializeCreatedRoot(RootCreationRequestMessage request)
+        {
+            Exception failure = null;
+            try
+            {
+                LogThreadInfo($"Step3:  Starting initialization for root[{request.Root.Scene.Name}] with ID {request.Root.Id}");
+
+                if (request.UseInitializationGate)
+                {
+                    request.Root.BeginInitialization();
+                }
+                await EventSystem.Instance.Invoke<Invoke_RootInit, ETTask>((long)request.SceneType, new Invoke_RootInit()
+                {
+                    Root = request.Root,
+                    CancellationToken = request.CancellationToken,
+                });
+
+                request.Root.CompleteInitialization();
+                LogThreadInfo($"Step4:  Completed initialization for root[{request.Root.Scene.Name}] with ID {request.Root.Id}");
+            }
+            catch (Exception initException)
+            {
+                failure = initException;
+                try
+                {
+                    request.Root.FailInitialization();
+                }
+                catch (Exception failureException)
+                {
+                    failure = new AggregateException("Root initialization and failure handling both failed.",
+                        initException, failureException);
+                }
+            }
+
+            request.ManagerMailbox.TryPost(new RootCreationCompletedMessage(request.RequestId, failure));
         }
 
         private void completeRootCreation(long requestId, Exception failure)
@@ -493,6 +671,221 @@ namespace Bliss
             }
 
             completion.SetResult();
+        }
+
+        private void pumpManagerMailbox()
+        {
+            while (_managerMailbox.TryDequeue(out RootOwnerMailboxMessage message))
+            {
+                switch (message)
+                {
+                    case RootLifecycleRequestMessage request:
+                        onTopLevelLifecycleRequest(request.Request);
+                        break;
+                    case RootLifecycleResultMessage result:
+                        _managerMailbox.completePending(result);
+                        break;
+                    case RootCreationCompletedMessage completed:
+                        completeRootCreation(completed.RequestId, completed.Error);
+                        break;
+                    case RootDisposedMessage disposed:
+                        onDedicatedRootDisposed(disposed.RootId);
+                        break;
+                }
+            }
+        }
+
+        private void onTopLevelLifecycleRequest(RootLifecycleRequestRecord request)
+        {
+            // A stopped manager must not cancel a caller-owned pending request; manager-owner close disposition is #53.
+            if (IsStopping)
+            {
+                return;
+            }
+
+            if (!request.tryClaim())
+            {
+                Log.Warning($"Discarded cancelled, duplicate or late top-level Root lifecycle request {request.RequestId}.");
+                releaseRemovalClaim(request);
+                return;
+            }
+
+            try
+            {
+                if (request.Kind == ERootLifecycleRequestKind.Create)
+                {
+                    executeCreateRequest(request).Coroutine();
+                }
+                else
+                {
+                    beginRemoveRequest(request);
+                }
+            }
+            catch (Exception exception)
+            {
+                postLifecycleResult(request, 0, exception);
+            }
+        }
+
+        private async ETTask executeCreateRequest(RootLifecycleRequestRecord request)
+        {
+            try
+            {
+                int rootId = request.GenerateId
+                    ? await Create(request.Zone, request.SceneType, request.Name,
+                        request.SchedulingMode, request.UseInitializationGate)
+                    : await Create(request.RequestedId, request.Zone, request.SceneType, request.Name,
+                        request.SchedulingMode, request.UseInitializationGate);
+                postLifecycleResult(request, rootId, null);
+            }
+            catch (Exception exception)
+            {
+                postLifecycleResult(request, 0, exception);
+            }
+        }
+
+        private void beginRemoveRequest(RootLifecycleRequestRecord request)
+        {
+            int id = request.RequestedId;
+            if (_removalRequests.ContainsKey(id))
+            {
+                postLifecycleResult(request, 0,
+                    new InvalidOperationException($"Root {id} is already being removed."));
+                return;
+            }
+
+            Root root = Get(id);
+            if (root == null || getRootRegistrationToken(id) != request.ObservedRegistrationToken)
+            {
+                postLifecycleResult(request, 0,
+                    request.ObservedRegistrationToken == 0
+                        ? new InvalidOperationException($"Root {id} is not registered.")
+                        : null);
+                return;
+            }
+
+            if (_creatingRoots.Contains(id))
+            {
+                postLifecycleResult(request, 0,
+                    new InvalidOperationException($"Root {id} is still being created."));
+                return;
+            }
+
+            IRootScheduler scheduler;
+            lock (_schedulingLock)
+            {
+                scheduler = _rootSchedulers[root.SchedulingMode];
+            }
+
+            _removalRequests.Add(id, request);
+            try
+            {
+                scheduler.Stop(id);
+            }
+            catch (Exception exception)
+            {
+                _removalRequests.Remove(id);
+                postLifecycleResult(request, 0, exception);
+                return;
+            }
+
+            if (root.SchedulingMode == ERootSchedulingMode.MainThread)
+            {
+                _removalRequests.Remove(id);
+                try
+                {
+                    if (!root.IsDisposed)
+                    {
+                        root.Dispose();
+                    }
+                    retireRemovedRoot(root, scheduler);
+                    postLifecycleResult(request, 0, null);
+                }
+                catch (Exception exception)
+                {
+                    postLifecycleResult(request, 0, exception);
+                }
+            }
+        }
+
+        private void onDedicatedRootDisposed(int rootId)
+        {
+            if (!_removalRequests.Remove(rootId, out RootLifecycleRequestRecord request))
+            {
+                return;
+            }
+
+            Root root = Get(rootId);
+            if (root == null || getRootRegistrationToken(rootId) != request.ObservedRegistrationToken)
+            {
+                postLifecycleResult(request, 0, null);
+                return;
+            }
+
+            IRootScheduler scheduler;
+            lock (_schedulingLock)
+            {
+                scheduler = _rootSchedulers[root.SchedulingMode];
+            }
+            try
+            {
+                retireRemovedRoot(root, scheduler);
+                postLifecycleResult(request, 0, null);
+            }
+            catch (Exception exception)
+            {
+                postLifecycleResult(request, 0, exception);
+            }
+        }
+
+        private long getRootRegistrationToken(int id)
+        {
+            lock (_children)
+            {
+                return _rootRegistrationTokens.TryGetValue(id, out long token) ? token : 0;
+            }
+        }
+
+        private void retireRemovedRoot(Root root, IRootScheduler scheduler)
+        {
+            lock (_children)
+            {
+                if (_children.TryGetValue(root.Id, out Root current) && ReferenceEquals(root, current))
+                {
+                    _retiredRootIds.Add(root.Id);
+                    _children.Remove(root.Id, out _);
+                    scheduler.Retire(root.Id);
+                    _rootRegistrationTokens.TryRemove(root.Id, out _);
+                }
+            }
+        }
+
+        private void releaseRemovalClaim(RootLifecycleRequestRecord request)
+        {
+            if (request.Kind != ERootLifecycleRequestKind.Remove ||
+                request.ObservedRegistrationToken == 0 ||
+                !_activeRemovalClaims.TryGetValue(request.ObservedRegistrationToken, out long claimedRequestId) ||
+                claimedRequestId != request.RequestId)
+            {
+                return;
+            }
+
+            _activeRemovalClaims.TryRemove(request.ObservedRegistrationToken, out _);
+        }
+
+        private void postLifecycleResult(RootLifecycleRequestRecord request, int value, Exception failure)
+        {
+            if (request.Kind == ERootLifecycleRequestKind.Remove)
+            {
+                releaseRemovalClaim(request);
+            }
+
+            if (!request.ReplyMailbox.TryPost(
+                    new RootLifecycleResultMessage(request.RequestId, value, failure)))
+            {
+                Log.Warning(
+                    $"Discarded top-level Root lifecycle result {request.RequestId} because the caller owner mailbox is closed.");
+            }
         }
 
         private void CompleteFatalCleanupOnOwnerThread()
@@ -524,6 +917,7 @@ namespace Bliss
 
                 // Same-owner cancellation posts initialization outcomes back to the manager.
                 _synchronizationContext.Drain();
+                pumpManagerMailbox();
             }
 
             lock (_activeInitializations)
@@ -612,15 +1006,7 @@ namespace Bliss
 
                     root.Dispose();
                 }
-                lock (_children)
-                {
-                    if (_children.TryGetValue(id, out Root current) && ReferenceEquals(root, current))
-                    {
-                        _retiredRootIds.Add(id);
-                        _children.Remove(id, out _);
-                        scheduler.Retire(id);
-                    }
-                }
+                retireRemovedRoot(root, scheduler);
             }
         }
 
@@ -655,7 +1041,7 @@ namespace Bliss
             }
         }
         
-        private void LogThreadInfo(string msg)
+        private static void LogThreadInfo(string msg)
         {
             Log.Info($"{msg} t={Thread.CurrentThread.ManagedThreadId} pool={Thread.CurrentThread.IsThreadPoolThread} ctx={SynchronizationContext.Current?.GetType().Name ?? "null"}");
         }
@@ -722,4 +1108,306 @@ namespace Bliss
             }
         }
     }
+
+    internal enum ERootLifecycleRequestKind
+    {
+        Create,
+        Remove,
+    }
+
+    internal sealed class RootLifecycleRequestRecord
+    {
+        private const int PENDING_STATE = 0;
+        private const int CLAIMED_STATE = 1;
+        private const int CANCELLED_BEFORE_CLAIM_STATE = 2;
+        private int _state;
+
+        /// <summary>Captures the arguments and shared claim state of one top-level Root lifecycle request.</summary>
+        public RootLifecycleRequestRecord(long requestId, ERootLifecycleRequestKind kind,
+            RootOwnerMailbox replyMailbox, int requestedId, bool generateId, int zone,
+            ELogicSceneType sceneType, string name, ERootSchedulingMode schedulingMode,
+            bool useInitializationGate)
+        {
+            RequestId = requestId;
+            Kind = kind;
+            ReplyMailbox = replyMailbox;
+            RequestedId = requestedId;
+            GenerateId = generateId;
+            Zone = zone;
+            SceneType = sceneType;
+            Name = name;
+            SchedulingMode = schedulingMode;
+            UseInitializationGate = useInitializationGate;
+        }
+
+        /// <summary>The lifecycle request id this record or envelope belongs to.</summary>
+        public long RequestId { get; }
+        /// <summary>Whether the request creates or removes a top-level Root.</summary>
+        public ERootLifecycleRequestKind Kind { get; }
+        /// <summary>Mailbox of the initiating owner that receives the lifecycle result.</summary>
+        public RootOwnerMailbox ReplyMailbox { get; }
+        /// <summary>Explicit Root id requested; ignored when GenerateId is true.</summary>
+        public int RequestedId { get; }
+        /// <summary>Whether RootManager generates the id rather than using RequestedId.</summary>
+        public bool GenerateId { get; }
+        /// <summary>Zone for a Root creation request.</summary>
+        public int Zone { get; }
+        /// <summary>Initialization handler scene type for a Root creation request.</summary>
+        public ELogicSceneType SceneType { get; }
+        /// <summary>Diagnostic Root name for a Root creation request.</summary>
+        public string Name { get; }
+        /// <summary>Scheduling mode for a Root creation request.</summary>
+        public ERootSchedulingMode SchedulingMode { get; }
+        /// <summary>Whether a Root creation request mounts the initialization gate.</summary>
+        public bool UseInitializationGate { get; }
+        internal long ObservedRegistrationToken { get; set; }
+
+        internal bool tryClaim()
+        {
+            return Interlocked.CompareExchange(ref _state, CLAIMED_STATE, PENDING_STATE) == PENDING_STATE;
+        }
+
+        internal bool tryCancelBeforeClaim()
+        {
+            return Interlocked.CompareExchange(ref _state, CANCELLED_BEFORE_CLAIM_STATE, PENDING_STATE) == PENDING_STATE;
+        }
+    }
+
+    internal abstract class RootOwnerMailboxMessage
+    {
+    }
+
+    internal sealed class RootLifecycleRequestMessage : RootOwnerMailboxMessage
+    {
+        /// <summary>Wraps a top-level Root lifecycle request for the RootManager owner mailbox.</summary>
+        public RootLifecycleRequestMessage(RootLifecycleRequestRecord request)
+        {
+            Request = request;
+        }
+
+        /// <summary>The lifecycle request carried by this envelope.</summary>
+        public RootLifecycleRequestRecord Request { get; }
+    }
+
+    internal sealed class RootLifecycleResultMessage : RootOwnerMailboxMessage
+    {
+        /// <summary>Carries a top-level Root lifecycle outcome back to the initiating owner.</summary>
+        public RootLifecycleResultMessage(long requestId, int value, Exception error)
+        {
+            RequestId = requestId;
+            Value = value;
+            Error = error;
+        }
+
+        /// <summary>The lifecycle request id this record or envelope belongs to.</summary>
+        public long RequestId { get; }
+        /// <summary>Value produced by a successful lifecycle request.</summary>
+        public int Value { get; }
+        /// <summary>Failure of the lifecycle request, or null on success.</summary>
+        public Exception Error { get; }
+    }
+
+    internal sealed class RootCreationCompletedMessage : RootOwnerMailboxMessage
+    {
+        /// <summary>Reports a target-owner Root initialization outcome to the RootManager owner mailbox.</summary>
+        public RootCreationCompletedMessage(long requestId, Exception error)
+        {
+            RequestId = requestId;
+            Error = error;
+        }
+
+        /// <summary>The Root creation request id for the pending completion this message reports.</summary>
+        public long RequestId { get; }
+        /// <summary>Failure of the Root initialization, or null on success.</summary>
+        public Exception Error { get; }
+    }
+
+    internal sealed class RootCreationRequestMessage : RootOwnerMailboxMessage
+    {
+        /// <summary>Requests Root initialization on the Root’s newly assigned owner mailbox.</summary>
+        public RootCreationRequestMessage(Root root, ELogicSceneType sceneType,
+            ETCancellationToken cancellationToken, bool useInitializationGate, long requestId,
+            RootOwnerMailbox managerMailbox)
+        {
+            Root = root;
+            SceneType = sceneType;
+            CancellationToken = cancellationToken;
+            UseInitializationGate = useInitializationGate;
+            RequestId = requestId;
+            ManagerMailbox = managerMailbox;
+        }
+
+        /// <summary>The Root whose initialization this request starts on its new owner.</summary>
+        public Root Root { get; }
+        /// <summary>Initialization handler scene type for a Root creation request.</summary>
+        public ELogicSceneType SceneType { get; }
+        /// <summary>The Root initialization gate cancellation token, or null when the Root is ungated.</summary>
+        public ETCancellationToken CancellationToken { get; }
+        /// <summary>Whether a Root creation request mounts the initialization gate.</summary>
+        public bool UseInitializationGate { get; }
+        /// <summary>The Root creation request id whose completion this initialization reports to the RootManager owner mailbox.</summary>
+        public long RequestId { get; }
+        /// <summary>The RootManager owner mailbox that receives the completion.</summary>
+        public RootOwnerMailbox ManagerMailbox { get; }
+    }
+
+    internal sealed class RootDisposedMessage : RootOwnerMailboxMessage
+    {
+        /// <summary>Reports that a Dedicated worker disposed its Root and is stopping.</summary>
+        public RootDisposedMessage(int rootId)
+        {
+            RootId = rootId;
+        }
+
+        /// <summary>The disposed Root id reported by the Dedicated worker.</summary>
+        public int RootId { get; }
+    }
+
+    internal sealed class RootOwnerMailbox
+    {
+        private sealed class PendingRequest
+        {
+            /// <summary>The shared request record awaiting this mailbox result.</summary>
+            public RootLifecycleRequestRecord Request;
+            /// <summary>The owner-local create waiter, or null for a removal wait.</summary>
+            public ETTask<int> CreateWait;
+            /// <summary>The owner-local removal waiter, or null for a creation wait.</summary>
+            public ETTask RemoveWait;
+        }
+
+        private readonly ConcurrentQueue<RootOwnerMailboxMessage> _inbox =
+            new ConcurrentQueue<RootOwnerMailboxMessage>();
+        // Lifecycle request id -> pending wait owned by this mailbox's owner thread.
+        private readonly Dictionary<long, PendingRequest> _pending = new Dictionary<long, PendingRequest>();
+        private int _closed;
+
+        /// <summary>Creates a mailbox whose queue and pending waits belong to the specified owner thread.</summary>
+        public RootOwnerMailbox(int ownerThreadId)
+        {
+            OwnerThreadId = ownerThreadId;
+        }
+
+        /// <summary>The owner thread that pumps this mailbox.</summary>
+        public int OwnerThreadId { get; private set; }
+        /// <summary>Whether this mailbox has been closed to new messages and pending waits.</summary>
+        public bool IsClosed => Volatile.Read(ref _closed) != 0;
+
+        internal void attachOwnerThread(int ownerThreadId)
+        {
+            OwnerThreadId = ownerThreadId;
+        }
+
+        /// <summary>Attempts to enqueue a message; returns false when the mailbox is closed.</summary>
+        public bool TryPost(RootOwnerMailboxMessage message)
+        {
+            if (IsClosed)
+            {
+                return false;
+            }
+
+            _inbox.Enqueue(message);
+            return true;
+        }
+
+        /// <summary>Removes the next message when the executing owner pumps its mailbox.</summary>
+        public bool TryDequeue(out RootOwnerMailboxMessage message)
+        {
+            return _inbox.TryDequeue(out message);
+        }
+
+        internal void addCreatePending(long requestId, RootLifecycleRequestRecord request, ETTask<int> wait)
+        {
+            _pending.Add(requestId, new PendingRequest { Request = request, CreateWait = wait });
+        }
+
+        internal void addRemovePending(long requestId, RootLifecycleRequestRecord request, ETTask wait)
+        {
+            _pending.Add(requestId, new PendingRequest { Request = request, RemoveWait = wait });
+        }
+
+        internal void failPending(long requestId, Exception exception)
+        {
+            if (_pending.Remove(requestId, out PendingRequest pending))
+            {
+                pending.Request.tryCancelBeforeClaim();
+                completePendingWait(pending, 0, exception);
+            }
+        }
+
+        internal void completePending(RootLifecycleResultMessage result)
+        {
+            if (!_pending.Remove(result.RequestId, out PendingRequest pending))
+            {
+                Log.Warning($"Discarded duplicate or late top-level Root lifecycle result {result.RequestId}.");
+                return;
+            }
+
+            completePendingWait(pending, result.Value, result.Error);
+        }
+
+        internal void pumpOwnerMailbox()
+        {
+            while (_inbox.TryDequeue(out RootOwnerMailboxMessage message))
+            {
+                switch (message)
+                {
+                    case RootLifecycleResultMessage result:
+                        completePending(result);
+                        break;
+                    case RootCreationRequestMessage creation:
+                        RootManager.initializeCreatedRoot(creation).Coroutine();
+                        break;
+                    default:
+                        Log.Warning($"Discarded unexpected owner mailbox message {message.GetType().Name}.");
+                        break;
+                }
+            }
+        }
+
+        internal void close(Exception exception)
+        {
+            if (Interlocked.Exchange(ref _closed, 1) != 0)
+            {
+                return;
+            }
+
+            if (_pending.Count == 0)
+            {
+                return;
+            }
+
+            PendingRequest[] pending = new PendingRequest[_pending.Count];
+            _pending.Values.CopyTo(pending, 0);
+            _pending.Clear();
+            foreach (PendingRequest request in pending)
+            {
+                request.Request.tryCancelBeforeClaim();
+                completePendingWait(request, 0, exception);
+            }
+        }
+
+        private static void completePendingWait(PendingRequest pending, int value, Exception exception)
+        {
+            if (pending.CreateWait != null)
+            {
+                if (exception != null)
+                {
+                    pending.CreateWait.SetException(exception);
+                }
+                else
+                {
+                    pending.CreateWait.SetResult(value);
+                }
+            }
+            else if (exception != null)
+            {
+                pending.RemoveWait.SetException(exception);
+            }
+            else
+            {
+                pending.RemoveWait.SetResult();
+            }
+        }
+    }
+
 }
