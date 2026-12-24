@@ -54,7 +54,7 @@
         <PackageScribanIncludeSource>true</PackageScribanIncludeSource>
         <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
         <!-- Manually raise this semantic version for significant analyzer changes. -->
-        <AnalyzerSemanticVersion>1.0.1</AnalyzerSemanticVersion>
+        <AnalyzerSemanticVersion>1.0.2</AnalyzerSemanticVersion>
     </PropertyGroup>
 
     <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
