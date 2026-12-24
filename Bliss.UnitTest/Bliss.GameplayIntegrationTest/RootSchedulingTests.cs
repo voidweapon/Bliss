@@ -6,17 +6,17 @@ namespace Bliss.GameplayIntegrationTest;
 [NonParallelizable]
 public sealed class RootSchedulingTests : MoverIntegrationTestBase
 {
+    private const string EARLY_UPDATE_PHASE = "EarlyUpdate";
+    private const string UPDATE_PHASE = "Update";
+    private const string LATE_UPDATE_PHASE = "LateUpdate";
+
     /// <summary>An unsupported scheduling mode fails before consuming a Root id (R24.1).</summary>
     [Test]
     public void CreateRejectsUnsupportedSchedulingModeWithoutConsumingId()
     {
         RootManager rootManager = new RootManager();
         rootManager.Init();
-        FieldInfo? idGenerator = typeof(RootManager).GetField(
-            "idGenerator",
-            BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.That(idGenerator, Is.Not.Null);
-        int before = (int)idGenerator!.GetValue(rootManager)!;
+        int before = getGeneratedRootIdCounter(rootManager);
 
         ETTask<int> create = rootManager.Create(
             ROOT_ZONE,
@@ -28,8 +28,41 @@ public sealed class RootSchedulingTests : MoverIntegrationTestBase
         Assert.That(create.IsCompleted, Is.True, "an invalid mode must fail before any await");
         Assert.Throws<ArgumentOutOfRangeException>(() => { create.GetResult(); });
 
-        int after = (int)idGenerator.GetValue(rootManager)!;
+        int after = getGeneratedRootIdCounter(rootManager);
         Assert.That(after, Is.EqualTo(before), "an invalid scheduling mode must not consume a Root id");
+    }
+
+    /// <summary>DedicatedThread creation requires the initialization gate and reserves no state when rejected.</summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void DedicatedThreadCreationRequiresInitializationGate(bool generatedId)
+    {
+        RootManager rootManager = new RootManager();
+        rootManager.Init();
+        registerSingleton.Invoke(rootManager, null);
+        ILogger previousLogger = Log.Logger;
+
+        try
+        {
+            Log.Logger = new RecordingLogger();
+            ETTask<int> create = generatedId
+                ? rootManager.Create(ROOT_ZONE, ELogicSceneType.None, "ungated-dedicated",
+                    ERootSchedulingMode.DedicatedThread, false)
+                : rootManager.Create(FIRST_GENERATED_ROOT_ID, ROOT_ZONE, ELogicSceneType.None, "ungated-dedicated",
+                    ERootSchedulingMode.DedicatedThread, false);
+
+            ArgumentException? exception = Assert.Throws<ArgumentException>(() => create.GetResult());
+            Assert.That(exception!.ParamName, Is.EqualTo("useInitializationGate"));
+            Assert.That(rootManager.Get(FIRST_GENERATED_ROOT_ID), Is.Null);
+            int rootId = completeRootCreation(rootManager.Create(ROOT_ZONE, ELogicSceneType.None, "valid",
+                ERootSchedulingMode.MainThread, false));
+            Assert.That(rootId, Is.EqualTo(FIRST_GENERATED_ROOT_ID));
+        }
+        finally
+        {
+            rootManager.Dispose();
+            Log.Logger = previousLogger;
+        }
     }
 
     /// <summary>A Root without a gate continues running all ordinary update phases.</summary>
@@ -286,7 +319,8 @@ public sealed class RootSchedulingTests : MoverIntegrationTestBase
             Log.Logger = new RecordingLogger();
             TestRootInit.CustomInitialization = Initialize;
             completeRootCreation(rootManager.Create(FIRST_MANAGED_ROOT_ID, ROOT_ZONE, ELogicSceneType.None,
-                nameof(ChildRootInheritsDedicatedParentOwner), ERootSchedulingMode.DedicatedThread));
+                nameof(ChildRootInheritsDedicatedParentOwner), ERootSchedulingMode.DedicatedThread,
+                useInitializationGate: true));
             TestRootInit.CustomInitialization = null;
             Root dedicatedRoot = rootManager.Get(FIRST_MANAGED_ROOT_ID);
 
@@ -305,6 +339,42 @@ public sealed class RootSchedulingTests : MoverIntegrationTestBase
         }
     }
 
+    /// <summary>A Root cannot change its owner, mode or context, including after inheritance.</summary>
+    [Test]
+    public void RootOwnerAndSchedulingCannotBeReassigned()
+    {
+        ILogger previousLogger = Log.Logger;
+        Root? root = null;
+        try
+        {
+            Log.Logger = new RecordingLogger();
+            root = createManualRoot(FIRST_MANAGED_ROOT_ID, ROOT_ZONE, ELogicSceneType.None,
+                nameof(RootOwnerAndSchedulingCannotBeReassigned));
+            Root child = root.CreateChild(CHILD_ROOT_ID, ELogicSceneType.None,
+                nameof(RootOwnerAndSchedulingCannotBeReassigned));
+            int ownerThreadId = root.OwnerThreadId;
+
+            foreach (Root candidate in new[] { root, child })
+            {
+                TargetInvocationException schedulingFailure = Assert.Throws<TargetInvocationException>(() =>
+                    assignRootScheduling(candidate, ERootSchedulingMode.DedicatedThread, ownerThreadId + 1))!;
+                Assert.That(schedulingFailure.InnerException, Is.TypeOf<InvalidOperationException>());
+                Assert.That(candidate.SchedulingMode, Is.EqualTo(ERootSchedulingMode.MainThread));
+                Assert.That(candidate.OwnerThreadId, Is.EqualTo(ownerThreadId));
+
+                TargetInvocationException contextFailure = Assert.Throws<TargetInvocationException>(() =>
+                    assignRootOwnerContext(candidate, null))!;
+                Assert.That(contextFailure.InnerException, Is.TypeOf<InvalidOperationException>());
+            }
+        }
+        finally
+        {
+            root?.Dispose();
+            Log.Logger = previousLogger;
+        }
+    }
+
+    /// <summary>Verifies that child Roots share their owner context and that the owner context keeps running after an intermediate child is removed.</summary>
     [TestCase(ERootSchedulingMode.MainThread)]
     [TestCase(ERootSchedulingMode.DedicatedThread)]
     public void ChildRootLifecycleUsesOwnerContextAndRemovalKeepsItRunning(ERootSchedulingMode mode)
@@ -335,7 +405,7 @@ public sealed class RootSchedulingTests : MoverIntegrationTestBase
             Log.Logger = new RecordingLogger();
             TestRootInit.CustomInitialization = Initialize;
             completeRootCreation(rootManager.Create(FIRST_MANAGED_ROOT_ID, ROOT_ZONE, ELogicSceneType.None,
-                nameof(ChildRootLifecycleUsesOwnerContextAndRemovalKeepsItRunning), mode, false));
+                nameof(ChildRootLifecycleUsesOwnerContextAndRemovalKeepsItRunning), mode, true));
             Root root = rootManager.Get(FIRST_MANAGED_ROOT_ID);
             Assert.That(ownerContext, Is.Not.Null);
             Assert.That(childProbe!.AwakeContext, Is.SameAs(ownerContext));
@@ -498,7 +568,7 @@ public sealed class RootSchedulingTests : MoverIntegrationTestBase
                 mainThreadScene.LogicSceneType, mainThreadScene.Name, mainThreadScene.RootOwnerSchedulingMode));
             completeRootCreation(rootManager.Create(dedicatedThreadScene.Id, dedicatedThreadScene.Zone,
                 dedicatedThreadScene.LogicSceneType, dedicatedThreadScene.Name,
-                dedicatedThreadScene.RootOwnerSchedulingMode));
+                dedicatedThreadScene.RootOwnerSchedulingMode, useInitializationGate: true));
             completeRootCreation(rootManager.Create(CHILD_ROOT_ID, ROOT_ZONE, ELogicSceneType.None,
                 nameof(ServerSceneRowsSelectSchedulingPerRootAndDefaultCallersStayOnMainThread)));
 
@@ -552,8 +622,11 @@ public sealed class RootSchedulingTests : MoverIntegrationTestBase
         }
     }
 
-    [Test]
-    public void WorldRejectsRootSchedulingFromAnotherThread()
+    /// <summary>Rejects each RootManager dispatch phase when invoked outside the manager owner thread.</summary>
+    [TestCase(EARLY_UPDATE_PHASE)]
+    [TestCase(UPDATE_PHASE)]
+    [TestCase(LATE_UPDATE_PHASE)]
+    public void WorldRejectsRootSchedulingFromAnotherThread(string phase)
     {
         RootManager rootManager = new RootManager();
         rootManager.Init();
@@ -566,7 +639,20 @@ public sealed class RootSchedulingTests : MoverIntegrationTestBase
             {
                 try
                 {
-                    World.Instance.EarlyUpdate();
+                    switch (phase)
+                    {
+                        case EARLY_UPDATE_PHASE:
+                            World.Instance.EarlyUpdate();
+                            break;
+                        case UPDATE_PHASE:
+                            World.Instance.Update();
+                            break;
+                        case LATE_UPDATE_PHASE:
+                            World.Instance.LateUpdate();
+                            break;
+                        default:
+                            throw new ArgumentOutOfRangeException(nameof(phase));
+                    }
                     return null;
                 }
                 catch (Exception exception)
@@ -578,6 +664,61 @@ public sealed class RootSchedulingTests : MoverIntegrationTestBase
         }
         finally
         {
+            rootManager.Dispose();
+            Log.Logger = previousLogger;
+        }
+    }
+
+    /// <summary>Rejects RootManager.Remove outside the owner thread without stopping or disposing the Root.</summary>
+    [TestCase(ERootSchedulingMode.MainThread)]
+    [TestCase(ERootSchedulingMode.DedicatedThread)]
+    public void RootRemoveRejectsNonOwnerWithoutStoppingRoot(ERootSchedulingMode mode)
+    {
+        RootManager rootManager = new RootManager();
+        rootManager.Init();
+        registerSingleton.Invoke(rootManager, null);
+        ILogger previousLogger = Log.Logger;
+        TestRootUpdateProbe? probe = null;
+        async ETTask Initialize(Root root)
+        {
+            probe = root.Scene.AddChild<TestRootUpdateProbe>();
+            await ETTask.CompletedTask;
+        }
+
+        try
+        {
+            Log.Logger = new RecordingLogger();
+            TestRootInit.CustomInitialization = Initialize;
+            completeRootCreation(rootManager.Create(FIRST_MANAGED_ROOT_ID, ROOT_ZONE, ELogicSceneType.None,
+                nameof(RootRemoveRejectsNonOwnerWithoutStoppingRoot), mode, useInitializationGate: true));
+            TestRootInit.CustomInitialization = null;
+            Root root = rootManager.Get(FIRST_MANAGED_ROOT_ID);
+
+            Exception? failure = Task.Run(() =>
+            {
+                try
+                {
+                    rootManager.Remove(FIRST_MANAGED_ROOT_ID);
+                    return null;
+                }
+                catch (Exception exception)
+                {
+                    return exception;
+                }
+            }).GetAwaiter().GetResult();
+
+            Assert.That(failure, Is.TypeOf<InvalidOperationException>());
+            Assert.That(rootManager.Get(FIRST_MANAGED_ROOT_ID), Is.SameAs(root));
+            Assert.That(root.IsDisposed, Is.False);
+            int updatesBefore = probe!.UpdateCount;
+            pumpUntil(() => probe.UpdateCount > updatesBefore, MESSAGE_TEST_TIMEOUT_SECONDS);
+
+            rootManager.Remove(FIRST_MANAGED_ROOT_ID);
+            Assert.That(rootManager.Get(FIRST_MANAGED_ROOT_ID), Is.Null);
+        }
+        finally
+        {
+            TestRootInit.CustomInitialization = null;
             rootManager.Dispose();
             Log.Logger = previousLogger;
         }
@@ -1204,9 +1345,9 @@ public sealed class RootSchedulingTests : MoverIntegrationTestBase
         }
     }
 
+    /// <summary>Returns initialization failures to the caller on its original thread and context.</summary>
     [TestCase(ERootSchedulingMode.MainThread, false)]
     [TestCase(ERootSchedulingMode.MainThread, true)]
-    [TestCase(ERootSchedulingMode.DedicatedThread, false)]
     [TestCase(ERootSchedulingMode.DedicatedThread, true)]
     public void RootCreationReturnsInitializationFailureOnCaller(
         ERootSchedulingMode mode, bool useInitializationGate)
