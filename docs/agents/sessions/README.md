@@ -35,6 +35,7 @@
 | [Bliss.AgentSessionRetrospective.2026-11-27.md](retrospectives/Bliss.AgentSessionRetrospective.2026-11-27.md) | 复盘 | 2026-11-27 |
 | [Bliss.AgentSessionRetrospective.2026-12-13.issue31.md](retrospectives/Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 复盘 | 2026-12-13（issue#31 三轮） |
 | [Bliss.AgentSessionRetrospective.2026-12-19.issue32.md](retrospectives/Bliss.AgentSessionRetrospective.2026-12-19.issue32.md) | 复盘 | 2026-12-19（#32 部分提交与关闭） |
+| [Bliss.AgentSessionRetrospective.2026-12-24.issue87.md](retrospectives/Bliss.AgentSessionRetrospective.2026-12-24.issue87.md) | 复盘 | 2026-12-24（#87 子代理目录边界） |
 | [Bliss.AgentSessionSummary.2026-12-13.issue31.md](summaries/Bliss.AgentSessionSummary.2026-12-13.issue31.md) | 总结 | 2026-12-13（issue#31 三轮） |
 | [Bliss.RootOwnerSchedulingHandoff.md](handoffs/Bliss.RootOwnerSchedulingHandoff.md) | 交接 | #50 Root owner 调度 |
 | [Bliss.Sprint1RealLoginHandoff.md](handoffs/Bliss.Sprint1RealLoginHandoff.md) | 交接 | Sprint 1 真实登录 / #55 |
