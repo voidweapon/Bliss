@@ -1,3 +1,10 @@
+---
+graph:
+  id: REQ-TEST-HYGIENE
+  kind: requirement
+  title: 测试卫生规则
+---
+
 # 测试与基准约定
 
 本文是测试工程（`Bliss.UnitTest`、`Bliss.UnitTest/Bliss.GameplayIntegrationTest`）、基准工程（`BlissBenchMark`、`BlissBenchMark.Test`）以及 Unity 测试目录（`Unity/Assets/Scripts/Tests`、`Unity/Assets/Scripts/PlayModeTests`、`Unity/Tests`、`Unity/Assets/Scripts/**/Tests`）的操作约定。规则正文见根 [编码规范](../../../CODING_STANDARDS.md) 的「测试与基准」一节；本文只说明入口、边界与判定标准。
