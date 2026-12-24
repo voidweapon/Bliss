@@ -104,4 +104,32 @@ namespace Bliss.ProjectRule.Analyzer
                 DiagnosticSeverity.Error,
                 true);
     }
+
+    /// <summary>实体树访问约束诊断规则。</summary>
+    public static class TreeAccessConstraintAnalyzerRule
+    {
+        /// <summary>树访问约束的 Roslyn 诊断描述。</summary>
+        public static readonly DiagnosticDescriptor Rule =
+            new DiagnosticDescriptor(DiagnosticIds.TREE_ACCESS_CONSTRAINT_RULE_ID,
+                "实体树访问约束",
+                "{0}",
+                DiagnosticCategories.Visibility,
+                DiagnosticSeverity.Error,
+                true,
+                "Entity tree relationships may only be accessed by approved caller types with the required read or mutate access.");
+    }
+
+    /// <summary>实体树拥有约束诊断规则。</summary>
+    public static class OwnershipConstraintAnalyzerRule
+    {
+        /// <summary>拥有约束的 Roslyn 诊断描述。</summary>
+        public static readonly DiagnosticDescriptor Rule =
+            new DiagnosticDescriptor(DiagnosticIds.OWNERSHIP_CONSTRAINT_RULE_ID,
+                "实体树拥有约束",
+                "{0}",
+                DiagnosticCategories.Visibility,
+                DiagnosticSeverity.Error,
+                true,
+                "Entity children and components may only be attached under approved parent types.");
+    }
 }
