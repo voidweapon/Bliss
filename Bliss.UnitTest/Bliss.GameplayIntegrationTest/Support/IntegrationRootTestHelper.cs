@@ -16,6 +16,30 @@ internal static class IntegrationRootTestHelper
     internal static Root createManualRoot(int id, int zone, ELogicSceneType sceneType, string name) =>
         Bliss.Tests.RootTestHelper.createManualRoot(id, zone, sceneType, name);
 
+    /// <summary>Attempts to reassign a Root schedule through the private production seam for a negative test.</summary>
+    internal static void assignRootScheduling(Root root, ERootSchedulingMode schedulingMode, int ownerThreadId)
+    {
+        (typeof(Root).GetMethod("AssignScheduling", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("Root.AssignScheduling was not found."))
+            .Invoke(root, new object[] { schedulingMode, ownerThreadId });
+    }
+
+    /// <summary>Attempts to reassign a Root owner context through the private production seam for a negative test.</summary>
+    internal static void assignRootOwnerContext(Root root, object? context)
+    {
+        (typeof(Root).GetMethod("AssignOwnerContext", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("Root.AssignOwnerContext was not found."))
+            .Invoke(root, new object?[] { context });
+    }
+
+    /// <summary>Reads the generated Root id counter for an invalid-input regression.</summary>
+    internal static int getGeneratedRootIdCounter(RootManager rootManager)
+    {
+        FieldInfo field = typeof(RootManager).GetField("idGenerator", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("RootManager.idGenerator was not found.");
+        return (int)field.GetValue(rootManager)!;
+    }
+
     /// <summary>
     /// Completes an existing RootManager.Create task by pumping full World frames on the World owner.
     /// Does not start creation, alter readiness, or consume failures as successful results.

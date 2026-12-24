@@ -302,9 +302,10 @@ namespace Bliss
         /// <param name="sceneType">The initialization handler's scene type.</param>
         /// <param name="name">The Root name.</param>
         /// <param name="schedulingMode">The owner scheduling mode for this Root.</param>
-        /// <param name="useInitializationGate">Whether to mount the Server initialization gate before invoking the handler.</param>
+        /// <param name="useInitializationGate">Whether to mount the Server initialization gate before invoking the handler. DedicatedThread Roots require it; MainThread Roots retain the ungated compatibility path.</param>
         /// <returns>The generated identifier after initialization succeeds.</returns>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="schedulingMode"/> is unsupported.</exception>
+        /// <exception cref="ArgumentException"><paramref name="schedulingMode"/> is DedicatedThread and <paramref name="useInitializationGate"/> is false.</exception>
         /// <exception cref="InvalidOperationException">Called from another thread, or the generated identifier is already registered or retiring.</exception>
         /// <exception cref="TaskAbortedException">The Server is stopping or initialization was canceled.</exception>
         public async ETTask<int> Create(int zone, ELogicSceneType sceneType, string name,
@@ -312,6 +313,7 @@ namespace Bliss
         {
             AssertOwnerThread();
             IRootScheduler rootScheduler = getRootScheduler(schedulingMode);
+            assertDedicatedRootIsGated(schedulingMode, useInitializationGate);
             int id = Interlocked.Increment(ref idGenerator);
             return await CreateRoot(id, zone, sceneType, name, rootScheduler, useInitializationGate);
         }
@@ -323,9 +325,10 @@ namespace Bliss
         /// <param name="sceneType">The initialization handler's scene type.</param>
         /// <param name="name">The Root name.</param>
         /// <param name="schedulingMode">The owner scheduling mode for this Root.</param>
-        /// <param name="useInitializationGate">Whether to mount the Server initialization gate before invoking the handler.</param>
+        /// <param name="useInitializationGate">Whether to mount the Server initialization gate before invoking the handler. DedicatedThread Roots require it; MainThread Roots retain the ungated compatibility path.</param>
         /// <returns>The identifier after initialization succeeds.</returns>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="schedulingMode"/> is unsupported.</exception>
+        /// <exception cref="ArgumentException"><paramref name="schedulingMode"/> is DedicatedThread and <paramref name="useInitializationGate"/> is false.</exception>
         /// <exception cref="InvalidOperationException">Called from another thread, or <paramref name="id"/> is already registered or retiring.</exception>
         /// <exception cref="TaskAbortedException">The Server is stopping or initialization was canceled.</exception>
         public async ETTask<int> Create(int id, int zone, ELogicSceneType sceneType, string name,
@@ -333,7 +336,17 @@ namespace Bliss
         {
             AssertOwnerThread();
             IRootScheduler rootScheduler = getRootScheduler(schedulingMode);
+            assertDedicatedRootIsGated(schedulingMode, useInitializationGate);
             return await CreateRoot(id, zone, sceneType, name, rootScheduler, useInitializationGate);
+        }
+
+        private static void assertDedicatedRootIsGated(ERootSchedulingMode schedulingMode, bool useInitializationGate)
+        {
+            if (schedulingMode == ERootSchedulingMode.DedicatedThread && !useInitializationGate)
+            {
+                throw new ArgumentException(
+                    "DedicatedThread Roots require the initialization gate.", nameof(useInitializationGate));
+            }
         }
 
         private IRootScheduler getRootScheduler(ERootSchedulingMode schedulingMode)
@@ -571,8 +584,10 @@ namespace Bliss
         
         /// <summary>Stops and removes a Root; its identifier remains reserved until scheduler cleanup.</summary>
         /// <param name="id">The registered Root identifier.</param>
+        /// <exception cref="InvalidOperationException">Called from another thread.</exception>
         public void Remove(int id)
         {
+            AssertOwnerThread();
             var root = Get(id);
             if (root != null)
             {
