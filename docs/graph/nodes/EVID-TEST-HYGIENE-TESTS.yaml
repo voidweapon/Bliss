@@ -1,0 +1,5 @@
+id: EVID-TEST-HYGIENE-TESTS
+kind: evidence
+title: 测试卫生检查器测试
+sources:
+  - Tools/ProjectChecks/tests/test_check_test_hygiene.py
