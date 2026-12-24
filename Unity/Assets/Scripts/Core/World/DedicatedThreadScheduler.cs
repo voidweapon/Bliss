@@ -305,12 +305,12 @@ namespace Bliss
         private void run()
         {
             Volatile.Write(ref _actualOwnerThreadId, Environment.CurrentManagedThreadId);
+            _ownerThreadStartHook?.Invoke();
             _root.AssignScheduling(ERootSchedulingMode.DedicatedThread, _actualOwnerThreadId);
             _ownerMailbox.attachOwnerThread(_actualOwnerThreadId);
             _rootManager.registerOwnerMailbox(_ownerMailbox);
             SynchronizationContext previousContext = SynchronizationContext.Current;
             SynchronizationContext.SetSynchronizationContext(_root.RootContext);
-            _ownerThreadStartHook?.Invoke();
             try
             {
                 while (Volatile.Read(ref _isStopping) == 0)

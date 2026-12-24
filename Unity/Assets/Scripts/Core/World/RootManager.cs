@@ -75,6 +75,11 @@ namespace Bliss
         // Root id -> token of the currently registered Root; removed when that Root retires.
         private readonly ConcurrentDictionary<int, long> _rootRegistrationTokens =
             new ConcurrentDictionary<int, long>();
+        // Root ids whose CreateRoot call has not completed yet; removal requests are rejected for them.
+        private readonly HashSet<int> _creatingRoots = new HashSet<int>();
+        // Registration token -> in-flight RequestRemove request id. One request owns a token until it settles.
+        private readonly ConcurrentDictionary<long, long> _activeRemovalClaims =
+            new ConcurrentDictionary<long, long>();
         
         private int idGenerator = 10000000;
         
@@ -431,7 +436,7 @@ namespace Bliss
 
         /// <summary>Requests removal of a top-level Root from the current owner thread through the RootManager owner mailbox.</summary>
         /// <param name="id">The registered top-level Root identifier.</param>
-        /// <returns>The owner-local task completes on the calling owner when RootManager finishes the removal. A Root id that is not registered when the request is made faults it with <see cref="InvalidOperationException"/> (including an id awaiting retirement). A Root that was registered then and is removed by another path before this request is processed completes successfully without touching any replacement Root. A second RequestRemove for an in-flight Root faults it with <see cref="InvalidOperationException"/>. Calling while RootManager is stopping faults the wait with <see cref="TaskAbortedException"/> before a claim. Before claim, stopping the calling owner faults the wait with <see cref="TaskAbortedException"/> and starts no removal; after claim, the wait can fault the same way while RootManager continues the claimed removal.</returns>
+        /// <returns>The owner-local task completes on the calling owner when RootManager finishes the removal. A Root id that is not registered when the request is made faults it with <see cref="InvalidOperationException"/> (including an id awaiting retirement). A Root that is still being created faults it with <see cref="InvalidOperationException"/>. A Root that was registered then and is removed by another path before this request is processed completes successfully without touching any replacement Root. A second RequestRemove for the same registered Root, whether the first is still in flight or already completed its removal, faults it with <see cref="InvalidOperationException"/>. Calling while RootManager is stopping faults the wait with <see cref="TaskAbortedException"/> before a claim. Before claim, stopping the calling owner faults the wait with <see cref="TaskAbortedException"/> and starts no removal; after claim, the wait can fault the same way while RootManager continues the claimed removal.</returns>
         /// <exception cref="InvalidOperationException">The calling thread has no open Root owner mailbox.</exception>
         public ETTask RequestRemove(int id)
         {
@@ -446,12 +451,18 @@ namespace Bliss
                 ERootLifecycleRequestKind.Remove, mailbox, id, false, 0, ELogicSceneType.None, string.Empty,
                 ERootSchedulingMode.MainThread, false);
             request.ObservedRegistrationToken = getRootRegistrationToken(id);
+            if (request.ObservedRegistrationToken != 0 &&
+                !_activeRemovalClaims.TryAdd(request.ObservedRegistrationToken, requestId))
+            {
+                return faultedTask(new InvalidOperationException($"Root {id} is already being removed."));
+            }
             ETTask wait = ETTask.Create();
             mailbox.addRemovePending(requestId, request, wait);
             if (!_managerMailbox.TryPost(new RootLifecycleRequestMessage(request)))
             {
                 mailbox.failPending(requestId,
                     new TaskAbortedException("Root removal was rejected because the RootManager mailbox is closed."));
+                releaseRemovalClaim(request);
             }
             return wait;
         }
@@ -557,6 +568,7 @@ namespace Bliss
                 initialization?.CancellationToken, useInitializationGate, requestId, _managerMailbox);
             try
             {
+                _creatingRoots.Add(id);
                 LogThreadInfo($"Step1:  Creating root[{root.Scene.Name}] with ID {id}");
                 if (rootScheduler is DedicatedThreadScheduler dedicatedScheduler)
                 {
@@ -589,6 +601,7 @@ namespace Bliss
             }
             finally
             {
+                _creatingRoots.Remove(id);
                 _pendingRootCreations.Remove(requestId);
                 if (initialization != null)
                 {
@@ -693,6 +706,7 @@ namespace Bliss
             if (!request.tryClaim())
             {
                 Log.Warning($"Discarded cancelled, duplicate or late top-level Root lifecycle request {request.RequestId}.");
+                releaseRemovalClaim(request);
                 return;
             }
 
@@ -747,6 +761,13 @@ namespace Bliss
                     request.ObservedRegistrationToken == 0
                         ? new InvalidOperationException($"Root {id} is not registered.")
                         : null);
+                return;
+            }
+
+            if (_creatingRoots.Contains(id))
+            {
+                postLifecycleResult(request, 0,
+                    new InvalidOperationException($"Root {id} is still being created."));
                 return;
             }
 
@@ -839,8 +860,26 @@ namespace Bliss
             }
         }
 
+        private void releaseRemovalClaim(RootLifecycleRequestRecord request)
+        {
+            if (request.Kind != ERootLifecycleRequestKind.Remove ||
+                request.ObservedRegistrationToken == 0 ||
+                !_activeRemovalClaims.TryGetValue(request.ObservedRegistrationToken, out long claimedRequestId) ||
+                claimedRequestId != request.RequestId)
+            {
+                return;
+            }
+
+            _activeRemovalClaims.TryRemove(request.ObservedRegistrationToken, out _);
+        }
+
         private void postLifecycleResult(RootLifecycleRequestRecord request, int value, Exception failure)
         {
+            if (request.Kind == ERootLifecycleRequestKind.Remove)
+            {
+                releaseRemovalClaim(request);
+            }
+
             if (!request.ReplyMailbox.TryPost(
                     new RootLifecycleResultMessage(request.RequestId, value, failure)))
             {

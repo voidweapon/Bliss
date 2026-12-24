@@ -1014,6 +1014,14 @@ public sealed class RootOwnerMailboxTests : MoverIntegrationTestBase
             Assert.That(creation.completionCount, Is.Zero);
             Assert.That(rootManager.Get(SECOND_MANAGED_ROOT_ID)?.InitializationState,
                 Is.EqualTo(ERootInitializationState.Unmanaged));
+            Assert.That(rootManager.Get(SECOND_MANAGED_ROOT_ID)?.SchedulingMode,
+                Is.EqualTo(ERootSchedulingMode.MainThread));
+            RemoveObservation creatingRemoval = new RemoveObservation();
+            creatingRemoval.observe(rootManager.RequestRemove(SECOND_MANAGED_ROOT_ID));
+            World.Instance.EarlyUpdate();
+            Assert.That(creatingRemoval.completionCount, Is.EqualTo(1));
+            Assert.That(creatingRemoval.failure, Is.TypeOf<InvalidOperationException>());
+            Assert.That(creation.completionCount, Is.Zero);
             RemoveObservation sideRemoval = new RemoveObservation();
             sideRemoval.observe(rootManager.RequestRemove(THIRD_MANAGED_ROOT_ID));
             World.Instance.EarlyUpdate();
@@ -1026,6 +1034,8 @@ public sealed class RootOwnerMailboxTests : MoverIntegrationTestBase
             Assert.That(creation.failure, Is.Null);
             Assert.That(rootManager.Get(SECOND_MANAGED_ROOT_ID)?.InitializationState,
                 Is.EqualTo(ERootInitializationState.Ready));
+            Assert.That(rootManager.Get(SECOND_MANAGED_ROOT_ID)?.SchedulingMode,
+                Is.EqualTo(ERootSchedulingMode.DedicatedThread));
         }
         finally
         {
@@ -1071,6 +1081,140 @@ public sealed class RootOwnerMailboxTests : MoverIntegrationTestBase
             pumpUntil(() => Volatile.Read(ref followUp.completionCount) != 0, MESSAGE_TEST_TIMEOUT_SECONDS);
             Assert.That(followUp.failure, Is.Null);
             Assert.That(rootManager.Get(SECOND_MANAGED_ROOT_ID), Is.Null);
+        }
+        finally
+        {
+            rootManager.Dispose();
+            Log.Logger = previousLogger;
+        }
+    }
+
+    /// <summary>Two RequestRemove calls for one ready MainThread Root fault the later request.</summary>
+    [Test]
+    public void ConcurrentRequestRemoveOfMainThreadRootRejectsTheLaterRequest()
+    {
+        RootManager rootManager = new RootManager();
+        rootManager.Init();
+        registerSingleton.Invoke(rootManager, null);
+        ILogger previousLogger = Log.Logger;
+        RemoveObservation first = new RemoveObservation();
+        RemoveObservation second = new RemoveObservation();
+        try
+        {
+            Log.Logger = new RecordingLogger();
+            completeRootCreation(rootManager.Create(SECOND_MANAGED_ROOT_ID, ROOT_ZONE, ELogicSceneType.None,
+                nameof(ConcurrentRequestRemoveOfMainThreadRootRejectsTheLaterRequest),
+                ERootSchedulingMode.MainThread, useInitializationGate: true));
+            first.observe(rootManager.RequestRemove(SECOND_MANAGED_ROOT_ID));
+            second.observe(rootManager.RequestRemove(SECOND_MANAGED_ROOT_ID));
+            pumpUntil(() => Volatile.Read(ref first.completionCount) != 0
+                && Volatile.Read(ref second.completionCount) != 0, MESSAGE_TEST_TIMEOUT_SECONDS);
+            Assert.That(first.failure, Is.Null);
+            Assert.That(second.failure, Is.TypeOf<InvalidOperationException>());
+            Assert.That(rootManager.Get(SECOND_MANAGED_ROOT_ID), Is.Null);
+        }
+        finally
+        {
+            rootManager.Dispose();
+            Log.Logger = previousLogger;
+        }
+    }
+
+    /// <summary>A RequestRemove queued after RootDisposed for the same ready Dedicated Root rejects the late duplicate.</summary>
+    [Test]
+    public void RequestRemoveForDedicatedRootQueuedAfterRootDisposedRejectsLaterRequest()
+    {
+        RootManager rootManager = new RootManager();
+        rootManager.Init();
+        registerSingleton.Invoke(rootManager, null);
+        ILogger previousLogger = Log.Logger;
+        RemoveObservation first = new RemoveObservation();
+        RemoveObservation second = new RemoveObservation();
+        try
+        {
+            Log.Logger = new RecordingLogger();
+            completeRootCreation(rootManager.Create(SECOND_MANAGED_ROOT_ID, ROOT_ZONE, ELogicSceneType.None,
+                nameof(RequestRemoveForDedicatedRootQueuedAfterRootDisposedRejectsLaterRequest),
+                ERootSchedulingMode.DedicatedThread, useInitializationGate: true));
+            first.observe(rootManager.RequestRemove(SECOND_MANAGED_ROOT_ID));
+            World.Instance.EarlyUpdate();
+            Assert.That(first.completionCount, Is.Zero);
+            Assert.That(SpinWait.SpinUntil(() => getManagerMailboxInboxCount(rootManager) > 0,
+                TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS)), Is.True,
+                "The Dedicated worker did not queue its RootDisposed envelope before the timeout.");
+            second.observe(rootManager.RequestRemove(SECOND_MANAGED_ROOT_ID));
+            pumpUntil(() => Volatile.Read(ref first.completionCount) != 0
+                && Volatile.Read(ref second.completionCount) != 0, MESSAGE_TEST_TIMEOUT_SECONDS);
+            Assert.That(first.failure, Is.Null);
+            Assert.That(second.failure, Is.TypeOf<InvalidOperationException>());
+            Assert.That(rootManager.Get(SECOND_MANAGED_ROOT_ID), Is.Null);
+        }
+        finally
+        {
+            rootManager.Dispose();
+            Log.Logger = previousLogger;
+        }
+    }
+
+    /// <summary>A RequestRemove is rejected while its Root is still being created and the original creation continues.</summary>
+    [Test]
+    public void RequestRemoveWhileRootCreationIsInProgressFaultsWithoutStoppingCreate()
+    {
+        RootManager rootManager = new RootManager();
+        rootManager.Init();
+        registerSingleton.Invoke(rootManager, null);
+        ILogger previousLogger = Log.Logger;
+        ETTask pendingCreation = ETTask.Create();
+        try
+        {
+            Log.Logger = new RecordingLogger();
+            TestRootInit.PendingInitialization = pendingCreation;
+            ETTask<int> create = rootManager.Create(SECOND_MANAGED_ROOT_ID, ROOT_ZONE, ELogicSceneType.None,
+                nameof(RequestRemoveWhileRootCreationIsInProgressFaultsWithoutStoppingCreate),
+                ERootSchedulingMode.MainThread, useInitializationGate: true);
+            pumpUntil(() => rootManager.Get(SECOND_MANAGED_ROOT_ID)?.InitializationState
+                == ERootInitializationState.Initializing, MESSAGE_TEST_TIMEOUT_SECONDS);
+            RemoveObservation removal = new RemoveObservation();
+            removal.observe(rootManager.RequestRemove(SECOND_MANAGED_ROOT_ID));
+            pumpUntil(() => Volatile.Read(ref removal.completionCount) != 0, MESSAGE_TEST_TIMEOUT_SECONDS);
+            Assert.That(removal.failure, Is.TypeOf<InvalidOperationException>());
+            Assert.That(getActiveRemovalClaimCount(rootManager), Is.Zero);
+            Assert.That(create.IsCompleted, Is.False);
+            Assert.That(rootManager.Get(SECOND_MANAGED_ROOT_ID)?.InitializationState,
+                Is.EqualTo(ERootInitializationState.Initializing));
+            pendingCreation.SetResult();
+            Assert.That(completeRootCreation(create), Is.EqualTo(SECOND_MANAGED_ROOT_ID));
+            Assert.That(rootManager.Get(SECOND_MANAGED_ROOT_ID)?.InitializationState,
+                Is.EqualTo(ERootInitializationState.Ready));
+        }
+        finally
+        {
+            TestRootInit.PendingInitialization = null;
+            rootManager.Dispose();
+            Log.Logger = previousLogger;
+        }
+    }
+
+    /// <summary>The in-flight RequestRemove claim exists only while the request is pending and is released when it settles.</summary>
+    [Test]
+    public void RemovalClaimIsReleasedAfterRequestSettles()
+    {
+        RootManager rootManager = new RootManager();
+        rootManager.Init();
+        registerSingleton.Invoke(rootManager, null);
+        ILogger previousLogger = Log.Logger;
+        try
+        {
+            Log.Logger = new RecordingLogger();
+            completeRootCreation(rootManager.Create(SECOND_MANAGED_ROOT_ID, ROOT_ZONE, ELogicSceneType.None,
+                nameof(RemovalClaimIsReleasedAfterRequestSettles),
+                ERootSchedulingMode.MainThread, useInitializationGate: true));
+            RemoveObservation removal = new RemoveObservation();
+            removal.observe(rootManager.RequestRemove(SECOND_MANAGED_ROOT_ID));
+            Assert.That(getActiveRemovalClaimCount(rootManager), Is.EqualTo(1));
+            pumpUntil(() => Volatile.Read(ref removal.completionCount) != 0, MESSAGE_TEST_TIMEOUT_SECONDS);
+            Assert.That(removal.failure, Is.Null);
+            Assert.That(getActiveRemovalClaimCount(rootManager), Is.Zero);
         }
         finally
         {

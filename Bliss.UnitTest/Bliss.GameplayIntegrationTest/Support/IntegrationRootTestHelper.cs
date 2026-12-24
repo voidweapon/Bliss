@@ -70,6 +70,28 @@ internal static class IntegrationRootTestHelper
         tryPost.Invoke(mailbox, new object?[] { message });
     }
 
+    /// <summary>Reads the manager mailbox inbox count so a test can wait for a queued envelope without pumping.</summary>
+    internal static int getManagerMailboxInboxCount(RootManager rootManager)
+    {
+        object mailbox = (typeof(RootManager).GetField("_managerMailbox",
+                BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("RootManager._managerMailbox was not found.")).GetValue(rootManager)!;
+        object inbox = (mailbox.GetType().GetField("_inbox", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("RootOwnerMailbox._inbox was not found.")).GetValue(mailbox)!;
+        return (int)(inbox.GetType().GetProperty("Count")
+            ?? throw new InvalidOperationException("RootOwnerMailbox._inbox.Count was not found.")).GetValue(inbox)!;
+    }
+
+    /// <summary>Reads the in-flight RequestRemove claim count for the claim-lifecycle regression.</summary>
+    internal static int getActiveRemovalClaimCount(RootManager rootManager)
+    {
+        object map = (typeof(RootManager).GetField("_activeRemovalClaims",
+                BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("RootManager._activeRemovalClaims was not found.")).GetValue(rootManager)!;
+        return (int)(map.GetType().GetProperty("Count")
+            ?? throw new InvalidOperationException("_activeRemovalClaims.Count was not found.")).GetValue(map)!;
+    }
+
     /// <summary>Installs or clears the test gate that runs on a Dedicated owner thread before its first mailbox pump.</summary>
     internal static void setDedicatedOwnerStartHook(Action? hook)
     {
