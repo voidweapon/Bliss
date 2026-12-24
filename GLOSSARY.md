@@ -61,6 +61,14 @@ _Avoid_: Server 端到端测试、服务端 E2E、Server 真实进程 E2E、真�
 **测试编排器**：
 位于被测 Server 进程之外，负责启动和协调测试及 Server 实例，并汇总结果的测试环境组件。
 
+**Owner mailbox**：
+属于一个 owner 线程的收件队列。其他 owner 只能向它投递普通数据信封，只有该 owner 在自己的安全点取出并处理。
+_Avoid_: 消息队列、共享队列
+
+**顶层 Root 生命周期请求**：
+由已注册 Root owner 向 RootManager owner mailbox 投递的、请求创建或移除顶层 Root 的数据信封。RootManager owner 统一校验、claim 并执行；请求者不因此拥有目标 Root。
+_Avoid_: Root 命令、跨线程调用
+
 ### 文档图
 
 **文档图**：

@@ -35,12 +35,26 @@ namespace Bliss
 
         public void Dispatch(ERootUpdatePhase phase, RootFrameSnapshot snapshot)
         {
-            while (_retiredRoots.TryDequeue(out int retiredRootId))
+            int retiredCount = _retiredRoots.Count;
+            for (int i = 0; i < retiredCount; i++)
             {
+                if (!_retiredRoots.TryDequeue(out int retiredRootId))
+                {
+                    break;
+                }
                 RootSchedulerQueue.Remove(_updateQueue, retiredRootId);
                 lock (_addQueue)
                 {
                     RootSchedulerQueue.Remove(_addQueue, retiredRootId);
+                }
+                lock (_workers)
+                {
+                    if (_workers.TryGetValue(retiredRootId, out DedicatedRootWorker worker) && worker.isThreadAlive())
+                    {
+                        _retiredRoots.Enqueue(retiredRootId);
+                        continue;
+                    }
+                    _workers.Remove(retiredRootId);
                 }
                 _rootManager.completeRootRetirement(retiredRootId);
             }
@@ -140,7 +154,7 @@ namespace Bliss
             lock (_addQueue)
             {
                 var root = _rootManager.Get(rootId);
-                var work = new DedicatedRootWorker(rootId, root.Scene.Name, _onFailure);
+                var work = new DedicatedRootWorker(rootId, root.Scene.Name, _rootManager, _onFailure);
                 work.SetRoot(root);
                 _workers.Add(rootId, work);
                 _addQueue.Enqueue(rootId);
@@ -152,6 +166,11 @@ namespace Bliss
         {
             DedicatedRootWorker worker = getWorker(rootId);
             worker.Start(initialize, state);
+        }
+
+        internal void startRootCreation(int rootId, RootCreationRequestMessage request)
+        {
+            getWorker(rootId).startRootCreation(request);
         }
 
         internal void requestInitializationCancellation(int rootId, ETCancellationToken cancellationToken)
@@ -195,20 +214,26 @@ namespace Bliss
 
         private readonly Thread _thread;
         private readonly object _frameLock = new object();
-        private readonly ManualResetEventSlim _ownerReady = new ManualResetEventSlim(false);
+        private readonly RootManager _rootManager;
+        private readonly int _rootId;
         private readonly Action<Exception> _onFailure;
+        private readonly RootOwnerMailbox _ownerMailbox = new RootOwnerMailbox(0);
+        // Test seam: optional gate invoked on a Dedicated owner thread before its first mailbox pump.
+        private static Action _ownerThreadStartHook;
         private readonly ConcurrentQueue<ETCancellationToken> _initializationCancellations =
             new ConcurrentQueue<ETCancellationToken>();
         private RootFrameSnapshot _pendingFrame;
         private Root _root;
         private int _actualOwnerThreadId;
         private int _isStopping;
-        private int _isJoined;
         public int ActualOwnerThreadId => Volatile.Read(ref _actualOwnerThreadId);
         public SynchronizationContext OwnerContext => _root.RootContext;
         
-        public DedicatedRootWorker(int rootId, string rootName, Action<Exception> onFailure)
+        /// <summary>Creates a Dedicated owner worker for a Root with the given id and name.</summary>
+        public DedicatedRootWorker(int rootId, string rootName, RootManager rootManager, Action<Exception> onFailure)
         {
+            _rootId = rootId;
+            _rootManager = rootManager ?? throw new ArgumentNullException(nameof(rootManager));
             _onFailure = onFailure ?? throw new ArgumentNullException(nameof(onFailure));
             _thread = new Thread(run)
             {
@@ -226,7 +251,17 @@ namespace Bliss
         {
             _root.RootContext.Post(initialize, state);
             _thread.Start();
-            _ownerReady.Wait();
+        }
+
+        internal void startRootCreation(RootCreationRequestMessage request)
+        {
+            _ownerMailbox.TryPost(request);
+            _thread.Start();
+        }
+
+        internal bool isThreadAlive()
+        {
+            return _thread.IsAlive;
         }
         
 
@@ -264,29 +299,23 @@ namespace Bliss
 
         public bool Join(int timeoutMilliseconds)
         {
-            if (!_thread.Join(timeoutMilliseconds))
-            {
-                return false;
-            }
-
-            if (Interlocked.Exchange(ref _isJoined, 1) == 0)
-            {
-                _ownerReady.Dispose();
-            }
-            return true;
+            return _thread.Join(timeoutMilliseconds);
         }
 
         private void run()
         {
             Volatile.Write(ref _actualOwnerThreadId, Environment.CurrentManagedThreadId);
             _root.AssignScheduling(ERootSchedulingMode.DedicatedThread, _actualOwnerThreadId);
-            _ownerReady.Set();
+            _ownerMailbox.attachOwnerThread(_actualOwnerThreadId);
+            _rootManager.registerOwnerMailbox(_ownerMailbox);
             SynchronizationContext previousContext = SynchronizationContext.Current;
             SynchronizationContext.SetSynchronizationContext(_root.RootContext);
+            _ownerThreadStartHook?.Invoke();
             try
             {
                 while (Volatile.Read(ref _isStopping) == 0)
                 {
+                    _ownerMailbox.pumpOwnerMailbox();
                     while (_initializationCancellations.TryDequeue(out ETCancellationToken cancellationToken))
                     {
                         cancellationToken.Cancel();
@@ -321,6 +350,8 @@ namespace Bliss
                     }
                 }
                 
+                _ownerMailbox.pumpOwnerMailbox();
+                _ownerMailbox.close(new TaskAbortedException("The Root owner is stopping."));
                 _root.RootContext.Close();
                 _root.RootContext.Drain();
             }
@@ -342,6 +373,10 @@ namespace Bliss
                 }
                 finally
                 {
+                    _ownerMailbox?.pumpOwnerMailbox();
+                    _ownerMailbox?.close(new TaskAbortedException("The Root owner is stopping."));
+                    _rootManager.notifyDedicatedRootDisposed(_rootId);
+                    _rootManager.unregisterOwnerMailbox(_ownerMailbox);
                     SynchronizationContext.SetSynchronizationContext(previousContext);
                 }
             }

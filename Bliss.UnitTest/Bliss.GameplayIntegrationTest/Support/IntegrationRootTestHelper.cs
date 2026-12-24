@@ -40,6 +40,45 @@ internal static class IntegrationRootTestHelper
         return (int)field.GetValue(rootManager)!;
     }
 
+    /// <summary>Reads the lifecycle request id counter so a test can inject results with known ids.</summary>
+    internal static long getLifecycleRequestIdCounter(RootManager rootManager)
+    {
+        FieldInfo field = typeof(RootManager).GetField("_nextLifecycleRequestId", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("RootManager._nextLifecycleRequestId was not found.");
+        return (long)field.GetValue(rootManager)!;
+    }
+
+    /// <summary>Whether the given Root's private child map contains the specified Root id.</summary>
+    internal static bool hasChildRoot(Root root, int childRootId)
+    {
+        FieldInfo field = typeof(Root).GetField("_children", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("Root._children was not found.");
+        System.Collections.IDictionary children = (System.Collections.IDictionary)field.GetValue(root)!;
+        return children.Contains(childRootId);
+    }
+
+    /// <summary>Injects a lifecycle result envelope into the manager mailbox for duplicate/unknown-id coverage.</summary>
+    internal static void postLifecycleResult(RootManager rootManager, long requestId)
+    {
+        Type messageType = typeof(RootManager).Assembly.GetType("Bliss.RootLifecycleResultMessage", throwOnError: true)!;
+        object message = Activator.CreateInstance(messageType, new object?[] { requestId, 0, null })!;
+        FieldInfo mailboxField = typeof(RootManager).GetField("_managerMailbox", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("RootManager._managerMailbox was not found.");
+        object mailbox = mailboxField.GetValue(rootManager)!;
+        MethodInfo tryPost = mailbox.GetType().GetMethod("TryPost", BindingFlags.Instance | BindingFlags.Public)
+            ?? throw new InvalidOperationException("RootOwnerMailbox.TryPost was not found.");
+        tryPost.Invoke(mailbox, new object?[] { message });
+    }
+
+    /// <summary>Installs or clears the test gate that runs on a Dedicated owner thread before its first mailbox pump.</summary>
+    internal static void setDedicatedOwnerStartHook(Action? hook)
+    {
+        Type workerType = typeof(RootManager).Assembly.GetType("Bliss.DedicatedRootWorker", throwOnError: true)!;
+        FieldInfo field = workerType.GetField("_ownerThreadStartHook", BindingFlags.Static | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("DedicatedRootWorker._ownerThreadStartHook was not found.");
+        field.SetValue(null, hook);
+    }
+
     /// <summary>
     /// Completes an existing RootManager.Create task by pumping full World frames on the World owner.
     /// Does not start creation, alter readiness, or consume failures as successful results.
