@@ -95,3 +95,5 @@ Use the single-context layout: root `GLOSSARY.md` and `docs/adr/`（索引见 `d
 ## 大任务工作流（模板 + 切片 + 门禁）
 
 grill 后判断任务规模，以及规划、拆票或实施大任务时，按 [大任务工作流](docs/agents/large-task-workflow.md)执行模板、切片、Sprint 和门禁要求。
+
+并发／生命周期类切片开工前，须按 [issue-tracker](docs/agents/issue-tracker.md#pre-work-acceptance-map) 在 acceptance map 中写 [事件时序矩阵](docs/templates/event-timing-matrix.md)；未写不得进入实现或通过 DoR。

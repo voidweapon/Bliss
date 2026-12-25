@@ -68,6 +68,17 @@ For every outcome, record:
 
 Keep the issue's acceptance criteria as the source of truth. If a criterion is ambiguous, a dependency changes the slice, or a proposed slice would change the agreed scope, resolve that with the user before coding; record agreed scope changes in the issue before relying on them. An unavailable verification environment must be identified up front, with the affected criterion and evidence gap explicit. It may proceed only as an explicitly partial slice; later report that criterion as unverified or blocked, not complete.
 
+**并发／生命周期切片先写「事件时序矩阵」**：本轮若涉及并发、生命周期或所有权、消息／请求准入、取消或退休、回调或异步结果的延迟到达，或同一标识对象的移除与重建，必须在写实现前把一页事件时序矩阵放进 acceptance map；这也就是复盘中的「登记身份 × 时序」矩阵。用 [事件时序矩阵模板](../templates/event-timing-matrix.md) 展开，不另建跟踪文档，不新增验收范围。
+
+先写清身份不变量：每条请求、回调或异步结果绑定的是哪一次登记或实例（registration token、generation 或等价身份）；哪个动作至多生效一次；移除或替换后哪些对象不得再被触碰。然后至少写清四部分：
+
+- **状态 × 事件**：当前身份状态或对象阶段对每个事件／动作的必须结果（接受、拒绝及错误码、状态转换、排队或无操作）。同一标识的创建中、就绪、退休中、已移除、同标识已重建等阶段按其契约覆盖；同一对象上的前序动作未结算也算一个时序状态。
+- **竞态、迟到与重复到达**：可能交错的事件或结果对、线性化点或仲裁规则、谁至多生效一次、旧结果是否会触碰替代对象。
+- **时间与取消**：停止／取消／超时从何时生效、排空上限及超时后的终态或退出码、迟到回调／重试／租约的处理。
+- **未覆盖与假设**：没有验证的组合及原因、规格中的约定、仍需确认的规则。
+
+只列该契约下可能发生的组合，不穷举无关状态。每个适用的格子或事件对都必须写预期结果和验证定位（或“不适用”理由）；验证应能控制到达顺序或调用时机，只在固定延时后观察一次不足以证明交错时序。结果随实现填回原 acceptance map，供 [Spec 审查](workflows/Bliss.WorktreeCodeReviewWorkflow.md#并发与生命周期切片的-spec-审查) 核对，不另建状态源。
+
 A reviewer checklist derived from this gate (for issue/DoR or implementation-plan review) is in [Bliss.IssueDoRReview.md](workflows/Bliss.IssueDoRReview.md); it adds no acceptance criteria.
 
 ## Task budget and checkpoints

@@ -52,6 +52,7 @@ grill 之后，满足任一条件即视为大任务：跨 >1 个 Sprint、预计
 ### 实施
 
 - 首轮实施先对照 `Design` 的推荐方案与未决问题，记录「已确认方案 vs 当前实现」的偏差。
+- 涉及并发／生命周期、取消／退休、消息准入或同标识重建的 ticket，实现前按 [事件时序矩阵](issue-tracker.md#pre-work-acceptance-map)（[模板](../templates/event-timing-matrix.md)）写入 acceptance map；[Spec 审查](workflows/Bliss.WorktreeCodeReviewWorkflow.md#并发与生命周期切片的-spec-审查) 按矩阵核对。矩阵未写或适用交叉点没有验证，不进入实现，也不能视为完成。
 - 未决问题必须先有状态：`decided` / `deferred` / `待环境`；不得边实现边改判据。
 
 ### 门禁
