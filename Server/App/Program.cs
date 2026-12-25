@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Runtime.InteropServices;
 using System.Threading;
+using Bliss.Id;
 using CommandLine;
 using ET;
 
@@ -29,6 +30,7 @@ namespace Bliss
                 Log.Info($"Use Logger:{Log.Logger.GetType()}"); 
                 Log.Info($"Process:{Options.Instance.Process}"); 
 
+                IdGenerator.Instance.ConfigureProcess(Options.Instance.Process);
                 TimeInfo.Instance.Init();
                 rootManager = World.Instance.AddSingleton<RootManager>();
                 rootManager.ConfigureFatalLifecycle(ServerFatalWatchdog.Arm, ServerFatalWatchdog.CompleteCleanup);

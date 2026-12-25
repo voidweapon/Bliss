@@ -79,3 +79,39 @@
 - **多进程拓扑**：首批只启动当前单个 Server 实例；待业务部署到多个 Server 实例后，再扩展测试编排和实例间业务流程。
 - **优雅关闭**：RootScheduler 的停止与 join 随调度器实现；Server 受控关服协议、网络入口停止、会话和业务状态排空仍待后续实现。测试夹具仅清理本次启动的子进程。
 - **CI 配置（延后）**：#32、#34、#98、#99 均保持显式手动运行；本 Epic 不新增 GitHub Actions job。若后续确需自动化，另行规划并确认 CI 的资源、Native 依赖和凭据边界。
+
+## S2 共享可变服务与跨 Root 路径归属分类（#168，2026-12-26，base 9616fee）
+
+- 范围：DedicatedThread Root 可达的共享可变服务与跨 Root 消息/网络路径；**ETTask owner 契约依 ADR 0002，不在本票重审**。方法为源码搜索 + 调用者阅读的**采样审查**，不穷尽全部字段、handler 子类、反射路径或第三方缓存。分类：**a** 启动前初始化后只读/owner 前置，**b** 已有并发机制，**c** 真实 gap（本轮修复或标注写域外），**d** 未证明/边界/延后。
+- 统计：a 10、b 7、c 4、d 5。所有结论以 base `9616fee7f1ef7539ed4eabc0262ba0f121f53110` 的代码为准；测试证据见 #168 issue。
+
+| # | 服务或路径 | 分类 | 证据 / 本轮结论 |
+|---:|---|---|---|
+| 1 | `IdGenerator.Instance` 首次访问 | c（已修） | 原 `Base/Id/IdGenerator.cs:103-113` check-then-assign 可发布两个实例，各自计数重复 ID；现 `IdGenerator.cs:112-139` 用 `Volatile` + lock 发布单一实例，首个并发访问测试覆盖。 |
+| 2 | `IdGenerator.Process` 配置 | c（已修） | 原 `IdGenerator.cs:115` public mutable field、Server 无写入、无冻结；现 `IdGenerator.cs:142-178` 只读 `Process` + 一次性 `ConfigureProcess`（二次/使用后拒绝），`Server/App/Program.cs:33` 在 options 解析后、Root/worker 前以 `Options.Process` 配置；`GenerateId` 的 `Time` 30-bit mask（`IdGenerator.cs:201-214`）避免高位溢出污染 Process。 |
+| 3 | `IdGenerator` 的 `value`/`instanceIdValue` 计数 | b | `GenerateId` 的 `lock(this)` 与 `GenerateInstanceId` 的 `Interlocked.Add`（`IdGenerator.cs:201-229`）保持串行/原子；并发唯一测试覆盖。 |
+| 4 | ID 容量与重启边界 | d | `IdGenerator.cs:181-183,185,187,197-230`：Value 20-bit 同秒 wrap、Time 秒级截断，重启可碰撞；测试只在容量内验证，不承诺跨 wrap/restart 唯一。 |
+| 5 | Root cycle 内的 ID frame time | b | #167 `TimeInfo.cs:71-112` ThreadStatic snapshot 在 `DedicatedThreadScheduler.cs:371-381` 覆盖 cycle；`RootPulseTimeTests.DedicatedCycleKeepsSnapshot...` 在真实 Dedicated cycle 生成并解码 `Time` 验证（`RootPulseTimeTests.cs:248,288`）。 |
+| 6 | Root cycle 外的 ID frame time（初始化/owner mailbox） | c（已修） | 原 `TimeInfo.cs:45-66` plain global 与 Main 写并发；现 `TimeInfo.cs:45-70,127-134,164-169` 对 scope 外 frame/real/offset 逐字段 `Volatile` 读写（**不宣称跨字段组合快照**）；`IdGeneratorOutsideCycleUsesPublishedFrameTime` 覆盖新发布值。 |
+| 7 | `TimeInfo.Instance` lazy init | a | `TimeInfo.cs:12-21` 的 lazy getter；`Server/App/Program.cs:34` 在 RootManager 前 `Init()`，Unity 启动同样先初始化；依赖启动顺序，非强制。 |
+| 8 | `TimeInfo.TimeZone` / `ServerMinusClientTime` | d | `TimeInfo.cs:27-70` 仍是公共可变配置；production Ping 写者 `PingComponentSystems.cs:81-84` 不在 Dedicated handler（`IsUpdateServerTime` 默认 false）。若未来新增运行时写者需重审；本票仅使 scope 外读路径逐字段原子。 |
+| 9 | `Log` 静态配置与 sink | a | `Base/Log/Log.cs:13-25` Logger/LogLevel 启动时写；`Server/App/NLogger.cs:8-48` NLogger/NLog sink 具备并发写入；UnityLogger 随客户端路径另论。 |
+| 10 | `World.Instance` / `Singleton<T>` registry | a | `Core/World/World.cs:12-22,61-65`；`Core/Singleton/Singleton.cs:21-38`；`Server/App/Program.cs:25-38` 与 `Model/Shard/Entry.cs:22-36` 在 Main 启动时 AddSingleton/注册；worker 只读，依赖启动顺序无强制防线。 |
+| 11 | `ObjectPool.Instance` lazy init | a | `Base/ObjectPool/ObjectPool.cs:11-20` 未同步 lazy；`Core/Types/TypeManager.cs:72`（`ListComponent.cs:16-18`）在 Root 创建前预热。与 row 1 同类形状，若启动顺序改变会重现；`Base/ObjectPool` 不在本票写域，未重构。 |
+| 12 | `ObjectPool` 内部池 | b | `ObjectPool.cs:23,88-147`：ConcurrentDictionary/ConcurrentQueue/Interlocked；`Dispose`/`Clear` 非并发安全，必须等全部 owners 退出（见 row 26）。 |
+| 13 | `EventSystem` 静态 event/invoker 注册表 | a | `Core/EventSystem/EventSystemManager.cs:12-17,19-63,66-74` 由 Init 在 Root 前填充，之后只读查询。 |
+| 14 | 共享 `IEvent` / `IInvokeHandler` / `IMessageHandler` / `ISystem` 实例 | d | `EventSystemManager.cs:23,44`、`Core/Message/MessageDispatcher.cs:25-52,72`、`Model/Shard/Networking/MessageDispatcher/SessionMessageDispatcher.cs:16-40` 按 type 只建一个实例跨 Roots；依赖 handler stateless 约定，未证明全部 subclass，采样不穷尽。 |
+| 15 | `TypeManager` 类型/分类 map | a | `Core/Types/TypeManager.cs:13-37` Init 前填充后只查；`GetTypes`/`GetAllTypes`（`:44-61`）仍返回可变内部集合，测试启动前改过；API 未强制冻结。 |
+| 16 | `EntitySystemManager` 系统 map | a | `Core/Entity/EntitySystems/EntitySystemManager.cs:14-27,121-160` Init 在 Root 前建表；运行时查询，返回的 `SortedList` 可变只是约定约束。 |
+| 17 | `MessageOpcodeManager` opcode/response map | a | `Core/Message/MessageOpcodeManager.cs:17-61` Init 在 Root 前填充；公开 Add（`:63-85`）未在启动后调用，序列化只读（`MessageSerializer.cs:78-111,150-168`）。 |
+| 18 | `MessageDispatcher` / `SessionMessageDispatcher` map | a | `MessageDispatcher.cs:13-21,56-72`、`SessionMessageDispatcher.cs:11-16,58-76` Init 后无 post-startup 写者，dispatch 只遍历。 |
+| 19 | `ConfigManager` / generated tables | a | `Model/Client/Config/ConfigManager.cs:10-20` Init 在 auto-singleton 首次加载时填充，表只读；无 post-init writer。 |
+| 20 | `RandomGenerator` | b | `Base/Helpers/RandomGenerator.cs:7-18` `[ThreadStatic] Random`，各 Root 独立；不是共享 mutable，随机质量不属本票。 |
+| 21 | `ProcessMessageManager` 队列/注册表 | b | `Core/Message/ProcessMessageManager.cs:64-69,159-201,373-393,423` ConcurrentDictionary/ConcurrentQueue + lock；准入 `_enqueueAdmissionLock`、root snapshot volatile（`Core/World/Root.cs:83-92`）；#52/#53 已测。 |
+| 22 | 跨 owner 的 `MessageObject` 引用转移 | d | `Core/Message/ProcessInnerMessageProxySystems.cs:143-149,278-303` 入队传递引用；入队后发送方不得再改/回收，无 ownership-transfer 测试/强制。未证明 use-after-recycle；采样非穷尽。 |
+| 23 | `MessageSerializer` / MemoryPack wrapper | b | `Base/Serialize/Serializer.cs:7-16` helper 无状态、`Model/Shard/Entry.cs:22` 注册在 Root 前；MemoryPack 内部 cache 未独立审计（d）。 |
+| 24 | `NetworkProfiler` process-global 实例 | c（写域外，未修） | `Base/Network/NetworkProfiler/NetworkProfiler.cs:12-24` 全局实例被覆盖；`Model/Shard/Networking/NetworkComponentSystems.cs:19,47,70` 总是 Create/Dispose，`NetDriver.cs:267`/`NetConnection.cs:168` 也采样；`EnableNetworkProfiler` 默认 false 且无开启它的写入者/读取队列。若启用，多 Root 生命周期覆盖/清空共享实例；写域外，记 triage。 |
+| 25 | 跨 Root 远程/网络消息路径 | b | `Server/Logic/Server/Message/MessageSenderSystems.cs:32-43,74-87` 远程经 Main internal envelope/queue，本地走 row 21；每个 Root 自己的 NetworkComponent，`Model/Shard/Networking/NetworkComponent.cs:17-18`、`NetworkComponentSystems.cs:324-365` 网络线程只入并发队列；未见跨 Root 共享 connection/driver。 |
+| 26 | `World.Dispose` / `ObjectPool.Dispose` | d | `Core/World/World.cs:24-36`、`Base/ObjectPool/ObjectPool.cs:27-30` 无 owner/lifecycle 检查；Server 无此调用。未来清理须作为 shared dependency release，等所有 owners 退出；`Core/World/RootManager.cs:267-298,510-539` 是当前共用释放边界，不声称此路径已验证。 |
+
+**实施回填**：row 1/2/6 的 c 项修复与测试随 #168 交付；row 24 为 c 但写域外未修（triage）；row 3/5 为 b 回归；d 项未在本票声称解决。分类是采样结论，不是所有字段/反射/第三方状态的穷尽证明。

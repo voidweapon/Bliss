@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.CompilerServices;
+using System.Threading;
 
 [assembly: InternalsVisibleTo("Core")]
 [assembly: InternalsVisibleTo("Bliss.Core")]
@@ -39,8 +40,15 @@ namespace Bliss
         }
 
         
-        // ping消息会设置该值，原子操作
-        public long ServerMinusClientTime { private get; set; }
+        private long serverMinusClientTime;
+
+        /// <summary>Gets or sets the server-minus-client clock offset used by server-time queries.</summary>
+        /// <remarks>The ping path may set this value. Each access is one atomic field read/write; it is not a cross-field snapshot.</remarks>
+        public long ServerMinusClientTime
+        {
+            private get => Volatile.Read(ref serverMinusClientTime);
+            set => Volatile.Write(ref serverMinusClientTime, value);
+        }
 
         private long frameTime;
         private float realTimeSecondSinceStartup;
@@ -51,8 +59,8 @@ namespace Bliss
         /// <summary>Gets the frame timestamp for the current Root cycle, or the latest published value outside a cycle.</summary>
         public long FrameTime
         {
-            get => activeFrameClock.HasValue ? activeFrameClock.Value.FrameTime : frameTime;
-            private set => frameTime = value;
+            get => activeFrameClock.HasValue ? activeFrameClock.Value.FrameTime : Volatile.Read(ref frameTime);
+            private set => Volatile.Write(ref frameTime, value);
         }
 
         private long StartTicks;
@@ -62,8 +70,8 @@ namespace Bliss
         {
             get => activeFrameClock.HasValue
                 ? activeFrameClock.Value.RealTimeSecondSinceStartup
-                : realTimeSecondSinceStartup;
-            private set => realTimeSecondSinceStartup = value;
+                : Volatile.Read(ref realTimeSecondSinceStartup);
+            private set => Volatile.Write(ref realTimeSecondSinceStartup, value);
         }
 
         /// <summary>Makes Root frame-time values the stable clock for this thread until the returned scope is disposed.</summary>

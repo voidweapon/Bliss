@@ -1,3 +1,4 @@
+using Bliss.Id;
 using static Bliss.GameplayIntegrationTest.IntegrationRootTestHelper;
 
 namespace Bliss.GameplayIntegrationTest;
@@ -6,6 +7,9 @@ namespace Bliss.GameplayIntegrationTest;
 [NonParallelizable]
 public sealed class RootPulseTimeTests : MoverIntegrationTestBase
 {
+    private static readonly FieldInfo idGeneratorConstructionCountField = typeof(IdGenerator).GetField(
+        "_instanceConstructionCount", BindingFlags.Static | BindingFlags.NonPublic)
+        ?? throw new InvalidOperationException("IdGenerator._instanceConstructionCount was not found.");
     private const int REALTIME_OBSERVATION_MILLISECONDS = 20;
     private const int WORLD_BLOCK_OBSERVATION_MILLISECONDS = 100;
     private const int TIMER_WAIT_MILLISECONDS = 30;
@@ -182,6 +186,9 @@ public sealed class RootPulseTimeTests : MoverIntegrationTestBase
         RootFrameSnapshot? snapshot = null;
         long liveInUpdate = 0;
         long liveServerInUpdate = 0;
+        long generatedId = 0;
+        int previousIdGeneratorConstructionCount = (int)idGeneratorConstructionCountField.GetValue(null)!;
+        IdGenerator generator = (IdGenerator)Activator.CreateInstance(typeof(IdGenerator), nonPublic: true)!;
 
         async ETTask Initialize(Root root)
         {
@@ -238,6 +245,7 @@ public sealed class RootPulseTimeTests : MoverIntegrationTestBase
                 updateServer = TimeInfo.Instance.ServerFrameTime();
                 liveInUpdate = TimeInfo.Instance.ClientNow();
                 liveServerInUpdate = TimeInfo.Instance.ServerNow();
+                generatedId = generator.GenerateId();
             };
             dedicatedProbe.OnLate = () =>
             {
@@ -251,12 +259,15 @@ public sealed class RootPulseTimeTests : MoverIntegrationTestBase
             World.Instance.EarlyUpdate();
             Assert.That(earlyEntered.Wait(TimeSpan.FromSeconds(MESSAGE_TEST_TIMEOUT_SECONDS)), Is.True,
                 "The Dedicated Root did not enter its blocked EarlyUpdate.");
+            int waitUntilNextSecond = 1000 - (int)(earlyFrame % 1000) + REALTIME_OBSERVATION_MILLISECONDS;
             using (ManualResetEventSlim realtimeWait = new ManualResetEventSlim())
             {
-                realtimeWait.Wait(REALTIME_OBSERVATION_MILLISECONDS);
+                realtimeWait.Wait(waitUntilNextSecond);
             }
             TimeInfo.Instance.ServerMinusClientTime = 4000;
             TimeInfo.Instance.Update();
+            Assert.That(TimeInfo.Instance.FrameTime / 1000, Is.Not.EqualTo(earlyFrame / 1000),
+                "The global frame time must have advanced to a different whole second before generating the ID.");
             long changedGlobal = TimeInfo.Instance.ServerFrameTime();
             Assert.That(changedGlobal, Is.Not.EqualTo(earlyServer),
                 "The World owner must have advanced the global clock at the barrier.");
@@ -274,6 +285,8 @@ public sealed class RootPulseTimeTests : MoverIntegrationTestBase
                 "ClientNow must remain a live wall-clock query inside the snapshot scope.");
             Assert.That(liveServerInUpdate, Is.GreaterThan(snapshot.ServerFrameTime),
                 "ServerNow must remain a live wall-clock query inside the snapshot scope.");
+            Assert.That(new IdStruct(generatedId).Time, Is.EqualTo(expectedTimeSince2022(earlyFrame)),
+                "ID generation inside the Dedicated cycle must consume the cycle's frame-time snapshot.");
             Assert.That(root.FrameSnapshot, Is.SameAs(snapshot));
             Assert.That(TimeInfo.Instance.ServerFrameTime(), Is.EqualTo(changedGlobal),
                 "After the Dedicated cycle the global clock must be current again.");
@@ -283,6 +296,7 @@ public sealed class RootPulseTimeTests : MoverIntegrationTestBase
         finally
         {
             release.Set();
+            idGeneratorConstructionCountField.SetValue(null, previousIdGeneratorConstructionCount);
             TestRootInit.CustomInitialization = null;
             manager.Dispose();
             Log.Logger = previousLogger;
@@ -752,6 +766,13 @@ public sealed class RootPulseTimeTests : MoverIntegrationTestBase
             manager.Dispose();
             Log.Logger = previousLogger;
         }
+    }
+
+    private static uint expectedTimeSince2022(long frameTimeSince1970Ms)
+    {
+        long epoch1970Ms = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks / TimeSpan.TicksPerMillisecond;
+        long epoch2022Ms = new DateTime(2022, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks / TimeSpan.TicksPerMillisecond;
+        return (uint)((frameTimeSince1970Ms - (epoch2022Ms - epoch1970Ms)) / 1000) & IdGenerator.Mask30bit;
     }
 
 }
