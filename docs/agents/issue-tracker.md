@@ -118,13 +118,14 @@ When the executing environment provides the `spend-guard` skill (for example a C
 
 ## Completion gate
 
-Apply this gate before an issue-related handoff, commit approval request, or completion claim:
+Apply this gate before an issue-related handoff, commit approval request, completion claim, or closure:
 
 1. Re-read the current issue acceptance criteria, required dependencies, and any explicitly agreed scope changes. If a criterion is ambiguous, obtain clarification before treating it as satisfied.
 2. Update the pre-work acceptance map as the delivery checklist, accounting for every criterion and its planned coverage. For each item, cite the implementation location and actual verification evidence, including the command or test, result, and platform where applicable; retain explicit remaining work for items not included or blocked.
 3. Use one status per item: **verified** (implemented and required verification passed), **implemented, unverified**, **not implemented**, or **blocked** (state the blocker). A code inspection may be evidence for a structural requirement; it does not prove runtime behavior. Required negative, concurrency, timeout, failure, and platform cases need their own applicable evidence.
 4. Check the final patch against the required review findings and verification results. Resolve findings that contradict acceptance criteria, or record them as remaining gaps. Evidence must apply to the delivered code; after a relevant change, repeat the affected verification and review.
-5. Claim the issue complete only when every current criterion is verified and no acceptance-blocking finding remains. Otherwise report **partial delivery** and list the remaining work, blockers, and required verification.
+5. When presenting or claiming completion, sync the original issue body's `## Acceptance criteria` list to the gate result: change only the checkboxes — `- [x]` for **verified**, `- [ ]` for every other status — and do not rewrite or remove criterion text. Leave unverified criteria unchecked and list their gaps. Before a complete closure, run `bash scripts/check-acceptance-checkboxes.sh <issue>`; it must exit 0 and report every criterion checked. The checkbox state mirrors the gate evidence; it never replaces it and does not prove verification by itself.
+6. Claim the issue complete only when every current criterion is verified and no acceptance-blocking finding remains. Otherwise report **partial delivery** and list the remaining work, blockers, and required verification.
 
 `suggestion` findings and purely defensive hardening without a triggerable failure path are not acceptance-blocking. Only behavior, correctness, spec, or delivery-blocking defects that contradict acceptance criteria block completion. A risk the user explicitly accepts and records is not open.
 
@@ -140,7 +141,7 @@ Build success, an unrelated green suite, a running process, or historical test r
 
 After creating a partial-delivery commit, record it on the corresponding issue with `gh issue comment <issue> --body ...`. Include the full commit SHA, commit subject, delivered scope and verification, and the remaining acceptance criteria or blockers. Confirm the comment was created before reporting the partial delivery; if the issue comment fails, report that failure explicitly and do not claim the issue has been updated. Repeat this for every partial-delivery commit. Keep the issue open unless closure is explicitly requested.
 
-Completion and closure are separate decisions. Even when the gate passes, close the issue only when explicitly requested, using the existing issue-comment convention above. An explicit request to cancel or close incomplete work must be recorded as such, not described as verified completion.
+Completion and closure are separate decisions. Even when the gate passes, close the issue only when explicitly requested, using the existing issue-comment convention above. Before an explicitly authorized complete closure, sync the checkboxes as required by step 5 and include the helper result in the final comment; do not close while a verified criterion still shows `- [ ]`. An explicit request to cancel or close incomplete work must be recorded as such, not described as verified completion; keep its unverified criteria unchecked.
 
 评审后的后续提示（包括提交批准后的下一步）按 [review-followup 模板](../templates/review-followup.md) 写：逐项列出「本次授权」的动作，没列出的不授权；用户只说“批准提交”时只授权 commit。
 

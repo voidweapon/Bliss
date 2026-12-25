@@ -61,3 +61,14 @@
 
 **落点：** `Tools/ProjectChecks/check_test_hygiene.py`、`docs/agents/workflows/Bliss.TestAndBenchmarkConventions.md`、acceptance map/checkpoint 模板。  
 **状态（2026-12-25）：** 未实施。
+
+### 5. 中高：完成门禁必须回写原 issue 的 Acceptance criteria 复选框
+
+**证据：** #50 在 completion gate 后、提交批准前把 issue 正文 5 条 `- [ ]` 改为 `- [x]`，所以关闭时原验收清单能直接反映 verified 状态；#51 在关闭评论里逐项写了 completion gate 和证据，但正文 5 条仍是 `- [ ]`，关闭后也没有回填。旧 Completion gate 只要求 acceptance map 和评论里的证据，没有一句话要求更新原 issue 的 checkbox，执行者只能靠偶然记得。
+
+**建议：** 把「回写原始 Acceptance criteria 复选框」写成 completion gate 的必做步骤：`verified` 才打 `[x]`，其余保持 `[ ]`；只改 checkbox，不改 criterion 文本；关闭已授权完成票前运行机械检查，未全通过不得用 `gh issue close` 把未勾的清单留在已关闭 issue 上。授权关闭时明确这一步属于 completion gate 的 bookkeeping，不新增验收范围。
+
+**验收：** `bash scripts/check-acceptance-checkboxes.sh 50` exit 0（5/5）；对当时未回填的 #51 exit 1（0/5）；回填后 exit 0。`issue-tracker.md` 的 Completion gate、`AGENTS.md` 的完成门禁指针、`review-followup.md` 的关闭授权说明和 `ticket.md` 的 DoD 模板都指向同一条规则。
+
+**落点：** `docs/agents/issue-tracker.md` 的 Completion gate、`AGENTS.md` 的完成门禁指针、`docs/templates/review-followup.md`、`docs/templates/ticket.md`、`scripts/check-acceptance-checkboxes.sh`。
+**状态（2026-12-25）：** 已实施。新增 `scripts/check-acceptance-checkboxes.sh`（解析原验收清单并返回明确退出码），并在 #51 补勾 5 条已由 completion gate verified 的原始验收标准；`check-acceptance-checkboxes.sh 51` 5/5。

@@ -46,3 +46,4 @@
 - [ ] 无静默 TODO（延期项写 `TODO(slice-N): ...`）
 - [ ] `bash scripts/check-ticket.sh <n>` 通过
 - [ ] 按 `docs/agents/issue-tracker.md` 的 completion gate 核对证据
+- [ ] 完成时已按 completion gate 回写原 issue 的 `Acceptance criteria` 复选框（仅 verified 项打勾）
