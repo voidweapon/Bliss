@@ -168,7 +168,7 @@ namespace Bliss
             {
                 return _workers.TryGetValue(rootId, out MainThreadRootWorker worker)
                     ? worker
-                    : throw new InvalidOperationException($"Dedicated Root {rootId} has no worker.");
+                    : throw new InvalidOperationException($"Main-thread Root {rootId} has no worker.");
             }
         }
         

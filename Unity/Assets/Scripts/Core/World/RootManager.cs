@@ -373,6 +373,7 @@ namespace Bliss
             AssertOwnerThread();
             IRootScheduler rootScheduler = getRootScheduler(schedulingMode);
             assertDedicatedRootIsGated(schedulingMode, useInitializationGate);
+            throwIfStoppingForCreation();
             int id = Interlocked.Increment(ref idGenerator);
             return await CreateRoot(id, zone, sceneType, name, rootScheduler, useInitializationGate);
         }
@@ -396,6 +397,7 @@ namespace Bliss
             AssertOwnerThread();
             IRootScheduler rootScheduler = getRootScheduler(schedulingMode);
             assertDedicatedRootIsGated(schedulingMode, useInitializationGate);
+            throwIfStoppingForCreation();
             return await CreateRoot(id, zone, sceneType, name, rootScheduler, useInitializationGate);
         }
 
@@ -475,7 +477,7 @@ namespace Bliss
             assertDedicatedRootIsGated(schedulingMode, useInitializationGate);
             if (IsStopping)
             {
-                return faultedCreateTask(new TaskAbortedException("Root creation was rejected because the Server is stopping."));
+                return faultedCreateTask(createStoppingException());
             }
 
             long requestId = Interlocked.Increment(ref _nextLifecycleRequestId);
@@ -515,6 +517,19 @@ namespace Bliss
             }
         }
 
+        private void throwIfStoppingForCreation()
+        {
+            if (IsStopping)
+            {
+                throw createStoppingException();
+            }
+        }
+
+        private static TaskAbortedException createStoppingException()
+        {
+            return new TaskAbortedException("Root creation was rejected because the Server is stopping.");
+        }
+
         private IRootScheduler getRootScheduler(ERootSchedulingMode schedulingMode)
         {
             lock (_schedulingLock)
@@ -536,47 +551,61 @@ namespace Bliss
         private async ETTask<int> CreateRoot(int id, int zone, ELogicSceneType sceneType, string name,
             IRootScheduler rootScheduler, bool useInitializationGate)
         {
+            throwIfStoppingForCreation();
             var root = new Root(id, zone, sceneType, name);
             Log.Info($"======================== Start root[{root.Scene.Name}] with ID {id} ==========================");
 
-            
-            lock (_children)
-            {
-                if (_retiredRootIds.Contains(id) || !_children.TryAdd(id, root))
-                {
-                    throw new InvalidOperationException($"Root {id} is already registered, initializing, or retiring.");
-                }
-                _rootRegistrationTokens[id] = Interlocked.Increment(ref _nextRootRegistrationToken);
-            }
-            
-            rootScheduler.AddRoot(id);
-            
             RootInitializationOperation initialization = null;
-            if (useInitializationGate)
-            {
-                initialization = new RootInitializationOperation(this, root);
-                lock (_activeInitializations)
-                {
-                    _activeInitializations.Add(root, initialization);
-                }
-            }
-            
             long requestId = ++_nextRootCreationRequestId;
             ETTask completion = ETTask.Create();
-            _pendingRootCreations.Add(requestId, completion);
-            RootCreationRequestMessage creation = new RootCreationRequestMessage(root, sceneType,
-                initialization?.CancellationToken, useInitializationGate, requestId, _managerMailbox);
+            bool admitted = false;
+            bool creatingRootAdded = false;
+            bool fatalClassificationStarted = false;
             try
             {
-                _creatingRoots.Add(id);
-                LogThreadInfo($"Step1:  Creating root[{root.Scene.Name}] with ID {id}");
-                if (rootScheduler is DedicatedThreadScheduler dedicatedScheduler)
+                // Admission, registration, and start share _fatalStateLock with ReportFatal;
+                // this synchronous closure captures only this call's locals and is not stored.
+                bool accepted = TryRunIfNotStopping(() =>
                 {
-                    dedicatedScheduler.startRootCreation(id, creation);
-                }
-                else
+                    lock (_children)
+                    {
+                        if (_retiredRootIds.Contains(id) || !_children.TryAdd(id, root))
+                        {
+                            throw new InvalidOperationException($"Root {id} is already registered, initializing, or retiring.");
+                        }
+                        _rootRegistrationTokens[id] = Interlocked.Increment(ref _nextRootRegistrationToken);
+                    }
+                    admitted = true;
+                    rootScheduler.AddRoot(id);
+
+                    if (useInitializationGate)
+                    {
+                        initialization = new RootInitializationOperation(this, root);
+                        lock (_activeInitializations)
+                        {
+                            _activeInitializations.Add(root, initialization);
+                        }
+                    }
+
+                    _pendingRootCreations.Add(requestId, completion);
+                    RootCreationRequestMessage creation = new RootCreationRequestMessage(root, sceneType,
+                        initialization?.CancellationToken, useInitializationGate, requestId, _managerMailbox);
+                    _creatingRoots.Add(id);
+                    creatingRootAdded = true;
+                    fatalClassificationStarted = true;
+                    LogThreadInfo($"Step1:  Creating root[{root.Scene.Name}] with ID {id}");
+                    if (rootScheduler is DedicatedThreadScheduler dedicatedScheduler)
+                    {
+                        dedicatedScheduler.startRootCreation(id, creation);
+                    }
+                    else
+                    {
+                        rootScheduler.Start(id, async _ => await initializeCreatedRoot(creation), null);
+                    }
+                });
+                if (!accepted)
                 {
-                    rootScheduler.Start(id, async _ => await initializeCreatedRoot(creation), null);
+                    throw createStoppingException();
                 }
 
                 LogThreadInfo($"Step2:  Awaiting initialization for root[{root.Scene.Name}] with ID {id}");
@@ -592,16 +621,27 @@ namespace Bliss
             }
             catch (Exception e)
             {
-                if (useInitializationGate)
+                if (useInitializationGate && fatalClassificationStarted)
                 {
                     ReportFatal(e);
+                    if (admitted && root.OwnerThreadId == 0)
+                    {
+                        Log.Error(new InvalidOperationException(
+                            $"{describeRoot(root)} failed before an owner thread was assigned while handling " +
+                            $"{e.GetType().FullName}: {e.Message}.",
+                            e));
+                        abortUnstartedRootRegistration(id, root, rootScheduler);
+                    }
                 }
 
                 throw;
             }
             finally
             {
-                _creatingRoots.Remove(id);
+                if (creatingRootAdded)
+                {
+                    _creatingRoots.Remove(id);
+                }
                 _pendingRootCreations.Remove(requestId);
                 if (initialization != null)
                 {
@@ -616,6 +656,35 @@ namespace Bliss
 
             Log.Info($"======================== End root[{root.Scene.Name}] with ID {id} ==========================");
             return id;
+        }
+
+        private void abortUnstartedRootRegistration(int id, Root root, IRootScheduler rootScheduler)
+        {
+            try
+            {
+                rootScheduler.Stop(id);
+                if (!rootScheduler.Join(id, FATAL_CLEANUP_DEADLINE_MILLISECONDS))
+                {
+                    Log.Error($"{describeRoot(root)} did not exit after its failed start.");
+                    return;
+                }
+
+                lock (_children)
+                {
+                    if (_children.TryGetValue(id, out Root current) && ReferenceEquals(current, root))
+                    {
+                        _children.TryRemove(id, out _);
+                        _rootRegistrationTokens.TryRemove(id, out _);
+                    }
+                }
+                root.DisposeUnassigned();
+            }
+            catch (Exception cleanupException)
+            {
+                // exception-rule: R2 — this is an already-fatal rollback; continue aborting the
+                // unstarted registration, record the secondary failure, and preserve the primary.
+                recordFatalCleanupFailure(root, cleanupException);
+            }
         }
 
         internal static async ETTask initializeCreatedRoot(RootCreationRequestMessage request)
@@ -697,9 +766,10 @@ namespace Bliss
 
         private void onTopLevelLifecycleRequest(RootLifecycleRequestRecord request)
         {
-            // A stopped manager must not cancel a caller-owned pending request; manager-owner close disposition is #53.
             if (IsStopping)
             {
+                postLifecycleResult(request, 0,
+                    new TaskAbortedException("Root lifecycle request was rejected because the Server is stopping."));
                 return;
             }
 
@@ -933,7 +1003,7 @@ namespace Bliss
                     foreach (RootInitializationOperation initialization in activeInitializations)
                     {
                         Log.Warning(
-                            $"Root {initialization.Root.RootAddress} did not stop within the fatal cancellation grace period; resources remain live until process termination.");
+                            $"{describeRoot(initialization.Root)} did not stop within the fatal cancellation grace period; resources remain live until process termination.");
                     }
                 }
 
@@ -958,10 +1028,7 @@ namespace Bliss
                 }
                 catch (Exception cleanupException)
                 {
-                    Log.Error(new InvalidOperationException(
-                        $"Fatal cleanup for Root {root.RootAddress} failed while handling " +
-                        $"{FatalException.GetType().FullName}: {FatalException.Message}.",
-                        cleanupException));
+                    recordFatalCleanupFailure(root, cleanupException);
                 }
             }
 
@@ -974,6 +1041,19 @@ namespace Bliss
             
             Log.Info($"[FatalCleanup]: Cleanup completed.");
             _fatalCleanupHandler?.Invoke();
+        }
+
+        private static string describeRoot(Root root)
+        {
+            return $"Root {root.Id} (type {root.Scene.SceneType}, name {root.Scene.Name})";
+        }
+
+        private void recordFatalCleanupFailure(Root root, Exception cleanupException)
+        {
+            Log.Error(new InvalidOperationException(
+                $"Fatal cleanup for {describeRoot(root)} (scheduling {root.SchedulingMode}) failed while handling " +
+                $"{FatalException.GetType().FullName}: {FatalException.Message}.",
+                cleanupException));
         }
         
         /// <summary>Stops and removes a Root; its identifier remains reserved until scheduler cleanup.</summary>
@@ -993,7 +1073,8 @@ namespace Bliss
                 scheduler.Stop(id);
                 if (!scheduler.Join(id, FATAL_CLEANUP_DEADLINE_MILLISECONDS))
                 {
-                    Log.Error($"Dedicated Root {id} did not exit before shutdown join timeout.");
+                    Log.Error(
+                        $"{describeRoot(root)} did not exit before the shutdown join timeout.");
                     return;
                 }
 

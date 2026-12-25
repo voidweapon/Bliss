@@ -383,6 +383,22 @@ namespace Bliss
         public void Dispose()
         {
             assertOwnerThread();
+            disposeCore();
+        }
+
+        /// <summary>Disposes a Root that failed before a scheduler could assign an owner thread.</summary>
+        internal void DisposeUnassigned()
+        {
+            if (OwnerThreadId != 0)
+            {
+                throw new InvalidOperationException($"Root {Id} already has an owner and must be disposed on that owner.");
+            }
+
+            disposeCore();
+        }
+
+        private void disposeCore()
+        {
             if (IsDisposed)
             {
                 return;
