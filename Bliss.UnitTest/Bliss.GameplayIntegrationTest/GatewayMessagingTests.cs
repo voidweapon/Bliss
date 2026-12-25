@@ -781,6 +781,112 @@ public sealed class GatewayMessagingTests : MoverIntegrationTestBase
         }
     }
 
+    /// <summary>Stopping Main rejects an external RPC over UDP and records one-way ingress; Gate/Realm directly call the admission stopping helper.</summary>
+    [TestCase(ELogicSceneType.Main)]
+    [TestCase(ELogicSceneType.Gate)]
+    [TestCase(ELogicSceneType.Realm)]
+    public void StoppingExternalRootRejectsRpcAndRecordsOneWayIngress(ELogicSceneType targetSceneType)
+    {
+        ProcessMessageManager messages = new ProcessMessageManager();
+        MessageOpcodeManager opcodes = new MessageOpcodeManager();
+        LogMsg logMessages = new LogMsg();
+        MessageDispatcher dispatcher = new MessageDispatcher();
+        Options options = new Options { Process = ROOT_ZONE };
+        RootManager manager = new RootManager();
+        ILogger previousLogger = Log.Logger;
+        Root? main = null;
+        Root? caller = null;
+        try
+        {
+            RecordingLogger logger = new RecordingLogger();
+            Log.Logger = logger;
+            manager.Init();
+            registerSingleton.Invoke(manager, null);
+            registerSingleton.Invoke(options, null);
+            registerSingleton.Invoke(messages, null);
+            MemoryPackSerializerRegister.Init();
+            opcodes.Init();
+            registerSingleton.Invoke(opcodes, null);
+            logMessages.Init();
+            registerSingleton.Invoke(logMessages, null);
+            dispatcher.Init();
+            registerSingleton.Invoke(dispatcher, null);
+            TimeInfo.Instance.Init();
+            TimeInfo.Instance.Update();
+
+            int port;
+            using (Socket socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
+            {
+                socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+                port = ((IPEndPoint)socket.LocalEndPoint!).Port;
+            }
+
+            main = createManualRoot(FIRST_MANAGED_ROOT_ID, ROOT_ZONE, targetSceneType, "stopping-external-test");
+            main.BeginInitialization();
+            main.Scene.AddComponent<ProcessInnerMessageProxy>();
+            main.Scene.AddComponent<NetworkComponent, NetworkServerParam>(new NetworkServerParam
+            {
+                BindEndPoint = new IPEndPoint(IPAddress.Loopback, port),
+                DriverType = ENetDriverType.Udp,
+                UseNetThread = true,
+            });
+            failRootInitialization(main);
+            caller = createManualRoot(SECOND_MANAGED_ROOT_ID, ROOT_ZONE,
+                targetSceneType == ELogicSceneType.Main ? ELogicSceneType.Gate : targetSceneType,
+                "stopping-caller-test");
+            NetworkComponent client = caller.Scene.AddComponent<NetworkComponent, NetworkClientParam>(new NetworkClientParam
+            {
+                AddressFamily = AddressFamily.InterNetwork,
+                DriverType = ENetDriverType.Udp,
+                UseNetThread = true,
+            });
+            Session session = client.CreateConnection(new IPEndPoint(IPAddress.Loopback, port));
+            session.IsInternal = true;
+            // Gate/Realm use the client Session directly, so their record names the caller Root.
+            RootAddress ingressRoot = targetSceneType == ELogicSceneType.Main
+                ? main.RootAddress : caller.RootAddress;
+            if (targetSceneType == ELogicSceneType.Main)
+            {
+                ObjectAddRequest request = new ObjectAddRequest();
+                ETTask<IResponse> call = session.Call(new ActorAddress(main.RootAddress),
+                    request, 0, needException: false);
+                manager.ReportFatal(new InvalidOperationException("external ingress shutdown test."));
+                Stopwatch deadline = Stopwatch.StartNew();
+                pumpGatewayWhile(deadline, main, caller, () => !call.IsCompleted);
+
+                Assert.That(call.IsCompleted, Is.True, "Stopping Main must reply to an external RPC.");
+                Assert.That(call.GetAwaiter().GetResult().Error, Is.EqualTo(ErrorCode.ERR_TASK_ABORTED));
+                session.Send(new ActorAddress(main.RootAddress), new PingMessage());
+                Stopwatch warningDeadline = Stopwatch.StartNew();
+                pumpGatewayWhile(warningDeadline, main, caller, () => !logger.Warnings.Any(warning =>
+                    warning.Contains("reason=stopping-ingress") && warning.Contains(nameof(PingMessage))));
+            }
+            else
+            {
+                manager.ReportFatal(new InvalidOperationException("external ingress shutdown test."));
+                Assert.That(ExternalMessageAdmission.RejectWhileInitializing(
+                    session, new ObjectAddRequest(), false, null), Is.True);
+                Assert.That(ExternalMessageAdmission.RejectWhileInitializing(
+                    session, new PingMessage(), false, null), Is.True);
+            }
+            Assert.That(logger.Warnings.FindAll(warning =>
+                warning.Contains("reason=stopping-ingress") && warning.Contains(nameof(PingMessage))
+                && warning.Contains(ingressRoot.ToString())).Count, Is.EqualTo(1));
+        }
+        finally
+        {
+            main?.Dispose();
+            caller?.Dispose();
+            dispatcher.Dispose();
+            logMessages.Dispose();
+            opcodes.Dispose();
+            messages.Dispose();
+            options.Dispose();
+            manager.Dispose();
+            Log.Logger = previousLogger;
+        }
+    }
+
     /// <summary>A failed Main rejects internal RPCs received over UDP.</summary>
     [Test]
     public void FailedMainRejectsInternalRpcOverUdp()
@@ -1181,7 +1287,8 @@ public sealed class GatewayMessagingTests : MoverIntegrationTestBase
         int previousLogLevel = Log.LogLevel;
         ILogger previousLogger = Log.Logger;
         Log.LogLevel = SUPPRESS_INFO_LOG_LEVEL;
-        Log.Logger = new RecordingLogger();
+        RecordingLogger logger = new RecordingLogger();
+        Log.Logger = logger;
         RootManager manager = new RootManager();
         manager.Init();
         registerSingleton.Invoke(manager, null);
@@ -1227,6 +1334,9 @@ public sealed class GatewayMessagingTests : MoverIntegrationTestBase
 
             Assert.That(manager.IsStopping, Is.True);
             Assert.That(InternalPingHandler.Count, Is.EqualTo(1));
+            Assert.That(logger.Warnings.FindAll(warning =>
+                warning.Contains("reason=stopping-after-fetch") && warning.Contains(nameof(PingMessage))).Count,
+                Is.EqualTo(1));
         }
         finally
         {

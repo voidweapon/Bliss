@@ -134,6 +134,16 @@ namespace Bliss
             }
         }
 
+        /// <summary>Returns the Root ids of Dedicated owners the scheduler still holds.</summary>
+        /// <returns>A snapshot of live worker Root ids; callers must not mutate the array as state.</returns>
+        public int[] GetLiveOwnerRootIds()
+        {
+            lock (_workers)
+            {
+                return new List<int>(_workers.Keys).ToArray();
+            }
+        }
+
         public bool JoinAll(int timeoutMilliseconds)
         {
             Stopwatch stopwatch = Stopwatch.StartNew();
