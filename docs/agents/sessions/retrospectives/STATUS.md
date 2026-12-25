@@ -6,7 +6,7 @@
 
 ## 总览
 
-- 候选 31 条：未实施 12、部分 12、已实施 7；需复核 0 条。
+- 候选 35 条：未实施 15、部分 12、已实施 8；需复核 0 条。
 
 ## 未完成（按优先级）
 
@@ -14,6 +14,8 @@
 
 | ID | 候选 | 状态 | 状态日期 | 说明 |
 |---|---|---|---|---|
+| [ENV-2026-12-25-01](Bliss.AgentSessionRetrospective.2026-12-25.issue50-51.md) | 高：把既有 ProjectChecks 接进 diff 门禁，并修正 public-doc… | 未实施 | 2026-12-25 | 未实施。 |
+| [ENV-2026-12-25-02](Bliss.AgentSessionRetrospective.2026-12-25.issue50-51.md) | 高：把 Gate B PASS 设为提交/推送/合并前的机械前置条件 | 未实施 | 2026-12-25 | 未实施。 |
 | [ENV-2026-12-24-01](Bliss.AgentSessionRetrospective.2026-12-24.issue87.md) | 高：按 worktree 给 agent 隔离运行环境，并把 cwd 固定在 worktr… | 未实施 | 2026-12-24 | 未实施。 |
 | [ENV-2026-12-24-02](Bliss.AgentSessionRetrospective.2026-12-24.issue87.md) | 高：子代理的权限拒绝必须可见、可恢复，并给审查轮次收尾 | 未实施 | 2026-12-24 | 未实施。 |
 | [ENV-2026-12-24-03](Bliss.AgentSessionRetrospective.2026-12-24.issue87.md) | 高：Gate B request 的 base 从已批准 plan state 自动填充，… | 未实施 | 2026-12-24 | 未实施。 |
@@ -30,6 +32,7 @@
 
 | ID | 候选 | 状态 | 状态日期 | 说明 |
 |---|---|---|---|---|
+| [ENV-2026-12-25-04](Bliss.AgentSessionRetrospective.2026-12-25.issue50-51.md) | 中高：测试文件 800 行约定要自动预警，行数预算要按测试规模预估 | 未实施 | 2026-12-25 | 未实施。 |
 | [ENV-2026-12-24-05](Bliss.AgentSessionRetrospective.2026-12-24.issue87.md) | 中高：送 Gate B 前先建立“等价语法矩阵” | 未实施 | 2026-12-24 | 未实施。 |
 | [ENV-2026-12-24-06](Bliss.AgentSessionRetrospective.2026-12-24.issue87.md) | 中高：进入 Gate B 前必须把 valid finding 全部裁定，verify 也… | 未实施 | 2026-12-24 | 未实施。 |
 | [ENV-2026-12-13-05](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 中高：测试默认全量，夹具缺陷反复拖时间 | 部分 | 2026-12-13 | 部分（#59）。已在 Server 验证流程加入「测试节奏」五条（定向/全量/夹具/归因/证据）；analyzer 强制 owner 绑定与定向脚本未做。 |
@@ -53,6 +56,7 @@
 
 | ID | 候选 | 状态 | 状态日期 | 说明 |
 |---|---|---|---|---|
+| [ENV-2026-12-25-03](Bliss.AgentSessionRetrospective.2026-12-25.issue50-51.md) | 高：并发身份协议先写「登记身份 × 时序」矩阵，再开始实现与审查 | 已实施 | 2026-12-25 | 已实施（#171）。issue-tracker.md 要求并发／生命周期切片在 acceptance map 中先写身份不变量和「事件时序矩阵」（模板），覆盖… |
 | [ENV-2026-12-13-02](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 高：机械规范仍在靠人工双轴审查兜底 | 已实施 | 2026-12-13 | 已实施（#58 A+B、#69、#70、#71）。机制：whitespace/.meta/XML/公共 API 检查（diff 启发式）+ R24.1 回归测… |
 | [ENV-2026-11-20-01](Bliss.AgentSessionRetrospective.2026-11-20.md) | 高：审查流程与提交审批不匹配 | 已实施 | 2026-12-13 | 已实施。2026-12-13 复核：工作区审查流程仍在 docs/agents/workflows/Bliss.WorktreeCodeReviewWorkf… |
 | [ENV-2026-11-20-02](Bliss.AgentSessionRetrospective.2026-11-20.md) | 高：已有检查缺少自动执行入口 | 已实施 | 2026-12-13 | 已实施。2026-12-13 复核：仓库已 PUBLIC；ruleset Main Branch Merge Rule（id 27744209）作用于默认分支… |
