@@ -236,26 +236,29 @@ namespace Bliss
                 {
                     return;
                 }
-            
-                if(phase == ERootUpdatePhase.EarlyUpdate)
+
+                using (TimeInfo.Instance.UseFrameSnapshot(snapshot.FrameTime, snapshot.RealTimeSecondSinceStartup, snapshot.ServerFrameTime))
                 {
-                    _root.RootContext.Drain();
-                }
-                
-                switch (phase)
-                {
-                    case ERootUpdatePhase.EarlyUpdate:
+                    if (phase == ERootUpdatePhase.EarlyUpdate)
+                    {
                         _root.PublishFrameSnapshot(snapshot);
-                        _root.EarlyUpdate();
-                        break;
-                    case ERootUpdatePhase.Update:
-                        _root.Update();
-                        break;
-                    case ERootUpdatePhase.LateUpdate:
-                        _root.LateUpdate();
-                        break;
-                    default:
-                        throw new ArgumentOutOfRangeException(nameof(phase), phase, "Unknown Root update phase.");
+                        _root.RootContext.Drain();
+                    }
+
+                    switch (phase)
+                    {
+                        case ERootUpdatePhase.EarlyUpdate:
+                            _root.EarlyUpdate();
+                            break;
+                        case ERootUpdatePhase.Update:
+                            _root.Update();
+                            break;
+                        case ERootUpdatePhase.LateUpdate:
+                            _root.LateUpdate();
+                            break;
+                        default:
+                            throw new ArgumentOutOfRangeException(nameof(phase), phase, "Unknown Root update phase.");
+                    }
                 }
             }
             finally

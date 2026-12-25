@@ -491,8 +491,14 @@ public abstract partial class MoverIntegrationTestBase
         /// <summary>Whether the next update mounts a Root initialization gate.</summary>
         public bool MountGateOnUpdate;
 
+        /// <summary>Optional callback invoked on the owner thread during EarlyUpdate.</summary>
+        public Action? OnEarly;
+
         /// <summary>Optional callback invoked on the owner thread during Update, after the probe's failure hooks.</summary>
         public Action? OnUpdate;
+
+        /// <summary>Optional callback invoked on the owner thread during LateUpdate.</summary>
+        public Action? OnLate;
     }
 
     /// <summary>Records early Root updates.</summary>
@@ -504,6 +510,7 @@ public abstract partial class MoverIntegrationTestBase
         {
             entity.EarlyCount++;
             System.Threading.Volatile.Write(ref entity.EarlyThreadId, Environment.CurrentManagedThreadId);
+            entity.OnEarly?.Invoke();
         }
     }
 
@@ -559,6 +566,7 @@ public abstract partial class MoverIntegrationTestBase
         {
             entity.LateCount++;
             System.Threading.Volatile.Write(ref entity.LateThreadId, Environment.CurrentManagedThreadId);
+            entity.OnLate?.Invoke();
         }
     }
 
