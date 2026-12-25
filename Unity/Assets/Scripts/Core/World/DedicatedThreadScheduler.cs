@@ -366,14 +366,16 @@ namespace Bliss
                         continue;
                     }
                     
-                    _root.RootContext.Drain();
-
                     try
                     {
-                        root.PublishFrameSnapshot(snapshot);
-                        root.EarlyUpdate();
-                        root.Update();
-                        root.LateUpdate();
+                        using (TimeInfo.Instance.UseFrameSnapshot(snapshot.FrameTime, snapshot.RealTimeSecondSinceStartup, snapshot.ServerFrameTime))
+                        {
+                            root.PublishFrameSnapshot(snapshot);
+                            _root.RootContext.Drain();
+                            root.EarlyUpdate();
+                            root.Update();
+                            root.LateUpdate();
+                        }
                     }
                     catch (Exception exception)
                     {
