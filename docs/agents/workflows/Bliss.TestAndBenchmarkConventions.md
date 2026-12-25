@@ -32,6 +32,7 @@ Unity PlayMode 验收优先使用批处理入口；批处理结果与 Unity Edit
 | `Unity/Tests/` | EditMode/PlayMode 测试运行脚本（`.sh`/`.py`/`.bat`） | C# 测试类 |
 | `SpintTest/real-server-login/Sprint-1/` | 真实 Server 登录联调编排及其测试 | 生产逻辑、运行日志 |
 | `SpintTest/real-server-login/Sprint-2/` | 生产 Init 与真实 Server PlayMode 联调编排及其测试 | 生产逻辑、运行日志 |
+| `SpintTest/root-scheduling/Sprint-3/` | Dedicated-only Process 9999 真实 Server、Unity/EditMode、fatal/stop 与 benchmark 编排及其 runner 自测 | 生产逻辑、运行日志；证据写新输出目录 |
 
 `RealServerInjectionTests` 和 `RealServerLoginTests` 依赖独立 Editor 进程与生产 Init，真实登录还需要 Server。需要让生产 `TypeManager` 发现探针程序集时，测试应在启动前订阅 `CodeLoader.AdditionalAssembliesProvider`，并在清理时退订；不要在 `BootProcesser` 中增加测试专用注入状态。Sprint-1 用自身入口运行其过滤器；Sprint-2 入口串行运行协议组与真实 Server 组，并与协议入口共享 `Unity/TestResults/ProtocolPlayMode/run.lock`。
 
