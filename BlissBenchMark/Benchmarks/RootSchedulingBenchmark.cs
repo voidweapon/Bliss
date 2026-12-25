@@ -96,10 +96,14 @@ public sealed class RootSchedulingInit : AInvokeHandler<Invoke_RootInit, ETTask>
     /// <summary>Most recently initialized benchmark Root.</summary>
     public static Root? LastCreatedRoot { get; private set; }
 
+    /// <summary>Optional benchmark setup callback that runs on the Root's owner thread.</summary>
+    public static Action<Root>? CustomInitialization { get; set; }
+
     /// <inheritdoc />
     public override async ETTask Handle(Invoke_RootInit args)
     {
         LastCreatedRoot = args.Root;
+        CustomInitialization?.Invoke(args.Root);
         await ETTask.CompletedTask;
     }
 }

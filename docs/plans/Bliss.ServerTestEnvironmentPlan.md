@@ -115,3 +115,18 @@
 | 26 | `World.Dispose` / `ObjectPool.Dispose` | d | `Core/World/World.cs:24-36`、`Base/ObjectPool/ObjectPool.cs:27-30` 无 owner/lifecycle 检查；Server 无此调用。未来清理须作为 shared dependency release，等所有 owners 退出；`Core/World/RootManager.cs:267-298,510-539` 是当前共用释放边界，不声称此路径已验证。 |
 
 **实施回填**：row 1/2/6 的 c 项修复与测试随 #168 交付；row 24 为 c 但写域外未修（triage）；row 3/5 为 b 回归；d 项未在本票声称解决。分类是采样结论，不是所有字段/反射/第三方状态的穷尽证明。
+
+## S3 Dedicated Root 真实 Server、Unity 与基准验收（#169，2026-12-26，base 0e4bf2f）
+
+### 实现
+
+- `SpintTest/root-scheduling/Sprint-3/run.py` 是 macOS 统一入口（`--editor <Editor 可执行文件或 .app>`，`--configuration` 默认 Debug）：校验 Process 9999 的 5 个测试 Root 全为 DedicatedThread、Process 1 默认行仍为 MainThread（不写配置），运行当前工作区构建的 Server，顺序执行真实 E2E、SIGTERM stop、owned-port fatal、Unity Editor 编译、完整 EditMode 与正式 benchmark；每个 server stage 及结束前重新核对配置哈希。`--output` 只接受 `LocalArtifacts/root-scheduling-sprint3/` 内的新目录；`--benchmark-na-reason` 仅用于完整尝试后确认不可用的 benchmark，记录 N/A；缺/坏/缺模式/上下文不符的 manifest 仍是无效报告并非零。每次 run 写 `evidence.json`、`environment.json`、`summary.json`、`summary.md`（命令、环境/CPU、配置哈希、stage 结果、证据路径、限制）；失败也写 failed_stage/failure。
+- `Bliss.ServerE2ETest/ServerE2ETests.cs`：Process/Zone/Map 在 OneTimeSetUp 从环境读取（默认仍 1/1/5），真实 Process 9999 走同一 Login→Gate→Map 断言；新增 `RealmLoginTimerClosesRealmSessionAfterReady`（保留 Realm session，收到成功 `R2C_Login` 后等待 1s Timer 关闭并断言固定 500–3000ms 窗口，同时记录实测 elapsed 事件）。`Bliss.ServerE2ETest/run.py` 增加 `--process-id/--zone/--valid-map-id/--output-directory`、第 5 条 expected test 及允许根目录约束，并为后台网络线程安装测试日志器。
+- `BlissBenchMark/Benchmarks/RootSchedulingModeBenchmark.cs`：RootCount=1/10/100 × SchedulingMode=MainThread/DedicatedThread，均经 `RootManager.Create(..., useInitializationGate:true)`、一个 child、两个 active GameplayWorld；`CompleteFrame` 执行 World 三阶段并等待全部 participant 完成本帧。`RootSchedulingInit.CustomInitialization` 仅在 owner 上准备 child/world。manifest 校验要求 commit、worktree diff hash、worktreeClean、dotnet/arch/CPU/processorCount 与本次运行一致；同 manifest 两模式比较，仅描述性均值，无阈值、无自动切换。
+- `Unity/Tests/run_editmode_tests.py` 增加 `--results-dir`（默认仍 `Unity/TestResults/EditMode`），本次 run 用 run-private 目录并校验新鲜 mtime；`docs/agents/workflows/Bliss.ServerValidationWorkflow.md` / `Bliss.TestAndBenchmarkConventions.md` 登记入口与目录。
+
+### 交付证据口径
+
+最终命令为 `python3 SpintTest/root-scheduling/Sprint-3/run.py --editor "/Applications/Unity/Unity-6000.3.6f1/Unity.app/Contents/MacOS/Unity"`；最终运行生成的 run id、OS/CPU/.NET/Unity、commit/工作树指纹、E2E/Timer、stop、fatal、编译、EditMode 和两模式 benchmark 实测值、精确证据路径，按实际结果记录在 #169 的最终 completion-gate 评论（`LocalArtifacts/root-scheduling-sprint3/<run>/summary.json` 与 `BlissBenchMark/artifacts/<run-id>/manifest.json` 为原始证据）。本文件不写可能过期的手工数值。已知边界：fatal 只覆盖 **Dedicated Root 初始化阶段**（运行期 NRE cleanup 也如实记录）；stop 5000ms 是 SIGTERM→进程退出的墙钟上界，不是内部 join 直接计时；benchmark means 不构成性能提升/回归结论。
+
+**复验**：`SpintTest/root-scheduling/Sprint-3/test_run.py`（runner 自测）、`Bliss.UnitTest/Bliss.ServerE2ETest/test_run.py`、`Unity/Tests/test_editmode_runner.py`；`check-local.sh`（29/144/266/53）与最终快照 project checks；旧 Process 1 入口也保留默认行为。

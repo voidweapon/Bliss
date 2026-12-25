@@ -204,6 +204,39 @@ class ServerE2ERunnerTests(unittest.TestCase):
                     self.assertEqual([call.args[2] for call in command.call_args_list],
                                      ["build", "dotnet_test"][:len(codes)])
 
+    def test_forwards_dedicated_process_zone_and_map_to_server_tests(self):
+        endpoint = run.Endpoint("127.0.0.1", 40300, "Realm.OuterIpOuterPort")
+        results_root = self.directory / "results"
+        output_directory = results_root / "dedicated"
+        with mock.patch.object(run, "RESULTS_ROOT", results_root), \
+                mock.patch.object(run, "_unity_mathematics_package",
+                               return_value=(self.directory, "1.3.3")), \
+                mock.patch.object(run, "discover_process_endpoints",
+                                  return_value=[endpoint]) as discover, \
+                mock.patch.object(run, "check_udp_endpoints"), \
+                mock.patch.object(run, "_create_environment") as create_environment, \
+                mock.patch.object(run, "_run_command", return_value=0) as command, \
+                mock.patch.object(run, "validate_server_lifecycle_events"), \
+                mock.patch.object(run, "validate_nunit_report"), \
+                mock.patch.object(run, "validate_run_evidence"):
+            self.assertEqual(run.run_e2e(
+                "Debug", process_id=9999, zone=9999, valid_map_id=10,
+                output_directory=output_directory), 0)
+        discover.assert_called_once_with(run.CONFIG_DIRECTORY, 9999)
+        self.assertEqual(create_environment.call_args.args[4], 9999)
+        test_environment = command.call_args_list[1].args[3]
+        self.assertEqual(test_environment["BLISS_SERVER_E2E_PROCESS_ID"], "9999")
+        self.assertEqual(test_environment["BLISS_SERVER_E2E_ZONE"], "9999")
+        self.assertEqual(test_environment["BLISS_SERVER_E2E_VALID_MAP_ID"], "10")
+        self.assertEqual(test_environment["BLISS_SERVER_E2E_REALM_PORT"], "40300")
+        self.assertTrue(any(name.endswith(".RealmLoginTimerClosesRealmSessionAfterReady")
+                            for name in run.EXPECTED_TESTS))
+        self.assertEqual(len(run.EXPECTED_TESTS), 5)
+
+    def test_output_directory_override_cannot_escape_allowed_roots(self):
+        with self.assertRaisesRegex(run.RunnerError, "must be inside"):
+            run.run_e2e("Debug", output_directory=self.directory / "outside")
+
     def test_preflight_failure_keeps_run_evidence_and_diagnostic(self):
         results_root = self.directory / "results"
         with mock.patch.object(run, "RESULTS_ROOT", results_root), \
@@ -274,7 +307,7 @@ class ServerE2ERunnerTests(unittest.TestCase):
             with self.subTest(error=error), mock.patch.object(run.os, "name", "posix"), \
                     mock.patch.object(run.subprocess, "Popen", return_value=process), \
                     mock.patch.object(run.os, "killpg") as killpg, \
-                    mock.patch.object(run, "run_e2e", side_effect=lambda config: run._run_command(
+                    mock.patch.object(run, "run_e2e", side_effect=lambda *args, **kwargs: run._run_command(
                         ["dotnet", "test"], self.directory, "dotnet_test", {}, timeout=300
                     )), mock.patch.object(run.sys, "stderr"):
                 self.assertEqual(run.main([]), exit_code)

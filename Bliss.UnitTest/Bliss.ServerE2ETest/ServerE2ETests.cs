@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Reflection;
 using System.Text.Json;
 using Bliss.Core;
+using Bliss.Id;
 using Bliss.Core.Network;
 using ET;
 using NUnit.Framework;
@@ -17,10 +18,16 @@ namespace Bliss.ServerE2ETest;
 [NonParallelizable]
 public sealed class ServerE2ETests
 {
-    private const int SERVER_PROCESS_ID = 1, SERVER_ZONE = 1, VALID_MAP_ID = 5, INVALID_MAP_ID = int.MaxValue;
+    private int serverProcessId;
+    private int serverZone;
+    private int validMapId;
+    private const int INVALID_MAP_ID = int.MaxValue;
     private const int SERVER_READY_TIMEOUT_SECONDS = 60, PROTOCOL_TIMEOUT_SECONDS = 75;
     private const int SERVER_CLEANUP_TIMEOUT_SECONDS = 10;
     private const int SERVER_FORCE_KILL_WAIT_SECONDS = 1;
+    private const int REALM_LOGIN_TIMER_TIMEOUT_SECONDS = 3;
+    private const int REALM_LOGIN_TIMER_MINIMUM_MILLISECONDS = 500;
+    private const int REALM_LOGIN_TIMER_MAXIMUM_MILLISECONDS = 3000;
     private const string MAP_TRANSFER_LOG_SOURCE = "(MessageHandler_M2M_UnitTransferRequest.cs:";
     private const string GATE_MAP_ENTRY_LOG_SOURCE = "(MessageHandler_C2G_EnterMap.cs:";
 
@@ -32,6 +39,7 @@ public sealed class ServerE2ETests
     private StreamWriter? serverLog;
     private Task? stdoutReader;
     private Task? stderrReader;
+    private ILogger? previousLogger;
     private string? lifecycleEventsPath;
     private static readonly object protocolEventLock = new();
     private static string? protocolEventsPath;
@@ -43,10 +51,13 @@ public sealed class ServerE2ETests
     internal static M2C_ChangeMap? ChangeMap { get; set; }
     internal static M2C_CreateMyUnit? CreateMyUnit { get; set; }
 
-    /// <summary>Starts Process 1 and waits for its live readiness log.</summary>
+    /// <summary>Starts the configured Server process and waits for its live readiness log.</summary>
     [OneTimeSetUp]
     public async Task StartServer()
     {
+        this.serverProcessId = readIntEnvironment("BLISS_SERVER_E2E_PROCESS_ID", 1);
+        this.serverZone = readIntEnvironment("BLISS_SERVER_E2E_ZONE", 1);
+        this.validMapId = readIntEnvironment("BLISS_SERVER_E2E_VALID_MAP_ID", 5);
         string outputDirectory = Environment.GetEnvironmentVariable("BLISS_SERVER_E2E_OUTPUT_DIRECTORY")
             ?? throw new InvalidOperationException("The runner did not provide the run evidence directory.");
         this.lifecycleEventsPath = Path.Combine(outputDirectory, "server-lifecycle.jsonl");
@@ -56,6 +67,8 @@ public sealed class ServerE2ETests
         {
             AutoFlush = true,
         };
+        this.previousLogger = Log.Logger;
+        Log.Logger = new ServerE2ELogger();
         this.initializeClientRuntime();
 
         string repositoryRoot = Environment.GetEnvironmentVariable("BLISS_SERVER_E2E_REPOSITORY_ROOT")
@@ -75,7 +88,7 @@ public sealed class ServerE2ETests
         };
         startInfo.ArgumentList.Add(serverProgram);
         startInfo.ArgumentList.Add("--Process");
-        startInfo.ArgumentList.Add(SERVER_PROCESS_ID.ToString());
+        startInfo.ArgumentList.Add(this.serverProcessId.ToString());
         this.server = Process.Start(startInfo)
             ?? throw new InvalidOperationException("Failed to start the current Server process.");
         this.writeLifecycleEvent("server_started", this.server.Id);
@@ -120,7 +133,7 @@ public sealed class ServerE2ETests
     public void CreateClient()
     {
         this.clientRoot = Bliss.Tests.RootTestHelper.createManualRoot(
-            880001, SERVER_ZONE, ELogicSceneType.Client, nameof(ServerE2ETests));
+            880001, this.serverZone, ELogicSceneType.Client, nameof(ServerE2ETests));
         this.clientRoot.Scene.AddComponent<Bliss.Timer.TimerComponent>();
         this.networkComponent = this.clientRoot.Scene.AddComponent<NetworkComponent, NetworkClientParam>(new NetworkClientParam
         {
@@ -145,49 +158,56 @@ public sealed class ServerE2ETests
     [OneTimeTearDown]
     public async Task StopServer()
     {
-        if (this.server is { HasExited: false } process)
+        try
         {
-            if (OperatingSystem.IsMacOS() || OperatingSystem.IsLinux())
+            if (this.server is { HasExited: false } process)
             {
-                using Process signal = Process.Start(new ProcessStartInfo("/bin/kill", $"-TERM {process.Id}")
+                if (OperatingSystem.IsMacOS() || OperatingSystem.IsLinux())
                 {
-                    UseShellExecute = false,
-                }) ?? throw new InvalidOperationException("Failed to signal the owned Server process.");
-                await signal.WaitForExitAsync();
-            }
-            else
-            {
-                process.CloseMainWindow();
+                    using Process signal = Process.Start(new ProcessStartInfo("/bin/kill", $"-TERM {process.Id}")
+                    {
+                        UseShellExecute = false,
+                    }) ?? throw new InvalidOperationException("Failed to signal the owned Server process.");
+                    await signal.WaitForExitAsync();
+                }
+                else
+                {
+                    process.CloseMainWindow();
+                }
+
+                using CancellationTokenSource cleanupDeadline =
+                    new(TimeSpan.FromSeconds(
+                        SERVER_CLEANUP_TIMEOUT_SECONDS - SERVER_FORCE_KILL_WAIT_SECONDS));
+                try
+                {
+                    await process.WaitForExitAsync(cleanupDeadline.Token);
+                }
+                catch (OperationCanceledException) when (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: false);
+                    await process.WaitForExitAsync().WaitAsync(
+                        TimeSpan.FromSeconds(SERVER_FORCE_KILL_WAIT_SECONDS));
+                }
             }
 
-            using CancellationTokenSource cleanupDeadline =
-                new(TimeSpan.FromSeconds(
-                    SERVER_CLEANUP_TIMEOUT_SECONDS - SERVER_FORCE_KILL_WAIT_SECONDS));
-            try
+            if (this.server is not null)
             {
-                await process.WaitForExitAsync(cleanupDeadline.Token);
+                await this.server.WaitForExitAsync();
             }
-            catch (OperationCanceledException) when (!process.HasExited)
+            this.clientRoot?.Dispose();
+            this.clientRoot = null;
+            if (this.stdoutReader is not null && this.stderrReader is not null)
             {
-                process.Kill(entireProcessTree: false);
-                await process.WaitForExitAsync().WaitAsync(
-                    TimeSpan.FromSeconds(SERVER_FORCE_KILL_WAIT_SECONDS));
+                await Task.WhenAll(this.stdoutReader, this.stderrReader);
             }
+            this.serverLog?.Dispose();
+            this.world?.Dispose();
+            this.world = null;
         }
-
-        if (this.server is not null)
+        finally
         {
-            await this.server.WaitForExitAsync();
+            Log.Logger = this.previousLogger;
         }
-        this.clientRoot?.Dispose();
-        this.clientRoot = null;
-        if (this.stdoutReader is not null && this.stderrReader is not null)
-        {
-            await Task.WhenAll(this.stdoutReader, this.stderrReader);
-        }
-        this.serverLog?.Dispose();
-        this.world?.Dispose();
-        this.world = null;
     }
 
     private void writeLifecycleEvent(string eventName, int processId, int? exitCode = null)
@@ -216,7 +236,7 @@ public sealed class ServerE2ETests
         recordProtocolEvent("protocol_trace_started");
     }
 
-    internal static void recordProtocolEvent(string eventName)
+    internal static void recordProtocolEvent(string eventName, double? observedMilliseconds = null)
     {
         lock (protocolEventLock)
         {
@@ -229,6 +249,7 @@ public sealed class ServerE2ETests
                 @event = eventName,
                 timestamp_utc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
                 elapsed_ms = Stopwatch.GetElapsedTime(protocolTraceStartTimestamp).TotalMilliseconds,
+                observed_ms = observedMilliseconds,
             });
             File.AppendAllText(path, json + Environment.NewLine);
         }
@@ -241,7 +262,7 @@ public sealed class ServerE2ETests
         Session gateSession = this.login();
         resetMessages();
 
-        C2G_EnterMap request = new() { MapId = VALID_MAP_ID };
+        C2G_EnterMap request = new() { MapId = this.validMapId };
         ETCancellationToken cancellation = new();
         recordProtocolEvent("enter_map_request_started");
         ETTask<IResponse> call = gateSession.Call(request, cancellation);
@@ -264,8 +285,48 @@ public sealed class ServerE2ETests
         Assert.That(changeMap.LevelConfigId, Is.EqualTo(this.getDefaultLevelConfigId(request.MapId)));
         Assert.That(createMyUnit.ActorId, Is.EqualTo(changeMap.ActorId));
         Assert.That(createMyUnit.Unit, Is.Not.Null);
-        Assert.That(createMyUnit.Unit.UnitId, Is.GreaterThan(0));
+        Assert.That(createMyUnit.Unit.UnitId, Is.Not.Zero);
+        Assert.That(new IdStruct(createMyUnit.Unit.UnitId).Process, Is.EqualTo((short)this.serverProcessId),
+            "The map unit must carry the configured Server process identity.");
         this.assertServerTransferBeforeGateCompletion(createMyUnit.Unit.UnitId, request.MapId);
+    }
+
+    /// <summary>Confirms the Realm Root's 1 second Timer closes the login session after its response.</summary>
+    [Test]
+    public void RealmLoginTimerClosesRealmSessionAfterReady()
+    {
+        string account = $"server-e2e-timer-{Guid.NewGuid():N}";
+        Session realmSession = this.connectRealmSession();
+        try
+        {
+            Stopwatch elapsed = Stopwatch.StartNew();
+            R2C_Login response = this.call<R2C_Login>(
+                realmSession,
+                new C2R_Login { Account = account, Password = "synthetic-password" },
+                "The production Realm login did not complete for the Timer case.");
+            Assert.That(response.Error, Is.EqualTo(ErrorCode.ERR_Success));
+            Assert.That(response.GateAddress, Is.Not.Null.And.Not.Empty);
+            Assert.That(realmSession.IsDisposed, Is.False,
+                "The client must remain responsible for disposing; only the Server Realm Timer should close this session.");
+            recordProtocolEvent("realm_login_timer_wait_started");
+            this.pumpUntil(
+                () => realmSession.IsDisposed,
+                "The Server Realm Root Timer did not close the login session.",
+                REALM_LOGIN_TIMER_TIMEOUT_SECONDS);
+            long elapsedMilliseconds = elapsed.ElapsedMilliseconds;
+            recordProtocolEvent("realm_login_timer_session_disposed");
+            recordProtocolEvent("realm_login_timer_elapsed", elapsedMilliseconds);
+            Assert.That(elapsedMilliseconds,
+                Is.InRange(REALM_LOGIN_TIMER_MINIMUM_MILLISECONDS, REALM_LOGIN_TIMER_MAXIMUM_MILLISECONDS),
+                "The login session close must be delayed by the Realm Root's 1 second Timer, not immediate or late.");
+        }
+        finally
+        {
+            if (!realmSession.IsDisposed)
+            {
+                realmSession.Dispose();
+            }
+        }
     }
 
     private void assertServerTransferBeforeGateCompletion(long unitId, int mapId)
@@ -333,7 +394,7 @@ public sealed class ServerE2ETests
     private void initializeClientRuntime()
     {
         this.world = World.Instance;
-        this.world.AddSingleton(new Options { Process = SERVER_PROCESS_ID, AppName = "ServerE2ETest" });
+        this.world.AddSingleton(new Options { Process = this.serverProcessId, AppName = "ServerE2ETest" });
         TypeManager typeManager = this.world.AddSingleton<TypeManager, List<Assembly>>(new List<Assembly>
         {
             typeof(Entity).Assembly,
@@ -350,16 +411,22 @@ public sealed class ServerE2ETests
         this.world.AddSingleton<SessionMessageDispatcher>();
     }
 
-    private Session login()
+    private Session connectRealmSession()
     {
-        string account = $"server-e2e-{Guid.NewGuid():N}";
         string realmIp = Environment.GetEnvironmentVariable("BLISS_SERVER_E2E_REALM_IP")
-            ?? throw new InvalidOperationException("The runner did not provide the Process 1 Realm IP.");
+            ?? throw new InvalidOperationException("The runner did not provide the configured Realm IP.");
         string realmPort = Environment.GetEnvironmentVariable("BLISS_SERVER_E2E_REALM_PORT")
-            ?? throw new InvalidOperationException("The runner did not provide the Process 1 Realm port.");
+            ?? throw new InvalidOperationException("The runner did not provide the configured Realm port.");
         Session realmSession = this.networkComponent!.CreateConnection(
             NetworkHelper.ToIPEndPoint(realmIp, int.Parse(realmPort, CultureInfo.InvariantCulture)));
         realmSession.FailPendingCallsOnDestroy = true;
+        return realmSession;
+    }
+
+    private Session login()
+    {
+        string account = $"server-e2e-{Guid.NewGuid():N}";
+        Session realmSession = this.connectRealmSession();
         R2C_Login realmResponse = this.call<R2C_Login>(
             realmSession,
             new C2R_Login { Account = account, Password = "synthetic-password" },
@@ -403,7 +470,8 @@ public sealed class ServerE2ETests
         }
     }
 
-    private void pumpUntil(Func<bool> completed, string failureMessage)
+    private void pumpUntil(Func<bool> completed, string failureMessage,
+        int timeoutSeconds = PROTOCOL_TIMEOUT_SECONDS)
     {
         Stopwatch deadline = Stopwatch.StartNew();
         while (!completed())
@@ -415,9 +483,9 @@ public sealed class ServerE2ETests
             this.clientRoot!.EntitySystem.EarlyUpdate();
             this.clientRoot.EntitySystem.Update();
             this.clientRoot.EntitySystem.LateUpdate();
-            if (deadline.Elapsed >= TimeSpan.FromSeconds(PROTOCOL_TIMEOUT_SECONDS))
+            if (deadline.Elapsed >= TimeSpan.FromSeconds(timeoutSeconds))
             {
-                Assert.Fail($"{failureMessage} Timed out after {PROTOCOL_TIMEOUT_SECONDS} seconds.");
+                Assert.Fail($"{failureMessage} Timed out after {timeoutSeconds} seconds.");
             }
             Thread.Yield();
         }
@@ -446,6 +514,20 @@ public sealed class ServerE2ETests
         }
     }
 
+    private static int readIntEnvironment(string name, int fallback)
+    {
+        string? value = Environment.GetEnvironmentVariable(name);
+        if (string.IsNullOrEmpty(value))
+        {
+            return fallback;
+        }
+        if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed) || parsed <= 0)
+        {
+            throw new InvalidOperationException($"{name} must be a positive integer; got {value}.");
+        }
+        return parsed;
+    }
+
     private static void resetMessages()
     {
         ChangeMap = null;
@@ -454,6 +536,35 @@ public sealed class ServerE2ETests
 
     private static void recordResponseCompletion() =>
         recordProtocolEvent("enter_map_response_completed");
+}
+
+// Network threads call Log.Error; without a logger a handled transport error can crash the test host.
+internal sealed class ServerE2ELogger : ILogger
+{
+    /// <inheritdoc />
+    public void Trace(string message) { }
+    /// <inheritdoc />
+    public void Warning(string message) => Console.Error.WriteLine(message);
+    /// <inheritdoc />
+    public void Info(string message) { }
+    /// <inheritdoc />
+    public void Debug(string message) { }
+    /// <inheritdoc />
+    public void Error(string message) => Console.Error.WriteLine(message);
+    /// <inheritdoc />
+    public void Error(Exception exception) => Console.Error.WriteLine(exception);
+    /// <inheritdoc />
+    public void Trace(ref System.Runtime.CompilerServices.DefaultInterpolatedStringHandler message) { }
+    /// <inheritdoc />
+    public void Warning(ref System.Runtime.CompilerServices.DefaultInterpolatedStringHandler message) =>
+        this.Warning(message.ToStringAndClear());
+    /// <inheritdoc />
+    public void Info(ref System.Runtime.CompilerServices.DefaultInterpolatedStringHandler message) { }
+    /// <inheritdoc />
+    public void Debug(ref System.Runtime.CompilerServices.DefaultInterpolatedStringHandler message) { }
+    /// <inheritdoc />
+    public void Error(ref System.Runtime.CompilerServices.DefaultInterpolatedStringHandler message) =>
+        this.Error(message.ToStringAndClear());
 }
 
 /// <summary>Captures the production map-transition notification for protocol assertions.</summary>

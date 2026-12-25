@@ -23,12 +23,14 @@ SERVER_SOLUTION = ROOT / "Server" / "Server.sln"
 TEST_PROJECT = ROOT / "Bliss.UnitTest" / "Bliss.ServerE2ETest" / "Bliss.ServerE2ETest.csproj"
 CONFIG_DIRECTORY = ROOT / "ServerRes" / "Configs"
 RESULTS_ROOT = ROOT / "Bliss.UnitTest" / "Bliss.ServerE2ETest" / "TestResults"
+LOCAL_ARTIFACTS_ROOT = ROOT / "LocalArtifacts"
 READY_TEXT = "Server Init Success"
 TEST_TIMEOUT_SECONDS = 300
 PROCESS_CLEANUP_TIMEOUT_SECONDS = 10
 PROCESS_FORCE_KILL_WAIT_SECONDS = 1
 EXPECTED_TESTS = {
     "Bliss.ServerE2ETest.ServerE2ETests.ValidMapEntersAndReceivesOwnUnit",
+    "Bliss.ServerE2ETest.ServerE2ETests.RealmLoginTimerClosesRealmSessionAfterReady",
     "Bliss.ServerE2ETest.ServerE2ETests.InvalidMapIsRejected",
     "Bliss.ServerE2ETest.ServerE2EReadinessTests.EarlyServerExitDoesNotSatisfyReadiness",
     "Bliss.ServerE2ETest.ServerE2EReadinessTests.ReadinessWaitReturnsFalseWhenDeadlineExpires",
@@ -41,7 +43,7 @@ class RunnerError(RuntimeError):
 
 @dataclass(frozen=True)
 class Endpoint:
-    """A configured UDP endpoint actually bound by Process 1."""
+    """A configured UDP endpoint actually bound by the selected Process."""
 
     address: str
     port: int
@@ -323,7 +325,8 @@ def _unity_mathematics_package():
     return packages[0], package_json.get("version")
 
 
-def _create_environment(output_directory, configuration, mathematics_path, mathematics_version):
+def _create_environment(output_directory, configuration, mathematics_path, mathematics_version,
+                        process_id=1):
     names = ("tbserverprocess.json", "tbservermachine.json", "tbserverscene.json", "tblevelconfig.json")
     config_hashes = {
         name: hashlib.sha256((CONFIG_DIRECTORY / name).read_bytes()).hexdigest()
@@ -342,6 +345,7 @@ def _create_environment(output_directory, configuration, mathematics_path, mathe
             "path_source": str(mathematics_path.relative_to(ROOT)),
         },
         "build_configuration": configuration,
+        "server_process_id": process_id,
         "server_resources": {
             "configuration_sha256": config_hashes,
         },
@@ -452,26 +456,41 @@ def _run_command(command, output_directory, stage, environment, timeout=None):
     return return_code
 
 
-def run_e2e(configuration):
-    output_directory = _new_output_directory()
+def run_e2e(configuration, process_id=1, zone=1, valid_map_id=5, output_directory=None):
+    if output_directory is None:
+        output_directory = _new_output_directory()
+    else:
+        output_directory = Path(output_directory).resolve()
+        if not (output_directory.is_relative_to(RESULTS_ROOT.resolve())
+                or output_directory.is_relative_to(LOCAL_ARTIFACTS_ROOT.resolve())):
+            raise RunnerError(
+                f"Output directory must be inside {RESULTS_ROOT} or {LOCAL_ARTIFACTS_ROOT}: "
+                f"{output_directory}")
+        if output_directory.exists():
+            raise RunnerError(f"Output directory already exists: {output_directory}")
+        output_directory.mkdir(parents=True)
     _initialize_run_evidence(output_directory, configuration)
     runner_log = output_directory / "runner.log"
     print(f"Server E2E evidence: {output_directory}", flush=True)
     stage = "preflight"
     try:
         mathematics_path, mathematics_version = _unity_mathematics_package()
-        endpoints = discover_process_endpoints(CONFIG_DIRECTORY, 1)
+        endpoints = discover_process_endpoints(CONFIG_DIRECTORY, process_id)
         check_udp_endpoints(endpoints)
-        _create_environment(output_directory, configuration, mathematics_path, mathematics_version)
+        _create_environment(output_directory, configuration, mathematics_path, mathematics_version,
+                            process_id)
         environment = os.environ.copy()
         environment["BLISS_SERVER_E2E_OUTPUT_DIRECTORY"] = str(output_directory)
         environment["BLISS_SERVER_E2E_REPOSITORY_ROOT"] = str(ROOT)
+        environment["BLISS_SERVER_E2E_PROCESS_ID"] = str(process_id)
+        environment["BLISS_SERVER_E2E_ZONE"] = str(zone)
+        environment["BLISS_SERVER_E2E_VALID_MAP_ID"] = str(valid_map_id)
         realm_endpoint = next(
             (endpoint for endpoint in endpoints if endpoint.source == "Realm.OuterIpOuterPort"),
             None,
         )
         if realm_endpoint is None:
-            raise RunnerError("Process 1 has no configured Realm UDP endpoint.")
+            raise RunnerError(f"Process {process_id} has no configured Realm UDP endpoint.")
         environment["BLISS_SERVER_E2E_REALM_IP"] = realm_endpoint.address
         environment["BLISS_SERVER_E2E_REALM_PORT"] = str(realm_endpoint.port)
         mathematics_property = f"UnityMathematicsPackagePath={mathematics_path}"
@@ -564,6 +583,10 @@ def run_e2e(configuration):
 def main(arguments=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--configuration", choices=("Debug", "Release"), default="Debug")
+    parser.add_argument("--process-id", type=int, default=1)
+    parser.add_argument("--zone", type=int, default=1)
+    parser.add_argument("--valid-map-id", type=int, default=5)
+    parser.add_argument("--output-directory", type=Path)
     options = parser.parse_args(arguments)
 
     def handle_sigterm(_signum, _frame):
@@ -571,7 +594,8 @@ def main(arguments=None):
 
     previous_sigterm = signal.signal(signal.SIGTERM, handle_sigterm)
     try:
-        return run_e2e(options.configuration)
+        return run_e2e(options.configuration, options.process_id, options.zone,
+                       options.valid_map_id, options.output_directory)
     except KeyboardInterrupt:
         print("Server E2E interrupted; child process group was stopped.", file=sys.stderr)
         return 130

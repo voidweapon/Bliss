@@ -125,6 +125,9 @@ bash Tools/CodeReview/check-local.sh
 
 独立 `Bliss.ServerE2ETest` 通过 `python3 Bliss.UnitTest/Bliss.ServerE2ETest/run.py --configuration Debug` 显式运行：入口先构建 `Server/Server.sln`，再以本次构建的 Process 1 Server 执行 NUnit 组并校验报告和证据。结果写入新的 `Bliss.UnitTest/Bliss.ServerE2ETest/TestResults/` 子目录；当前 Sprint 的 Server E2E 验收平台为 macOS Apple Silicon。GameplayIntegration 是进程内测试，不能替代真实进程启动、网络业务或进程退出码验证。
 
+Process 9999 / Dedicated-only 的 Sprint-3 入口为：
+`python3 SpintTest/root-scheduling/Sprint-3/run.py --editor "$UNITY_EDITOR"`（默认 Debug 构建）。它验证现有 Process 9999 的 5 个测试 Root 全为 `DedicatedThread` 且 Process 1 默认行仍为 `MainThread`（不改配置），调用 `Bliss.ServerE2ETest/run.py` 的真实子进程组（`--process-id 9999 --zone 9999 --valid-map-id 10` 仅是测试参数；默认仍是 Process 1），并另做 owned-port Dedicated Root 初始化 fatal、SIGTERM 有界 stop、Unity Editor 编译、完整 EditMode 及同 workload 的 MainThread/DedicatedThread 基准。输出在新建的 `LocalArtifacts/root-scheduling-sprint3/<UTC-nonce>/`，benchmark manifest 在 `BlissBenchMark/artifacts/<run-id>/`；任一阶段失败、超时、报告缺失/过期或 manifest 不完整均非零退出。该入口不改变生产默认行、不启用自动配置切换、不覆盖 Windows/Ubuntu 或 CI。
+
 每次运行还保存 `server-lifecycle.jsonl` 与 `client-protocol-events.jsonl`。客户端事件记录请求、两条迁移推送和 RPC 完成的序号、UTC 时间戳及进程内单调耗时，供排查客户端观察到的先后顺序；时间戳是诊断证据，不单独证明跨进程因果顺序。Runner 校验客户端事件日志格式及关键事件完整性。
 
 有效进图用例以本次 `server.log` 中同一单位、同一地图的记录验证 Map 迁移完成先于 Gate 处理完成；Gate 处理器返回后才发送成功 `G2C_EnterMap`。客户端必须收到该成功响应和对应的 `M2C_ChangeMap`、`M2C_CreateMyUnit`，但不要求响应与推送的相对接收顺序。
