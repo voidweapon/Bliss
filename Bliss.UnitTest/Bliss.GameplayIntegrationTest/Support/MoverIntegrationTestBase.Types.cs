@@ -424,6 +424,9 @@ public abstract partial class MoverIntegrationTestBase
 
         /// <summary>Thread that ran the Destroy callback.</summary>
         public int DestroyThreadId;
+
+        /// <summary>Optional observation invoked on the Root owner while destroying this probe.</summary>
+        public Action? OnDestroy;
     }
 
     /// <summary>Records Root probe initialization.</summary>
@@ -448,6 +451,7 @@ public abstract partial class MoverIntegrationTestBase
         {
             entity.DestroyThreadId = Environment.CurrentManagedThreadId;
             System.Threading.Volatile.Write(ref entity.DestroyCount, entity.DestroyCount + 1);
+            entity.OnDestroy?.Invoke();
         }
     }
 

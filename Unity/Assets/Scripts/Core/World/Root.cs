@@ -406,14 +406,15 @@ namespace Bliss
             
             IsDisposed = true;
             ProcessMessageManager.Instance?.untrackRoot(this);
-            
-            Scene.Dispose();
 
+            // A parent's resources can own references used by its descendants; release children first.
             foreach (var child in _children.Values)
             {
                 child.Dispose();
             }
             _children.Clear();
+
+            Scene.Dispose();
         }
     }
 }

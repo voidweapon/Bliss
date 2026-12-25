@@ -51,6 +51,9 @@ namespace Bliss
         private Action<Exception> _fatalFailureHandler;
         private Action _fatalCleanupHandler;
         private Exception _fatalException;
+        private RootShutdownResult _shutdownResult;
+        private readonly List<Action> _sharedDependencyReleaseCallbacks = new List<Action>();
+        private readonly HashSet<long> _claimedLifecycleRequests = new HashSet<long>();
         private readonly object _fatalStateLock = new object();
         private int _isStopping;
         private int _fatalCancellationRequested;
@@ -162,6 +165,27 @@ namespace Bliss
             _fatalCleanupHandler = fatalCleanupHandler;
         }
 
+        /// <summary>Registers a callback that releases a shared dependency after every Root owner has exited.</summary>
+        /// <param name="release">The callback that releases the dependency; called at most once on a successful shutdown.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="release"/> is null.</exception>
+        /// <exception cref="InvalidOperationException">Shutdown has already begun.</exception>
+        public void RegisterSharedDependencyRelease(Action release)
+        {
+            if (release == null)
+            {
+                throw new ArgumentNullException(nameof(release));
+            }
+            lock (_fatalStateLock)
+            {
+                if (IsStopping)
+                {
+                    throw new InvalidOperationException(
+                        "Shared dependency releases must be registered before Root shutdown begins.");
+                }
+                _sharedDependencyReleaseCallbacks.Add(release);
+            }
+        }
+
         /// <summary>Requests irreversible fatal stopping while preserving the first failure.</summary>
         /// <param name="exception">The fatal cause.</param>
         /// <exception cref="ArgumentNullException"><paramref name="exception"/> is null.</exception>
@@ -173,6 +197,11 @@ namespace Bliss
             }
             lock (_fatalStateLock)
             {
+                if (_shutdownResult != null && _shutdownResult.Succeeded)
+                {
+                    Log.Error($"Late fatal report after successful Root shutdown: {exception}");
+                    return;
+                }
                 if (FatalException != null)
                 {
                     return;
@@ -184,6 +213,329 @@ namespace Bliss
             }
 
             _fatalFailureHandler?.Invoke(exception);
+        }
+
+        /// <summary>Stops all Roots on the manager owner against one shared five-second deadline.</summary>
+        /// <returns>The terminal shutdown result; the same result is returned by repeated calls.</returns>
+        /// <exception cref="InvalidOperationException">Called from another thread.</exception>
+        public RootShutdownResult Shutdown()
+        {
+            AssertOwnerThread();
+            lock (_fatalStateLock)
+            {
+                if (_shutdownResult != null)
+                {
+                    return _shutdownResult;
+                }
+                if (FatalException != null)
+                {
+                    _shutdownResult = RootShutdownResult.failed(FatalException);
+                    return _shutdownResult;
+                }
+
+                Volatile.Write(ref _isStopping, 1);
+                ProcessMessageManager.Instance?.StopAcceptingMessages();
+            }
+
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            try
+            {
+                // Keep pumping the manager owner so already claimed lifecycle work can settle.
+                while (true)
+                {
+                    pumpShutdownOwner();
+                    if (FatalException != null)
+                    {
+                        return failShutdown(FatalException);
+                    }
+                    if (stopwatch.ElapsedMilliseconds >= FATAL_CLEANUP_DEADLINE_MILLISECONDS)
+                    {
+                        return failShutdownTimeout();
+                    }
+                    if (!hasInFlightLifecycleWork())
+                    {
+                        break;
+                    }
+                    Thread.Sleep(1);
+                }
+
+                List<IRootScheduler> schedulers;
+                lock (_schedulingLock)
+                {
+                    schedulers = new List<IRootScheduler>(_rootSchedulers.Values);
+                }
+                foreach (IRootScheduler scheduler in schedulers)
+                {
+                    scheduler.StopAll();
+                }
+
+                // Join is polled at zero timeout; no blocking JoinAll may stall the manager mailbox.
+                while (true)
+                {
+                    pumpShutdownOwner();
+                    if (FatalException != null)
+                    {
+                        return failShutdown(FatalException);
+                    }
+
+                    bool allJoined = true;
+                    foreach (IRootScheduler scheduler in schedulers)
+                    {
+                        if (!scheduler.JoinAll(0))
+                        {
+                            allJoined = false;
+                        }
+                    }
+                    if (stopwatch.ElapsedMilliseconds >= FATAL_CLEANUP_DEADLINE_MILLISECONDS)
+                    {
+                        return failShutdownTimeout();
+                    }
+                    if (allJoined)
+                    {
+                        break;
+                    }
+                    Thread.Sleep(1);
+                }
+
+                pumpShutdownOwner();
+                if (FatalException != null)
+                {
+                    return failShutdown(FatalException);
+                }
+
+                List<Exception> cleanupFailures = new List<Exception>();
+                foreach (Root root in getRootsSnapshot())
+                {
+                    if (root.IsDisposed)
+                    {
+                        continue;
+                    }
+                    if (root.SchedulingMode == ERootSchedulingMode.DedicatedThread)
+                    {
+                        cleanupFailures.Add(new InvalidOperationException(
+                            $"{describeRoot(root)} was not disposed on its owner before shutdown join completed."));
+                        continue;
+                    }
+
+                    try
+                    {
+                        root.Dispose();
+                    }
+                    catch (Exception cleanupException)
+                    {
+                        cleanupFailures.Add(cleanupException);
+                    }
+                }
+
+                if (FatalException != null)
+                {
+                    return failShutdown(combineShutdownFailures(FatalException, cleanupFailures));
+                }
+
+                try
+                {
+                    lock (_children)
+                    {
+                        _children.Clear();
+                        _retiredRootIds.Clear();
+                    }
+                    _updateQueue.Clear();
+                    lock (_addQueue)
+                    {
+                        _addQueue.Clear();
+                    }
+                }
+                catch (Exception cleanupException)
+                {
+                    cleanupFailures.Add(cleanupException);
+                }
+
+                Exception sharedDependencyFailure = releaseSharedDependencies();
+                if (sharedDependencyFailure != null)
+                {
+                    cleanupFailures.Add(sharedDependencyFailure);
+                }
+
+                lock (_fatalStateLock)
+                {
+                    if (_shutdownResult != null)
+                    {
+                        return _shutdownResult;
+                    }
+                    if (FatalException != null)
+                    {
+                        _shutdownResult = RootShutdownResult.failed(
+                            combineShutdownFailures(FatalException, cleanupFailures));
+                    }
+                    else if (cleanupFailures.Count != 0)
+                    {
+                        _shutdownResult = RootShutdownResult.failed(new AggregateException(
+                            "One or more Root shutdown cleanup steps failed.", cleanupFailures));
+                    }
+                    else
+                    {
+                        _managerMailbox.close(new TaskAbortedException("The RootManager has shut down."));
+                        _shutdownResult = RootShutdownResult.success();
+                    }
+                    return _shutdownResult;
+                }
+            }
+            catch (Exception exception)
+            {
+                lock (_fatalStateLock)
+                {
+                    if (_shutdownResult != null)
+                    {
+                        return _shutdownResult;
+                    }
+                    List<Exception> extraFailures = new List<Exception> { exception };
+                    _shutdownResult = FatalException != null
+                        ? RootShutdownResult.failed(combineShutdownFailures(FatalException, extraFailures))
+                        : RootShutdownResult.failed(exception);
+                    return _shutdownResult;
+                }
+            }
+        }
+
+        private void pumpShutdownOwner()
+        {
+            _synchronizationContext.Drain();
+            pumpManagerMailbox();
+            if (FatalException != null)
+            {
+                return;
+            }
+
+            // In-progress Timer/RPC work needs a frame tick, not only a context drain. Continue
+            // owner updates until StopAll so already admitted work can finish within the deadline.
+            TimeInfo.Instance.Update();
+            _currentFrameSnapshot = createFrameSnapshot();
+            UpdateTiming(ERootUpdatePhase.EarlyUpdate);
+            UpdateTiming(ERootUpdatePhase.Update);
+            UpdateTiming(ERootUpdatePhase.LateUpdate);
+        }
+
+        private bool hasInFlightLifecycleWork()
+        {
+            return _claimedLifecycleRequests.Count != 0
+                || _pendingRootCreations.Count != 0
+                || _removalRequests.Count != 0;
+        }
+
+        private RootShutdownResult failShutdown(Exception failure)
+        {
+            lock (_fatalStateLock)
+            {
+                if (_shutdownResult != null)
+                {
+                    return _shutdownResult;
+                }
+                _shutdownResult = RootShutdownResult.failed(failure);
+                return _shutdownResult;
+            }
+        }
+
+        private RootShutdownResult failShutdownTimeout()
+        {
+            RootShutdownLiveOwner[] liveOwners = getLiveShutdownOwners();
+            foreach (RootShutdownLiveOwner owner in liveOwners)
+            {
+                Log.Error($"Root shutdown timeout left a live owner: {owner.Description}, thread {owner.OwnerThreadId}.");
+            }
+
+            TimeoutException timeout = new TimeoutException(
+                $"Root shutdown did not complete within {FATAL_CLEANUP_DEADLINE_MILLISECONDS} ms; " +
+                $"{liveOwners.Length} owner(s) still live.");
+            lock (_fatalStateLock)
+            {
+                if (_shutdownResult != null)
+                {
+                    return _shutdownResult;
+                }
+                if (FatalException != null)
+                {
+                    _shutdownResult = RootShutdownResult.failed(
+                        combineShutdownFailures(FatalException, new[] { timeout }), true, liveOwners);
+                }
+                else
+                {
+                    _shutdownResult = RootShutdownResult.failed(timeout, true, liveOwners);
+                }
+                return _shutdownResult;
+            }
+        }
+
+        private RootShutdownLiveOwner[] getLiveShutdownOwners()
+        {
+            Dictionary<int, RootShutdownLiveOwner> liveOwners = new Dictionary<int, RootShutdownLiveOwner>();
+            foreach (Root root in getRootsSnapshot())
+            {
+                if (root.IsDisposed)
+                {
+                    continue;
+                }
+                liveOwners[root.Id] = new RootShutdownLiveOwner(root.Id, root.OwnerThreadId, describeRoot(root));
+            }
+
+            lock (_schedulingLock)
+            {
+                foreach (IRootScheduler scheduler in _rootSchedulers.Values)
+                {
+                    foreach (int rootId in scheduler.GetLiveOwnerRootIds())
+                    {
+                        if (liveOwners.ContainsKey(rootId))
+                        {
+                            continue;
+                        }
+                        Root root = Get(rootId);
+                        liveOwners[rootId] = new RootShutdownLiveOwner(rootId, root?.OwnerThreadId ?? 0,
+                            root == null ? $"Root {rootId}" : describeRoot(root));
+                    }
+                }
+            }
+            return new List<RootShutdownLiveOwner>(liveOwners.Values).ToArray();
+        }
+
+        private static Exception combineShutdownFailures(Exception primary, IList<Exception> additionalFailures)
+        {
+            if (additionalFailures == null || additionalFailures.Count == 0)
+            {
+                return primary;
+            }
+            List<Exception> failures = new List<Exception> { primary };
+            failures.AddRange(additionalFailures);
+            return new AggregateException("Root shutdown encountered multiple failures.", failures);
+        }
+
+        private Exception releaseSharedDependencies()
+        {
+            Action[] callbacks;
+            lock (_fatalStateLock)
+            {
+                callbacks = _sharedDependencyReleaseCallbacks.ToArray();
+                _sharedDependencyReleaseCallbacks.Clear();
+            }
+
+            List<Exception> failures = null;
+            foreach (Action callback in callbacks)
+            {
+                try
+                {
+                    callback();
+                }
+                catch (Exception exception)
+                {
+                    failures ??= new List<Exception>();
+                    failures.Add(exception);
+                }
+            }
+            if (failures == null)
+            {
+                return null;
+            }
+            return failures.Count == 1
+                ? failures[0]
+                : new AggregateException("One or more shared dependency releases failed.", failures);
         }
 
         protected  override void Destroy()
@@ -346,7 +698,7 @@ namespace Bliss
 
         private bool completeFatalCleanupIfStopping()
         {
-            if (!IsStopping)
+            if (!IsStopping || FatalException == null)
             {
                 return false;
             }
@@ -779,6 +1131,7 @@ namespace Bliss
                 releaseRemovalClaim(request);
                 return;
             }
+            _claimedLifecycleRequests.Add(request.RequestId);
 
             try
             {
@@ -945,6 +1298,7 @@ namespace Bliss
 
         private void postLifecycleResult(RootLifecycleRequestRecord request, int value, Exception failure)
         {
+            _claimedLifecycleRequests.Remove(request.RequestId);
             if (request.Kind == ERootLifecycleRequestKind.Remove)
             {
                 releaseRemovalClaim(request);

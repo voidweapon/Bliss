@@ -137,6 +137,13 @@ namespace Bliss
             return true;
         }
 
+        /// <summary>The main-thread scheduler owns no joinable worker Roots; RootManager reports those roots itself.</summary>
+        /// <returns>An empty array; live MainThread roots are included from RootManager's live-root snapshot.</returns>
+        public int[] GetLiveOwnerRootIds()
+        {
+            return Array.Empty<int>();
+        }
+
         public void AddRoot(int rootId)
         {
             lock (_addQueue)
