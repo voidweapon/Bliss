@@ -1,6 +1,6 @@
 # Issue tracker: GitHub
 
-Issues and specs for this repository live in GitHub Issues. Use the `gh` CLI for issue operations; infer the repository from `git remote -v`.
+GitHub Issues 承载 issue、任务讨论、状态与验收记录。有长期文档的项目，其需求正文以仓库中的 `PRD.md` 和 `requirements/REQ-*.md` 为权威，Epic issue 正文只保留摘要、范围、状态与文档链接；普通单票 issue 正文仍可直接作为需求权威。Use the `gh` CLI for issue operations; infer the repository from `git remote -v`.
 
 ## 普通 issue 与大任务 ticket
 
@@ -80,6 +80,14 @@ Keep the issue's acceptance criteria as the source of truth. If a criterion is a
 只列该契约下可能发生的组合，不穷举无关状态。每个适用的格子或事件对都必须写预期结果和验证定位（或“不适用”理由）；验证应能控制到达顺序或调用时机，只在固定延时后观察一次不足以证明交错时序。结果随实现填回原 acceptance map，供 [Spec 审查](workflows/Bliss.WorktreeCodeReviewWorkflow.md#并发与生命周期切片的-spec-审查) 核对，不另建状态源。
 
 A reviewer checklist derived from this gate (for issue/DoR or implementation-plan review) is in [Bliss.IssueDoRReview.md](workflows/Bliss.IssueDoRReview.md); it adds no acceptance criteria.
+
+## 文档与流程变更的影响面
+
+改动需求、设计／实现文档、模板、提示词／生成器或流程规则时，方案／变更清单或开工前 acceptance map 必须记录实际检查：
+
+- 运行 `python3 Tools/DocumentGraph/document_graph.py validate --root . --json`，引用退出码和摘要；有错误时按诊断修正。
+- 对变更涉及的节点或文件运行 `python3 Tools/DocumentGraph/document_graph.py impact --node <ID> --json` 或 `python3 Tools/DocumentGraph/document_graph.py impact --path <repo-relative-path> --json`，列出搜索的节点／路径、受影响节点与 `why` 路径。路径未登记时保留 `unregistered_path` warning，并说明它不在显式图中。
+- 写清实际搜索了什么与结论，不能只写“检查过了”。DocumentGraph 只校验显式声明的引用，不替代正文语义评审；没有 `graph` 声明的普通文档仍按原流程人工评审。
 
 ## Task budget and checkpoints
 

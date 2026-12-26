@@ -28,10 +28,10 @@ grill 之后，满足任一条件即视为大任务：跨 >1 个 Sprint、预计
 
 ### 写 PRD
 
-- 必须使用 `docs/templates/PRD.md`，保存为 `docs/epics/<编号>-<slug>/PRD.md`，并作为 Epic issue 正文。
+- 必须使用 `docs/templates/PRD.md`，保存为 `docs/epics/<编号>-<slug>/PRD.md`。PRD 是项目需求总览与导航；Epic issue 正文只保留摘要、范围、状态与文档链接，不再整份复制 PRD。每条可独立变更、独立验收的需求使用 `docs/templates/requirement.md`，保存到 `docs/epics/<编号>-<slug>/requirements/REQ-<TOPIC>.md`，作为需求正文的权威；若 PRD 本身是独立需求，按 PRD 模板原地登记，不再另复制同 ID 的 REQ 文件。
 - `Delivery Plan` 章节不得为空：至少包含切片策略、Sprint 表、依赖、门禁。
 - 切片的第一张必须是 tracer bullet（端到端的窄路径），后续按垂直切片加厚。
-- 需要多方案比较或用户裁决的设计，按 `docs/templates/design.md` 产出设计文档，保存到 `docs/epics/<编号>-<slug>/design-<主题>.md`，并在 PRD 中链接。
+- 需要多方案比较或用户裁决的设计，按 `docs/templates/design.md` 产出项目内技术方案，保存到 `docs/epics/<编号>-<slug>/designs/DES-<TOPIC>.md`，并在 PRD 中链接；跨项目架构决策使用 ADR 模板放 `docs/adr/`。
 
 ### 拆 ticket
 

@@ -10,7 +10,7 @@
 - Sprint: <2026-W51 | backlog>
 - Part of: #<epic>
 - Blocked by: <#n | none>
-- Design: <docs/epics/.../design-<主题>.md | none>
+- Design: <docs/epics/<编号>-<slug>/designs/DES-<TOPIC>.md | none>
 - Slice: tracer-bullet | thicken | fix
 - Write scope: <src/Health/**>
 - Acceptance: `<一条可执行命令>` → <期望结果>

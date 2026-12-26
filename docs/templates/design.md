@@ -1,6 +1,15 @@
+---
+graph:
+  id: DES-<TOPIC>
+  kind: design
+  title: <主题>
+  relations:
+    implements: [REQ-<TOPIC>]
+---
+
 # Design: <主题>
 
-> 使用方式：复制到 `docs/epics/<编号>-<slug>/design-<主题>.md`（大任务）或 `docs/adr/`（跨任务架构决策）；ticket 的 `Design` 字段指向它。
+> 使用方式：项目内技术方案复制到 `docs/epics/<编号>-<slug>/designs/DES-<TOPIC>.md`；跨项目架构决策使用 ADR 模板放 `docs/adr/`。ticket 的 `Design` 字段指向对应项目设计文档。
 > 适用：实现前存在多种方案，或需要用户裁决的决策。本文是实施判据，不是实施授权。
 
 ## Meta
