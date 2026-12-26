@@ -18,67 +18,135 @@ public sealed class IdGeneratorOwnershipTests
     private static readonly FieldInfo instanceField = typeof(IdGenerator).GetField("_instance",
         BindingFlags.Static | BindingFlags.NonPublic)
         ?? throw new InvalidOperationException("IdGenerator._instance was not found.");
-    private static readonly FieldInfo instanceConstructionField = typeof(IdGenerator).GetField(
-        "_instanceConstructionCount", BindingFlags.Static | BindingFlags.NonPublic)
-        ?? throw new InvalidOperationException("IdGenerator._instanceConstructionCount was not found.");
+    // The first-access test holds this existing production lock so every worker reads the fast-path null before
+    // any of them can publish; this keeps the race deterministic without adding test-only code to IdGenerator.
+    private static readonly FieldInfo instanceLockField = typeof(IdGenerator).GetField("_instanceLock",
+        BindingFlags.Static | BindingFlags.NonPublic)
+        ?? throw new InvalidOperationException("IdGenerator._instanceLock was not found.");
     private static readonly PropertyInfo frameTimeProperty = typeof(TimeInfo).GetProperty(nameof(TimeInfo.FrameTime))
         ?? throw new InvalidOperationException("TimeInfo.FrameTime was not found.");
     private static readonly PropertyInfo realTimeProperty =
         typeof(TimeInfo).GetProperty(nameof(TimeInfo.RealTimeSecondSinceStartup))
         ?? throw new InvalidOperationException("TimeInfo.RealTimeSecondSinceStartup was not found.");
-    private static int previousConstructionCount;
 
-    /// <summary>Concurrent first access must publish exactly one process-wide generator.</summary>
+    /// <summary>Concurrent first access must publish one process-wide generator.</summary>
     [Test]
     public void IdGeneratorInstanceInitializationIsThreadSafe()
     {
-        object? previous = resetInstance();
-        int constructionsBefore = getInstanceConstructionCount();
-        using CountdownEvent hookArrived = new CountdownEvent(WORKER_COUNT);
-        using ManualResetEventSlim allowPublish = new ManualResetEventSlim(false);
-        Exception? controllerFailure = null;
-        int hookCalls = 0;
+        object? previous = null;
+        object instanceLock = instanceLockField.GetValue(null)
+            ?? throw new InvalidOperationException("IdGenerator._instanceLock was null.");
         IdGenerator?[] observed = new IdGenerator?[WORKER_COUNT];
-        Thread controller = new Thread(() =>
-        {
-            if (!hookArrived.Wait(concurrencyTimeout))
-            {
-                controllerFailure = new TimeoutException("Not all concurrent observers reached the first-access seam.");
-            }
-            allowPublish.Set();
-        });
+        Exception?[] failures = new Exception?[WORKER_COUNT];
+        Thread[] threads = new Thread[WORKER_COUNT];
+        int startedWorkers = 0;
+        using CountdownEvent ready = new CountdownEvent(WORKER_COUNT);
+        using CountdownEvent accessStarted = new CountdownEvent(WORKER_COUNT);
+        using ManualResetEventSlim go = new ManualResetEventSlim(false);
         try
         {
-            IdGenerator.instanceFirstAccessHook = () =>
+            previous = resetInstance();
+            for (int index = 0; index < threads.Length; index++)
             {
-                Interlocked.Increment(ref hookCalls);
-                hookArrived.Signal();
-                allowPublish.Wait(concurrencyTimeout);
-            };
-            controller.Start();
-            runConcurrently(index => observed[index] = IdGenerator.Instance);
-            Assert.That(controller.Join(concurrencyTimeout), Is.True,
-                "The first-access seam controller did not finish.");
-            Assert.That(controllerFailure, Is.Null);
-            Assert.That(hookCalls, Is.EqualTo(WORKER_COUNT),
-                "Every concurrent observer must reach the instance-publish seam before any construction succeeds.");
+                int workerIndex = index;
+                // The per-worker lambda captures only its index and test-local gates; every started worker is joined
+                // before the gates are disposed. Its signal happens before the first IdGenerator.Instance call.
+                Thread worker = new Thread(() =>
+                {
+                    ready.Signal();
+                    if (!go.Wait(concurrencyTimeout))
+                    {
+                        failures[workerIndex] = new TimeoutException(
+                            "The concurrent first-access worker did not receive its start signal.");
+                        return;
+                    }
+                    accessStarted.Signal();
+                    try
+                    {
+                        observed[workerIndex] = IdGenerator.Instance;
+                    }
+                    catch (Exception exception)
+                    {
+                        failures[workerIndex] = exception;
+                    }
+                });
+                worker.Start();
+                threads[index] = worker;
+                startedWorkers = index + 1;
+            }
+
+            Assert.That(ready.Wait(concurrencyTimeout), Is.True,
+                "Not all concurrent observers reached the ready barrier in time.");
+            Monitor.Enter(instanceLock);
+            try
+            {
+                go.Set();
+                Assert.That(accessStarted.Wait(concurrencyTimeout), Is.True,
+                    "Concurrent observers did not start first access in time.");
+                Assert.That(waitForThreadsBlockedOnInstanceLock(threads), Is.True,
+                    "Concurrent first-access observers did not queue on the instance lock in time.");
+                Assert.That(observed.All(item => item == null), Is.True,
+                    "No observer may return before the held instance lock is released.");
+            }
+            finally
+            {
+                Monitor.Exit(instanceLock);
+            }
+
+            for (int index = 0; index < startedWorkers; index++)
+            {
+                Assert.That(threads[index].Join(concurrencyTimeout), Is.True,
+                    "A concurrent first-access observer did not finish in time.");
+            }
+            for (int index = 0; index < failures.Length; index++)
+            {
+                Assert.That(failures[index], Is.Null,
+                    $"First-access worker {index} failed: {failures[index]}");
+            }
             IdGenerator first = observed[0]!;
             for (int index = 1; index < observed.Length; index++)
             {
                 Assert.That(observed[index], Is.SameAs(first),
                     "Concurrent first access must observe one published IdGenerator instance.");
             }
-            Assert.That(getInstanceConstructionCount(), Is.EqualTo(constructionsBefore + 1),
-                "Exactly one construction may follow the synchronized first-access seam.");
+            Assert.That(IdGenerator.Instance, Is.SameAs(first),
+                "The published singleton must be the observed instance.");
             Assert.That(first.GenerateId(FIXED_FRAME_TIME), Is.GreaterThan(0));
         }
         finally
         {
-            allowPublish.Set();
-            IdGenerator.instanceFirstAccessHook = null;
-            controller.Join(concurrencyTimeout);
+            go.Set();
+            for (int index = 0; index < startedWorkers; index++)
+            {
+                threads[index].Join(concurrencyTimeout);
+            }
             restoreInstance(previous);
         }
+    }
+
+    // The test owns _instanceLock while this observes thread state. WaitSleepJoin only tells us a worker reached
+    // Monitor.Enter and is waiting for that lock; it is used as a bounded observation, never as synchronization.
+    private static bool waitForThreadsBlockedOnInstanceLock(Thread[] threads)
+    {
+        long deadline = Environment.TickCount64 + (long)concurrencyTimeout.TotalMilliseconds;
+        while (Environment.TickCount64 < deadline)
+        {
+            bool allBlocked = true;
+            foreach (Thread thread in threads)
+            {
+                if ((thread.ThreadState & System.Threading.ThreadState.WaitSleepJoin) == 0)
+                {
+                    allBlocked = false;
+                    break;
+                }
+            }
+            if (allBlocked)
+            {
+                return true;
+            }
+            Thread.Yield();
+        }
+        return false;
     }
 
     /// <summary>Concurrent GenerateId and GenerateInstanceId calls must not repeat an ID and all carry the frozen process.</summary>
@@ -330,16 +398,9 @@ public sealed class IdGeneratorOwnershipTests
         return new DateTime(2022, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks / TimeSpan.TicksPerMillisecond;
     }
 
-    private static int getInstanceConstructionCount()
-    {
-        return (int)(instanceConstructionField.GetValue(null)
-            ?? throw new InvalidOperationException("IdGenerator._instanceConstructionCount was null."));
-    }
-
     private static object? resetInstance()
     {
         object? previous = instanceField.GetValue(null);
-        previousConstructionCount = getInstanceConstructionCount();
         instanceField.SetValue(null, null);
         return previous;
     }
@@ -347,6 +408,5 @@ public sealed class IdGeneratorOwnershipTests
     private static void restoreInstance(object? previous)
     {
         instanceField.SetValue(null, previous);
-        instanceConstructionField.SetValue(null, previousConstructionCount);
     }
 }

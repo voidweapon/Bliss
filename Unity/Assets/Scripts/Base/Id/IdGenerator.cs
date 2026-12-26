@@ -1,9 +1,6 @@
 using System;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
-
-[assembly: InternalsVisibleTo("Bliss.GameplayIntegrationTest")]
 
 namespace Bliss.Id
 {
@@ -105,9 +102,6 @@ namespace Bliss.Id
     {
         private static readonly object _instanceLock = new object();
         private static IdGenerator _instance;
-        private static int _instanceConstructionCount;
-        // Test seam: lets a first-access regression hold observers between the null read and publication.
-        internal static Action instanceFirstAccessHook;
 
         /// <summary>Gets the process-wide generator, publishing one instance under concurrent first access.</summary>
         public static IdGenerator Instance
@@ -120,7 +114,6 @@ namespace Bliss.Id
                     return instance;
                 }
 
-                instanceFirstAccessHook?.Invoke();
                 lock (_instanceLock)
                 {
                     instance = _instance;
@@ -189,7 +182,6 @@ namespace Bliss.Id
         
         private IdGenerator()
         {
-            Interlocked.Increment(ref _instanceConstructionCount);
             long epoch1970Tick = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks / 10000;
             epoch2022 = new DateTime(2022, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks / 10000 - epoch1970Tick;
         }
