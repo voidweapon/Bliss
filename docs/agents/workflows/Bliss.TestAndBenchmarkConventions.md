@@ -70,6 +70,9 @@ Unity 测试目录同样适用以上规则：共享夹具放对应测试目录�
 
 禁止在测试或基准方法内直接 `new Root(...)`，或用 `GetConstructor` / `GetMethod("AssignScheduling")` 绕过入口；`Support/` 目录与上表 helper 是唯一例外。
 
+双调度跨 Root 业务流以 `Bliss.GameplayIntegrationTest.DualSchedulingBusinessTests` 为入口：Sender 的 `MessageSender.Call`/`Send` 经 `getRootOwnerContext(sender).Post(...)`，target 状态也在 owner context 读取；Gate target 必须走真实 `RootInit_Server_Gate_Invoke`/生产 `MessageHandler_R2G_LoginTokenRequest`，可临时在内存 `TbServerScene` 登记测试 Root ID 与 fresh loopback UDP port，但 finally 必须移除且不写配置文件。测试专用 Gate `PingMessage` handler 只作 owner 线程证据，不替代生产业务流。基准中等待 `RootManager.Create` 用 `RootSchedulingModeBenchmark.waitForCreation` 的 World 帧有界等待，不在未完成的 ETTask 上调用 `GetResult()`。
+
+
 ## 等待、超时与确定性
 
 - 有界等待使用 `pumpUntil` / `completeRootCreation`；不在 `[Test]` / `[UnityTest]` 方法内 `Thread.Sleep` 或裸 `SpinWait.SpinUntil`。
