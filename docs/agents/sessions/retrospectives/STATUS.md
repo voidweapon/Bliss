@@ -6,7 +6,7 @@
 
 ## 总览
 
-- 候选 36 条：未实施 15、部分 12、已实施 9；需复核 0 条。
+- 候选 42 条：未实施 21、部分 12、已实施 9；需复核 0 条。
 
 ## 未完成（按优先级）
 
@@ -14,6 +14,8 @@
 
 | ID | 候选 | 状态 | 状态日期 | 说明 |
 |---|---|---|---|---|
+| [ENV-2026-12-26-01](Bliss.AgentSessionRetrospective.2026-12-26.sprint3.md) | 高：让 review-bridge 的「等待授权」可见并在等待期间暂停超时，保留迟到结论 | 未实施 | 2026-12-26 | 未实施。 |
+| [ENV-2026-12-26-02](Bliss.AgentSessionRetrospective.2026-12-26.sprint3.md) | 高：Gate 提交改成带自检的单一入口，链接/路径/状态不对立即失败 | 未实施 | 2026-12-26 | 未实施。 |
 | [ENV-2026-12-25-01](Bliss.AgentSessionRetrospective.2026-12-25.issue50-51.md) | 高：把既有 ProjectChecks 接进 diff 门禁，并修正 public-doc… | 未实施 | 2026-12-25 | 未实施。 |
 | [ENV-2026-12-25-02](Bliss.AgentSessionRetrospective.2026-12-25.issue50-51.md) | 高：把 Gate B PASS 设为提交/推送/合并前的机械前置条件 | 未实施 | 2026-12-25 | 未实施。 |
 | [ENV-2026-12-24-01](Bliss.AgentSessionRetrospective.2026-12-24.issue87.md) | 高：按 worktree 给 agent 隔离运行环境，并把 cwd 固定在 worktr… | 未实施 | 2026-12-24 | 未实施。 |
@@ -32,6 +34,8 @@
 
 | ID | 候选 | 状态 | 状态日期 | 说明 |
 |---|---|---|---|---|
+| [ENV-2026-12-26-03](Bliss.AgentSessionRetrospective.2026-12-26.sprint3.md) | 中高：用“预算批准时的一次性预授权”减少 stop gate 的逐轮人工等待 | 未实施 | 2026-12-26 | 未实施。 |
+| [ENV-2026-12-26-04](Bliss.AgentSessionRetrospective.2026-12-26.sprint3.md) | 中高：给基准加最小 smoke 门禁，避免异步 API 改动让旧 benchmark 静默… | 未实施 | 2026-12-26 | 未实施。 |
 | [ENV-2026-12-25-04](Bliss.AgentSessionRetrospective.2026-12-25.issue50-51.md) | 中高：测试文件 800 行约定要自动预警，行数预算要按测试规模预估 | 未实施 | 2026-12-25 | 未实施。 |
 | [ENV-2026-12-24-05](Bliss.AgentSessionRetrospective.2026-12-24.issue87.md) | 中高：送 Gate B 前先建立“等价语法矩阵” | 未实施 | 2026-12-24 | 未实施。 |
 | [ENV-2026-12-24-06](Bliss.AgentSessionRetrospective.2026-12-24.issue87.md) | 中高：进入 Gate B 前必须把 valid finding 全部裁定，verify 也… | 未实施 | 2026-12-24 | 未实施。 |
@@ -43,6 +47,8 @@
 
 | ID | 候选 | 状态 | 状态日期 | 说明 |
 |---|---|---|---|---|
+| [ENV-2026-12-26-05](Bliss.AgentSessionRetrospective.2026-12-26.sprint3.md) | 中：验后修改后用“证据新鲜度/stamp”检查提醒，而不等 reviewer 反复指出 | 未实施 | 2026-12-26 | 未实施。 |
+| [ENV-2026-12-26-06](Bliss.AgentSessionRetrospective.2026-12-26.sprint3.md) | 中：GitHub 网络超时要有一次性的已知降级路径，不耗在 DNS/curl 排障 | 未实施 | 2026-12-26 | 未实施。 |
 | [ENV-2026-12-24-07](Bliss.AgentSessionRetrospective.2026-12-24.issue87.md) | 中：行数上限不应迫使测试压成不可读长行 | 未实施 | 2026-12-24 | 未实施。 |
 | [ENV-2026-12-19-03](Bliss.AgentSessionRetrospective.2026-12-19.issue32.md) | 中：用当前交付证据复核继承的缺口 | 未实施 | 2026-12-19 | 未实施。 |
 | [ENV-2026-12-13-10](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 中：技能与工具索引不一致 | 未实施 | 2026-12-13 | 未实施（排错流程已有，工具未改）。 |
