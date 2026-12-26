@@ -10,6 +10,7 @@ using Bliss.Core.EventSystem;
 using Bliss.Debugger.GameDebugStats;
 using Bliss.Physics;
 using Bliss.Timer;
+using Bliss.Tests;
 using Bliss.ViewLogic.Config;
 using Bliss.ViewLogic.Physics;
 using Bliss.ViewModel;
@@ -89,12 +90,8 @@ public class PhysicalSceneClientTests
         this.eventSystem.Init();
         registerSingleton(this.eventSystem);
 
-        ConstructorInfo constructor = typeof(Root).GetConstructor(
-            BindingFlags.Instance | BindingFlags.NonPublic, null,
-            new[] { typeof(int), typeof(int), typeof(ELogicSceneType), typeof(string) }, null)
-            ?? throw new InvalidOperationException("Root constructor was not found.");
-        this.root = (Root)constructor.Invoke(new object[]
-            { ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(PhysicalSceneClientTests) });
+        this.root = UnityRootTestHelper.createManualRoot(
+            ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(PhysicalSceneClientTests));
         this.target = GameObject.CreatePrimitive(PrimitiveType.Cube);
         this.target.layer = TEST_LAYER;
         this.target.transform.position = new Vector3(TARGET_X, ZERO_AXIS, ZERO_AXIS);

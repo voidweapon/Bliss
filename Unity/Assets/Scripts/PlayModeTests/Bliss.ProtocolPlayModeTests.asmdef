@@ -9,6 +9,7 @@
         "Bliss.Unity",
         "Bliss.ViewModel",
         "Bliss.ViewLogic",
+        "Bliss.RealServerLoginProbe",
         "Unity.TextMeshPro",
         "Unity.ugui"
     ],

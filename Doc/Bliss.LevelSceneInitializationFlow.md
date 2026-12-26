@@ -73,7 +73,7 @@ LevelScene 的创建通常由流程脚本组织，嵌套 LevelScene 可视为流
 - 根工厂先收集并校验新建场景树，再按子到根的顺序启用；测试覆盖准备后未启用、嵌套树启用、启用前后均禁止单独启用子场景、禁止向已启用树添加 LevelScene、启用失败清理及清理错误报告。
 - 客户端启用包含 Unity 场景激活和失败恢复；旧场景卸载位于启用成功后的收尾阶段。完整客户端运行时行为仍需 Unity 环境验证。
 - AOI 注册/注销的回调失败清理已加固：注册回调失败时移除本次新增的索引和双向可见关系；注销会先完成内部清理，再汇总报告离开回调错误。回调已经产生的外部影响仍不能撤回。
-- 实体注册路径按[性能敏感组件开发流程](Bliss.PerformanceSensitiveWorkflow.md)做了修改前后同条件基准，数据和限制见下节。
+- 实体注册路径按[性能敏感组件开发流程](../docs/agents/workflows/Bliss.PerformanceSensitiveWorkflow.md)做了修改前后同条件基准，数据和限制见下节。
 
 ## 实施与验证结果
 
@@ -97,4 +97,4 @@ AOI 回调失败清理修改前后，在同一机器和 BenchmarkDotNet `ShortRu
 
 四项耗时置信区间均重叠，误差相对测量值较大；分配量完全一致。数据未显示成功注册路径有可确认的性能变化，但不能据此断言耗时等价。该基准不覆盖回调抛错路径或注销操作；错误清理路径只在失败时分配异常收集结构，正常注销不会创建异常列表。BenchmarkDotNet 同样提示迭代耗时低于其建议的 100 ms，结论仅限于上述成功注册负载。
 
-AOI、GameplayWorld 生命周期和 Timer 定向测试共 35 项通过；完整单元测试套件 54 项全部通过。服务端 `Logic` 构建通过。客户端最初的 .NET 构建因本机被忽略的 Unity `.csproj` 源文件清单过期而受阻；后续使用 Unity CLI 批处理 Editor 发现并修复 `SceneHandle` 歧义及缺失命名空间，脚本编译通过。日志仍提示许可访问令牌更新失败，客户端运行时尚未验证。具体流程见 [Unity 客户端工程处理与编译排错](Bliss.UnityClientWorkflow.md)。实现不承诺提交隔离或外部副作用原子回滚。
+AOI、GameplayWorld 生命周期和 Timer 定向测试共 35 项通过；完整单元测试套件 54 项全部通过。服务端 `Logic` 构建通过。客户端最初的 .NET 构建因本机被忽略的 Unity `.csproj` 源文件清单过期而受阻；后续使用 Unity CLI 批处理 Editor 发现并修复 `SceneHandle` 歧义及缺失命名空间，脚本编译通过。日志仍提示许可访问令牌更新失败，客户端运行时尚未验证。具体流程见 [Unity 客户端工程处理与编译排错](../docs/agents/workflows/Bliss.UnityClientWorkflow.md)。实现不承诺提交隔离或外部副作用原子回滚。

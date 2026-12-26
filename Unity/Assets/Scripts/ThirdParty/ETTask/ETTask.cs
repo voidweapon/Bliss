@@ -7,6 +7,21 @@ using System.Runtime.ExceptionServices;
 
 namespace ET
 {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || BLISS_ETTASK_OWNER_DIAGNOSTICS
+    internal static class ETTaskOwnerDiagnostics
+    {
+        internal static void Validate(int ownerThreadId, string operation)
+        {
+            int currentThreadId = Environment.CurrentManagedThreadId;
+            if (ownerThreadId != currentThreadId)
+            {
+                throw new InvalidOperationException(
+                    $"{operation} must run on owner thread {ownerThreadId}; current thread is {currentThreadId}.");
+            }
+        }
+    }
+#endif
+
     [AsyncMethodBuilder(typeof (ETAsyncTaskMethodBuilder))]
     public class ETTask: ICriticalNotifyCompletion
     {
@@ -29,14 +44,18 @@ namespace ET
         /// </summary>
         public static ETTask Create(bool fromPool = false)
         {
+            ETTask task;
             if (!fromPool)
             {
-                return new ETTask();
+                task =  new ETTask();
             }
-            if (!queue.TryDequeue(out ETTask task))
+            else if (!queue.TryDequeue(out task))
             {
-                return new ETTask() {fromPool = true}; 
+                task = new ETTask() { fromPool = true };
             }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || BLISS_ETTASK_OWNER_DIAGNOSTICS
+            task.ownerThreadId = Environment.CurrentManagedThreadId;
+#endif
             return task;
         }
 
@@ -60,6 +79,9 @@ namespace ET
         private bool fromPool;
         private AwaiterStatus state;
         private object callback; // Action or ExceptionDispatchInfo
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || BLISS_ETTASK_OWNER_DIAGNOSTICS
+        private int ownerThreadId = Environment.CurrentManagedThreadId;
+#endif
 
         private ETTask()
         {
@@ -80,6 +102,9 @@ namespace ET
         [DebuggerHidden]
         public ETTask GetAwaiter()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || BLISS_ETTASK_OWNER_DIAGNOSTICS
+            ETTaskOwnerDiagnostics.Validate(this.ownerThreadId, "ETTask.GetAwaiter");
+#endif
             return this;
         }
 
@@ -89,6 +114,9 @@ namespace ET
             [DebuggerHidden]
             get
             {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || BLISS_ETTASK_OWNER_DIAGNOSTICS
+                ETTaskOwnerDiagnostics.Validate(this.ownerThreadId, "ETTask.IsCompleted");
+#endif
                 return this.state != AwaiterStatus.Pending;
             }
         }
@@ -96,6 +124,9 @@ namespace ET
         [DebuggerHidden]
         public void UnsafeOnCompleted(Action action)
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || BLISS_ETTASK_OWNER_DIAGNOSTICS
+            ETTaskOwnerDiagnostics.Validate(this.ownerThreadId, "ETTask.UnsafeOnCompleted");
+#endif
             if (this.state != AwaiterStatus.Pending)
             {
                 action?.Invoke();
@@ -114,6 +145,9 @@ namespace ET
         [DebuggerHidden]
         public void GetResult()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || BLISS_ETTASK_OWNER_DIAGNOSTICS
+            ETTaskOwnerDiagnostics.Validate(this.ownerThreadId, "ETTask.GetResult");
+#endif
             switch (this.state)
             {
                 case AwaiterStatus.Succeeded:
@@ -133,6 +167,9 @@ namespace ET
         [DebuggerHidden]
         public void SetResult()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || BLISS_ETTASK_OWNER_DIAGNOSTICS
+            ETTaskOwnerDiagnostics.Validate(this.ownerThreadId, "ETTask.SetResult");
+#endif
             if (this.state != AwaiterStatus.Pending)
             {
                 throw new InvalidOperationException("TaskT_TransitionToFinal_AlreadyCompleted");
@@ -149,6 +186,9 @@ namespace ET
         [DebuggerHidden]
         public void SetException(Exception e)
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || BLISS_ETTASK_OWNER_DIAGNOSTICS
+            ETTaskOwnerDiagnostics.Validate(this.ownerThreadId, "ETTask.SetException");
+#endif
             if (this.state != AwaiterStatus.Pending)
             {
                 throw new InvalidOperationException("TaskT_TransitionToFinal_AlreadyCompleted");
@@ -174,15 +214,20 @@ namespace ET
         /// </summary>
         public static ETTask<T> Create(bool fromPool = false)
         {
+            ETTask<T> task;
+            
             if (!fromPool)
             {
-                return new ETTask<T>();
+                task = new ETTask<T>();
+            }
+            else if (!queue.TryDequeue(out task))
+            {
+                task = new ETTask<T>() {fromPool = true}; 
             }
             
-            if (!queue.TryDequeue(out ETTask<T> task))
-            {
-                return new ETTask<T>() {fromPool = true}; 
-            }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || BLISS_ETTASK_OWNER_DIAGNOSTICS
+            task.ownerThreadId = Environment.CurrentManagedThreadId;
+#endif
             return task;
         }
         
@@ -207,6 +252,9 @@ namespace ET
         private AwaiterStatus state;
         private T value;
         private object callback; // Action or ExceptionDispatchInfo
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || BLISS_ETTASK_OWNER_DIAGNOSTICS
+        private int ownerThreadId = Environment.CurrentManagedThreadId;
+#endif
 
         private ETTask()
         {
@@ -227,12 +275,18 @@ namespace ET
         [DebuggerHidden]
         public ETTask<T> GetAwaiter()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || BLISS_ETTASK_OWNER_DIAGNOSTICS
+            ETTaskOwnerDiagnostics.Validate(this.ownerThreadId, "ETTask<T>.GetAwaiter");
+#endif
             return this;
         }
 
         [DebuggerHidden]
         public T GetResult()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || BLISS_ETTASK_OWNER_DIAGNOSTICS
+            ETTaskOwnerDiagnostics.Validate(this.ownerThreadId, "ETTask<T>.GetResult");
+#endif
             switch (this.state)
             {
                 case AwaiterStatus.Succeeded:
@@ -256,6 +310,9 @@ namespace ET
             [DebuggerHidden]
             get
             {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || BLISS_ETTASK_OWNER_DIAGNOSTICS
+                ETTaskOwnerDiagnostics.Validate(this.ownerThreadId, "ETTask<T>.IsCompleted");
+#endif
                 return state != AwaiterStatus.Pending;
             }
         } 
@@ -263,6 +320,9 @@ namespace ET
         [DebuggerHidden]
         public void UnsafeOnCompleted(Action action)
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || BLISS_ETTASK_OWNER_DIAGNOSTICS
+            ETTaskOwnerDiagnostics.Validate(this.ownerThreadId, "ETTask<T>.UnsafeOnCompleted");
+#endif
             if (this.state != AwaiterStatus.Pending)
             {
                 action?.Invoke();
@@ -281,6 +341,9 @@ namespace ET
         [DebuggerHidden]
         public void SetResult(T result)
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || BLISS_ETTASK_OWNER_DIAGNOSTICS
+            ETTaskOwnerDiagnostics.Validate(this.ownerThreadId, "ETTask<T>.SetResult");
+#endif
             if (this.state != AwaiterStatus.Pending)
             {
                 throw new InvalidOperationException("TaskT_TransitionToFinal_AlreadyCompleted");
@@ -298,6 +361,9 @@ namespace ET
         [DebuggerHidden]
         public void SetException(Exception e)
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || BLISS_ETTASK_OWNER_DIAGNOSTICS
+            ETTaskOwnerDiagnostics.Validate(this.ownerThreadId, "ETTask<T>.SetException");
+#endif
             if (this.state != AwaiterStatus.Pending)
             {
                 throw new InvalidOperationException("TaskT_TransitionToFinal_AlreadyCompleted");

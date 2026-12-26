@@ -4,7 +4,7 @@
 
 本文整理 #50 Root owner 调度讨论中的三种创建协调设计，供查看和收敛方案使用。它们是待讨论的候选方案，不是已批准的实现规格；文末的推荐也不自动授权代码修改。
 
-讨论边界以 [Root owner 调度交接](Bliss.RootOwnerSchedulingHandoff.md)、[Root 调度 ADR](../docs/adr/0001-root-thread-scheduling.md) 和 GitHub Issues #50–#53 为准：
+讨论边界以 [Root owner 调度交接](../docs/agents/sessions/handoffs/Bliss.RootOwnerSchedulingHandoff.md)、[Root 调度 ADR](../docs/adr/0002-root-thread-scheduling.md) 和 GitHub Issues #50–#53 为准：
 
 - **#50**：Root owner、Dedicated worker、Ready gate，以及启动、注册和初始化失败时有明确结果并清理已取得的资源。
 - **#51**：跨 owner 请求的完整 claim/cancel/late-result 协议。
@@ -260,5 +260,5 @@ int createdId = await create; // 创建结果在调用方 owner 完成
 - `Unity/Assets/Scripts/Core/World/Root.cs`：owner/context 绑定、`BeginInitialization`、`CompleteInitialization`、`FailInitialization`、子 Root owner 继承。
 - `Server/Logic/Server/RootInit_Server_Main_Invoke.cs`：配置 Root 以 per-row scheduling mode 和 initialization gate 创建。
 - `Unity/Assets/Scripts/Model/Shard/Entry.cs`：客户端 MainThread 默认创建路径。
-- `docs/adr/0001-root-thread-scheduling.md`：ETTask owner contract、owner mailbox、Ready gate 与 staged delivery。
-- `Doc/Bliss.RootOwnerSchedulingHandoff.md`：已确认方案、当前缺口及 #50 验收验证交接。
+- `docs/adr/0002-root-thread-scheduling.md`：ETTask owner contract、owner mailbox、Ready gate 与 staged delivery。
+- `docs/agents/sessions/handoffs/Bliss.RootOwnerSchedulingHandoff.md`：已确认方案、当前缺口及 #50 验收验证交接。

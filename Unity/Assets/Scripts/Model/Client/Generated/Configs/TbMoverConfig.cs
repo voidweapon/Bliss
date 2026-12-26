@@ -17,13 +17,13 @@ public partial class TbMoverConfig
 {
     private readonly System.Collections.Generic.Dictionary<int, MoverConfig> _dataMap;
     private readonly System.Collections.Generic.List<MoverConfig> _dataList;
-    
+
     public TbMoverConfig(JSONNode _buf)
     {
         int count = _buf.Count;
         _dataMap = new System.Collections.Generic.Dictionary<int, MoverConfig>(count);
         _dataList = new System.Collections.Generic.List<MoverConfig>(count);
-        
+
         foreach(JSONNode _ele in _buf.Children)
         {
             MoverConfig _v;
@@ -51,4 +51,3 @@ public partial class TbMoverConfig
 }
 
 }
-

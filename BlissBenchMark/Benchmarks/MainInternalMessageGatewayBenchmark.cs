@@ -34,21 +34,9 @@ public class MainInternalMessageGatewayBenchmark
     private const string INTERNAL_ADDRESS_READER = "ReadInternalAddress";
     private const string PAYLOAD_DESERIALIZER = "DeserializePayload";
 
-    private static readonly ConstructorInfo rootConstructor =
-        typeof(Root).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic, null,
-            new[] { typeof(int), typeof(int), typeof(ELogicSceneType), typeof(string) }, null)
-        ?? throw new InvalidOperationException("Root constructor was not found.");
     private static readonly MethodInfo registerSingleton =
         typeof(ASingleton).GetMethod("Register", BindingFlags.Instance | BindingFlags.NonPublic)
         ?? throw new InvalidOperationException("Singleton registration method was not found.");
-    private static readonly Action<Root> earlyUpdate =
-        (typeof(Root).GetMethod("EarlyUpdate", BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("Root.EarlyUpdate was not found."))
-        .CreateDelegate<Action<Root>>();
-    private static readonly Action<Root> update =
-        (typeof(Root).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("Root.Update was not found."))
-        .CreateDelegate<Action<Root>>();
 
     private readonly List<ETTask<IResponse>> pendingCalls = new();
     private Root mainRoot = null!;
@@ -68,7 +56,7 @@ public class MainInternalMessageGatewayBenchmark
     public void Initialize()
     {
         this.previousDirectory = Directory.GetCurrentDirectory();
-        this.changeToServerDirectory();
+        BenchmarkRootAccess.changeToServerDirectory();
         this.previousLogLevel = Log.LogLevel;
         Log.LogLevel = SUPPRESS_LOG_LEVEL;
         TimeInfo.Instance.Init();
@@ -98,20 +86,20 @@ public class MainInternalMessageGatewayBenchmark
         typeof(Options).GetProperty("InternalMessageForwardTimeoutMS")?.SetValue(options, RPC_TIMEOUT_MS);
         registerSingleton.Invoke(options, null);
 
-        int[] ports = getAvailableUdpPorts(3);
+        int[] ports = BenchmarkRootAccess.getAvailableUdpPorts(3);
         this.peer = new UdpNetDriver();
         this.peer.InitServer(new IPEndPoint(IPAddress.Loopback, ports[0]));
         this.peer.OnConnectionReceive += this.onPeerReceive;
         ConfigManager.Instance.Tables.TbServerProcess.DataMap.Add(REMOTE_PROCESS_ID,
             new ServerProcess(JsonDocument.Parse(
-                $$"""{"id":{{REMOTE_PROCESS_ID}},"MachineId":1,"Port":{{ports[0]}}}""").RootElement));
+                $$"""{"id":{{REMOTE_PROCESS_ID}},"MachineId":1,"Port":{{ports[0]}},"IsTest":true}""").RootElement));
 
-        this.mainRoot = (Root)rootConstructor.Invoke(new object[]
-            { MAIN_ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(MainInternalMessageGatewayBenchmark) });
+        this.mainRoot = BenchmarkRootAccess.createRoot(
+            MAIN_ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(MainInternalMessageGatewayBenchmark));
         this.addRootComponents(this.mainRoot, ports[1]);
 
-        this.callerRoot = (Root)rootConstructor.Invoke(new object[]
-            { ROOT_ID, ROOT_ZONE, ELogicSceneType.Gate, nameof(MainInternalMessageGatewayBenchmark) });
+        this.callerRoot = BenchmarkRootAccess.createRoot(
+            ROOT_ID, ROOT_ZONE, ELogicSceneType.Gate, nameof(MainInternalMessageGatewayBenchmark));
         this.callerRoot.Scene.AddComponent<TimerComponent>();
         this.callerRoot.Scene.AddComponent<ProcessInnerMessageProxy>();
         this.callerRoot.Scene.AddComponent<NetworkComponent, NetworkServerParam>(createNetworkParam(ports[2]));
@@ -214,10 +202,10 @@ public class MainInternalMessageGatewayBenchmark
     {
         TimeInfo.Instance.Update();
         this.peer.Update();
-        earlyUpdate(this.mainRoot);
-        update(this.mainRoot);
-        earlyUpdate(this.callerRoot);
-        update(this.callerRoot);
+        BenchmarkRootAccess.earlyUpdate(this.mainRoot);
+        BenchmarkRootAccess.update(this.mainRoot);
+        BenchmarkRootAccess.earlyUpdate(this.callerRoot);
+        BenchmarkRootAccess.update(this.callerRoot);
     }
 
     private void onPeerReceive(uint connectionId, SocketBufferRef buffer)
@@ -312,44 +300,5 @@ public class MainInternalMessageGatewayBenchmark
         };
     }
 
-    private void changeToServerDirectory()
-    {
-        DirectoryInfo? directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory != null && !Directory.Exists(Path.Combine(directory.FullName, "ServerRes", "Configs")))
-        {
-            directory = directory.Parent;
-        }
 
-        if (directory == null)
-        {
-            throw new DirectoryNotFoundException("ServerRes/Configs was not found.");
-        }
-
-        Directory.SetCurrentDirectory(Path.Combine(directory.FullName, "Server"));
-    }
-
-    private static int[] getAvailableUdpPorts(int count)
-    {
-        List<Socket> reservations = new(count);
-        int[] ports = new int[count];
-        try
-        {
-            for (int index = 0; index < count; index++)
-            {
-                Socket socket = new(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-                reservations.Add(socket);
-                socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-                ports[index] = ((IPEndPoint)socket.LocalEndPoint!).Port;
-            }
-
-            return ports;
-        }
-        finally
-        {
-            foreach (Socket socket in reservations)
-            {
-                socket.Dispose();
-            }
-        }
-    }
 }

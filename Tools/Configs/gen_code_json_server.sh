@@ -17,5 +17,7 @@ dotnet ${LUBAN_DLL} \
 
 
 
+python3 ${WORKSPACE}/Tools/ProjectChecks/normalize_generated.py ${OUTPUT_CODE}/csharp ${OUTPUT_DATA}/json
+
 cp -r -f ${OUTPUT_DATA}/json/  ${WORKSPACE}/ServerRes/Configs
 cp -r -f ${OUTPUT_CODE}/csharp/ ${WORKSPACE}/Server/Model/Server/Generated/Configs

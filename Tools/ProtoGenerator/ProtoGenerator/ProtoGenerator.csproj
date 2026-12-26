@@ -5,6 +5,8 @@
         <TargetFramework>net8.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
+        <!-- Scriban 6.2.1 advisories (NU1902/NU1903/NU1904) are accepted and tracked in #68; remove with the upgrade. -->
+        <NoWarn>$(NoWarn);NU1902;NU1903;NU1904</NoWarn>
     </PropertyGroup>
 
     <PropertyGroup>

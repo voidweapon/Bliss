@@ -46,8 +46,8 @@ public class RootSchedulingBenchmark
         RootManager rootManager = World.Instance.AddSingleton<RootManager>();
         for (int index = 0; index < this.RootCount; index++)
         {
-            rootManager.Create(ROOT_ID_BASE + index, ROOT_ZONE, ELogicSceneType.None, nameof(RootSchedulingBenchmark))
-                .GetAwaiter().GetResult();
+            RootSchedulingModeBenchmark.waitForCreation(rootManager.Create(
+                ROOT_ID_BASE + index, ROOT_ZONE, ELogicSceneType.None, nameof(RootSchedulingBenchmark)));
             Root root = RootSchedulingInit.LastCreatedRoot
                 ?? throw new InvalidOperationException("The Root initializer did not receive a Root.");
             Root child = root.CreateChild(CHILD_ROOT_ID, ELogicSceneType.None, nameof(RootSchedulingBenchmark));
@@ -96,10 +96,14 @@ public sealed class RootSchedulingInit : AInvokeHandler<Invoke_RootInit, ETTask>
     /// <summary>Most recently initialized benchmark Root.</summary>
     public static Root? LastCreatedRoot { get; private set; }
 
+    /// <summary>Optional benchmark setup callback that runs on the Root's owner thread.</summary>
+    public static Action<Root>? CustomInitialization { get; set; }
+
     /// <inheritdoc />
     public override async ETTask Handle(Invoke_RootInit args)
     {
         LastCreatedRoot = args.Root;
+        CustomInitialization?.Invoke(args.Root);
         await ETTask.CompletedTask;
     }
 }
@@ -160,8 +164,8 @@ public class RootInitializationGateBenchmark
         for (int index = 0; index < this.RootCount; index++)
         {
             int rootId = ROOT_ID_BASE + index;
-            rootManager.Create(rootId, ROOT_ZONE, ELogicSceneType.None, nameof(RootInitializationGateBenchmark))
-                .GetAwaiter().GetResult();
+            RootSchedulingModeBenchmark.waitForCreation(rootManager.Create(
+                rootId, ROOT_ZONE, ELogicSceneType.None, nameof(RootInitializationGateBenchmark)));
             Root root = rootManager.Get(rootId);
             root.BeginInitialization();
             if (this.AllowUpdates)

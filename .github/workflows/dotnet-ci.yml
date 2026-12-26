@@ -23,6 +23,54 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Check commit hygiene
+        run: |
+          base="${{ github.event.pull_request.base.sha || github.event.before }}"
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            echo "No base commit; skipping commit hygiene check."
+            exit 0
+          fi
+          python3 Tools/ProjectChecks/check_commit.py --base "$base"
+
+      - name: Check public API XML docs
+        run: |
+          base="${{ github.event.pull_request.base.sha || github.event.before }}"
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            echo "No base commit; skipping XML doc check."
+            exit 0
+          fi
+          python3 Tools/ProjectChecks/check_public_docs.py --base "$base"
+
+      - name: Check public API removals
+        run: |
+          base="${{ github.event.pull_request.base.sha || github.event.before }}"
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            echo "No base commit; skipping public API check."
+            exit 0
+          fi
+          extra=""
+          if [ "${{ contains(github.event.pull_request.labels.*.name, 'api-breaking') }}" = "true" ]; then
+            extra="--warn-only"
+          fi
+          python3 Tools/ProjectChecks/check_public_api.py --base "$base" $extra
+
+      - name: Check test hygiene
+        run: |
+          base="${{ github.event.pull_request.base.sha || github.event.before }}"
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            echo "No base commit; skipping test hygiene check."
+            exit 0
+          fi
+          python3 Tools/ProjectChecks/check_test_hygiene.py --base "$base"
+
+      - name: Check shared document graph (report only)
+        continue-on-error: true
+        run: python3 Tools/DocumentGraph/document_graph.py validate --root . --json
+
+      - name: Check duplication (report only)
+        continue-on-error: true
+        run: python3 Tools/ProjectChecks/check_duplication.py
+
       - name: Read Unity.Mathematics version
         id: unity-mathematics
         run: |
@@ -87,6 +135,18 @@ jobs:
         env:
           MATHEMATICS_VERSION: ${{ steps.unity-mathematics.outputs.version }}
         run: dotnet test Bliss.UnitTest/Bliss.GameplayIntegrationTest/Bliss.GameplayIntegrationTest.csproj --configuration Debug -p:UnityMathematicsPackagePath="${RUNNER_TEMP}/unity-mathematics/${MATHEMATICS_VERSION}" --logger "trx;LogFileName=gameplay-integration.trx" --results-directory "${{ runner.temp }}/test-results/gameplay-integration"
+
+      - name: Build benchmarks
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          MATHEMATICS_VERSION: ${{ steps.unity-mathematics.outputs.version }}
+        run: dotnet build BlissBenchMark/BlissBenchmark.csproj --configuration Debug -p:UnityMathematicsPackagePath="${RUNNER_TEMP}/unity-mathematics/${MATHEMATICS_VERSION}"
+
+      - name: Test benchmark harness
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          MATHEMATICS_VERSION: ${{ steps.unity-mathematics.outputs.version }}
+        run: dotnet test BlissBenchMark.Test/BlissBenchMark.Test.csproj --configuration Debug -p:UnityMathematicsPackagePath="${RUNNER_TEMP}/unity-mathematics/${MATHEMATICS_VERSION}" --logger "trx;LogFileName=benchmark-harness.trx" --results-directory "${{ runner.temp }}/test-results/benchmark-harness"
 
       - name: Check for analyzer input changes
         id: analyzer-inputs

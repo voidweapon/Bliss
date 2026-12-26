@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+repo_root="$(git rev-parse --show-toplevel)"
+cd "$repo_root"
+if [[ "${SKIP_MECHANICAL:-0}" == "1" ]]; then
+    echo "check_commit: skipped (SKIP_MECHANICAL=1)"
+    exit 0
+fi
+python3 Tools/ProjectChecks/check_commit.py --staged
+python3 Tools/ProjectChecks/check_public_docs.py --staged
+python3 Tools/ProjectChecks/check_public_api.py --staged --warn-only
+python3 Tools/ProjectChecks/check_test_hygiene.py --staged --warn-only

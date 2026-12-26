@@ -25,21 +25,9 @@ public class KinematicSimulationBenchmark
     private const float EXPECTED_DELTA = 0.05f;
     private const float UNIT_AXIS = 1f;
     private const float ZERO_AXIS = 0f;
-    private static readonly ConstructorInfo rootConstructor =
-        typeof(Root).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic, null,
-            new[] { typeof(int), typeof(int), typeof(ELogicSceneType), typeof(string) }, null)
-        ?? throw new InvalidOperationException("Root constructor was not found.");
     private static readonly MethodInfo registerSingleton =
         typeof(ASingleton).GetMethod("Register", BindingFlags.Instance | BindingFlags.NonPublic)
         ?? throw new InvalidOperationException("Singleton registration method was not found.");
-    private static readonly Action<Root> earlyUpdate =
-        (typeof(Root).GetMethod("EarlyUpdate", BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("Root.EarlyUpdate was not found."))
-        .CreateDelegate<Action<Root>>();
-    private static readonly Action<Root> update =
-        (typeof(Root).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("Root.Update was not found."))
-        .CreateDelegate<Action<Root>>();
     private static readonly FieldInfo? legacyPreviousTime =
         typeof(KinematicMoverManager).GetField("PreviousTimeStamp");
 
@@ -112,8 +100,8 @@ public class KinematicSimulationBenchmark
         this.controllers.Clear();
         this.lastMover = null;
         setServerTime(INITIAL_TIME);
-        this.root = (Root)rootConstructor.Invoke(new object[]
-            { ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(KinematicSimulationBenchmark) });
+        this.root = BenchmarkRootAccess.createRoot(
+            ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(KinematicSimulationBenchmark));
         this.root.Scene.AddComponent<TimerComponent>();
         GameplayWorld world = GameplayWorldFactory.Create(
             this.root.Scene, WORLD_ID, WORLD_INSTANCE_ID, nameof(GameplayWorld));
@@ -132,14 +120,14 @@ public class KinematicSimulationBenchmark
             this.controllers.Add(controller);
         }
 
-        earlyUpdate(this.root);
+        BenchmarkRootAccess.earlyUpdate(this.root);
         setServerTime(INITIAL_TIME + TICK_MILLISECONDS);
         legacyPreviousTime?.SetValue(this.manager, TimeInfo.Instance.ClientFrameTime() - TICK_MILLISECONDS);
     }
 
     /// <summary>Runs a due manager simulation through the production Root driver.</summary>
     [Benchmark]
-    public void Tick() => update(this.root);
+    public void Tick() => BenchmarkRootAccess.update(this.root);
 
     /// <summary>Runs a tick that unregisters a live mover from the first participant callback.</summary>
     [Benchmark]
@@ -150,7 +138,7 @@ public class KinematicSimulationBenchmark
             this.controllers[0].Manager = this.manager;
             this.controllers[0].MoverToRemove = this.lastMover;
         }
-        update(this.root);
+        BenchmarkRootAccess.update(this.root);
     }
 
     /// <summary>Releases benchmark-owned entities and singleton registries.</summary>

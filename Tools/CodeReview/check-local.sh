@@ -44,6 +44,12 @@ python3 -m unittest discover \
     -p 'test_*.py' \
     -v
 
+printf '%s\n' 'Running ProjectChecks tooling tests...'
+python3 -m unittest discover \
+    -s Tools/ProjectChecks/tests \
+    -p 'test_*.py' \
+    -v
+
 printf '%s\n' 'Building the Server solution...'
 dotnet build Server/Server.sln --configuration Debug \
     "-p:UnityMathematicsPackagePath=$unity_mathematics_path"
@@ -59,5 +65,15 @@ dotnet test Bliss.UnitTest/Bliss.UnitTest/Bliss.UnitTest.csproj \
 
 printf '%s\n' 'Running GameplayIntegration tests...'
 dotnet test Bliss.UnitTest/Bliss.GameplayIntegrationTest/Bliss.GameplayIntegrationTest.csproj \
+    --configuration Debug \
+    "-p:UnityMathematicsPackagePath=$unity_mathematics_path"
+
+printf '%s\n' 'Building benchmarks...'
+dotnet build BlissBenchMark/BlissBenchmark.csproj \
+    --configuration Debug \
+    "-p:UnityMathematicsPackagePath=$unity_mathematics_path"
+
+printf '%s\n' 'Running benchmark harness tests...'
+dotnet test BlissBenchMark.Test/BlissBenchMark.Test.csproj \
     --configuration Debug \
     "-p:UnityMathematicsPackagePath=$unity_mathematics_path"

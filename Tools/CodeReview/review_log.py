@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Record review events and render a task-level review summary."""
+"""Record review events, enforce review stop gates, and render a task-level review summary."""
 
 import argparse
 from datetime import datetime, timezone
@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -19,6 +20,8 @@ AXIS_CODES = {"Standards": "S", "Spec": "P"}
 RULINGS = {"valid", "duplicate", "not-an-issue", "deferred"}
 STATES = {"open", "fixed", "accepted", "deferred"}
 KINDS = {"substantive", "suggestion"}
+ORIGINS = {"reviewer", "implementer-probe"}
+ARTIFACTS_DIRECTORY = Path("LocalArtifacts") / "code-review"
 
 
 class ReviewLogError(Exception):
@@ -44,6 +47,22 @@ def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def default_directory():
+    repository = Path.cwd().resolve()
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            cwd=repository,
+            capture_output=True,
+            check=False,
+        )
+    except OSError:
+        return repository / ARTIFACTS_DIRECTORY
+    if result.returncode == 0:
+        repository = Path(os.fsdecode(result.stdout.strip())).resolve()
+    return repository / ARTIFACTS_DIRECTORY
+
+
 def session_paths(directory):
     root = Path(directory).expanduser().resolve()
     return root, root / LOG_FILE, root / SUMMARY_FILE
@@ -62,6 +81,133 @@ def load_session(directory):
     if not isinstance(session.get("rounds"), list) or not isinstance(session.get("findings"), dict):
         raise ReviewLogError("Review log is missing rounds or findings.")
     return root, session
+
+
+def review_yield_rows(session):
+    completed = [review for review in session["rounds"] if review["status"] == "completed"]
+    first_round_by_finding = {}
+    for review in session["rounds"]:
+        for occurrence in review["occurrences"]:
+            first_round_by_finding.setdefault(occurrence["finding_id"], review["id"])
+    yield_rows = []
+    for review in completed:
+        new_count = duplicate_count_round = probe_count = known_count = 0
+        new_finding_ids = []
+        for occurrence in review["occurrences"]:
+            origin = occurrence.get("origin", "reviewer")
+            if origin == "implementer-probe":
+                probe_count += 1
+            elif occurrence["ruling"] == "duplicate":
+                duplicate_count_round += 1
+            elif (
+                first_round_by_finding.get(occurrence["finding_id"]) == review["id"]
+                and occurrence["ruling"] == "valid"
+                and occurrence["kind"] == "substantive"
+            ):
+                new_count += 1
+                new_finding_ids.append(occurrence["finding_id"])
+            else:
+                known_count += 1
+        yield_rows.append(
+            {
+                "review": review,
+                "new": new_count,
+                "duplicate": duplicate_count_round,
+                "probe": probe_count,
+                "known": known_count,
+                "new_finding_ids": new_finding_ids,
+            }
+        )
+    return yield_rows
+
+
+def stop_gate_triggers(session):
+    """Return stop-gate violations that have not been acknowledged by a user decision."""
+    rows = review_yield_rows(session)
+    acknowledged_through = 0
+    for acknowledgement in session.get("stop_gate_acknowledgements", []):
+        acknowledged_through = max(
+            acknowledged_through,
+            int(acknowledgement.get("through_round_number", 0)),
+        )
+    eligible = [
+        row
+        for row in rows
+        if int(row["review"]["id"][1:]) > acknowledged_through
+    ]
+    triggers = []
+
+    full_rows = [row for row in rows if row["review"]["mode"] == "full"]
+    for ordinal, row in enumerate(full_rows, start=1):
+        if ordinal >= 3 and row["new"] > 0 and row in eligible:
+            triggers.append(
+                {
+                    "code": "design-convergence-third-full",
+                    "rounds": [row["review"]["id"]],
+                    "new": row["new"],
+                    "message": (
+                        "a completed full review at or after the third full review "
+                        "confirmed new valid substantive findings"
+                    ),
+                }
+            )
+
+    for previous, current in zip(eligible, eligible[1:]):
+        if previous["new"] == 0 or current["new"] == 0:
+            continue
+        previous_categories = {
+            session["findings"].get(finding_id, {}).get("category", "").strip().casefold()
+            for finding_id in previous["new_finding_ids"]
+        }
+        current_categories = {
+            session["findings"].get(finding_id, {}).get("category", "").strip().casefold()
+            for finding_id in current["new_finding_ids"]
+        }
+        common = sorted(category for category in previous_categories & current_categories if category)
+        if common:
+            triggers.append(
+                {
+                    "code": "design-convergence-same-category",
+                    "rounds": [previous["review"]["id"], current["review"]["id"]],
+                    "category": common[0],
+                    "message": (
+                        "two consecutive completed reviews both confirmed new valid "
+                        "substantive findings in the same category"
+                    ),
+                }
+            )
+
+    for previous, current in zip(eligible, eligible[1:]):
+        if previous["new"] == 0 and current["new"] == 0:
+            triggers.append(
+                {
+                    "code": "marginal-yield",
+                    "rounds": [previous["review"]["id"], current["review"]["id"]],
+                    "message": (
+                        "two consecutive completed reviews confirmed no new valid "
+                        "substantive findings"
+                    ),
+                }
+            )
+    return triggers
+
+
+def render_stop_gate(session):
+    triggers = stop_gate_triggers(session)
+    if not triggers:
+        return ["- Status: clear"]
+    lines = ["- Status: **BLOCKED** — do not start another review round."]
+    for trigger in triggers:
+        category = f", category `{trigger['category']}`" if trigger.get("category") else ""
+        lines.append(
+            f"- `{trigger['code']}` ({', '.join(trigger['rounds'])}{category}): "
+            f"{trigger['message']}."
+        )
+    lines.append(
+        "- Complete the design convergence checkpoint and obtain an explicit user "
+        "decision before continuing."
+    )
+    return lines
 
 
 def render_summary(session):
@@ -102,6 +248,20 @@ def render_summary(session):
         state: sum(1 for finding in substantive if finding["state"] == state)
         for state in ("fixed", "accepted", "deferred", "open")
     }
+    yield_rows = review_yield_rows(session)
+    trailing_zero = (
+        len(yield_rows) >= 2
+        and yield_rows[-1]["new"] == 0
+        and yield_rows[-2]["new"] == 0
+    )
+    open_ids = sorted(
+        finding_id
+        for finding_id, finding in session["findings"].items()
+        if finding["kind"] == "substantive"
+        and finding["ruling"] == "valid"
+        and finding["state"] == "open"
+    )
+
     lines.extend(
         [
             f"- Completed reviews: {len(completed)} (full {mode_counts['full']}, incremental {mode_counts['incremental']})",
@@ -113,6 +273,28 @@ def render_summary(session):
             f"deferred {state_counts['deferred']}, open {state_counts['open']})",
             "",
             "Interrupted rounds and legacy records without event timestamps are excluded from measured time; no durations are inferred.",
+            "",
+            "## Stop gate",
+            "",
+            *render_stop_gate(session),
+            "",
+            "## 边际收益",
+            "",
+            "| Round | Mode | 新增实质 | 重复 | 探针 | 已知 | 建议 |",
+            "|---|---|---:|---:|---:|---:|---|",
+            "\n".join(
+                f"| {row['review']['id']} | {row['review']['mode']} | {row['new']} | "
+                f"{row['duplicate']} | {row['probe']} | {row['known']} | "
+                f"{'建议停止' if trailing_zero and row is yield_rows[-1] else '继续'} |"
+                for row in yield_rows
+            ),
+            "",
+            (
+                "连续两轮无新增实质：建议停止派发新审查轮，先处理 open 清单。"
+                + (f" Open: {', '.join(open_ids)}。" if open_ids else "")
+                if trailing_zero
+                else "连续两轮无新增实质：未触发。"
+            ),
             "",
             "## Review rounds",
             "",
@@ -259,6 +441,7 @@ def init(arguments):
         "rounds": [],
         "findings": {},
         "next_finding": 1,
+        "stop_gate_acknowledgements": [],
     }
     save_session(root, session)
     print(f"Review log initialized: {root / LOG_FILE}")
@@ -282,6 +465,34 @@ def start_round(arguments):
     root, session = load_session(arguments.directory)
     if any(review["status"] == "active" for review in session["rounds"]):
         raise ReviewLogError("Finish or interrupt the active round before starting another.")
+    triggers = stop_gate_triggers(session)
+    user_decision = (arguments.stop_gate_user_decision or "").strip()
+    if triggers:
+        if not user_decision:
+            details = "; ".join(
+                f"{trigger['code']}: {', '.join(trigger['rounds'])}"
+                + (f" [category {trigger['category']}]" if trigger.get("category") else "")
+                for trigger in triggers
+            )
+            raise ReviewLogError(
+                f"Review stop gate is active ({details}). Complete the design convergence "
+                "checkpoint and obtain an explicit user decision before starting another "
+                "round. If the user has explicitly decided to continue, rerun start-round "
+                "with --stop-gate-user-decision '<their decision or approval reference>'."
+            )
+        session.setdefault("stop_gate_acknowledgements", []).append(
+            {
+                "recorded_at": iso_time(),
+                "through_round": session["rounds"][-1]["id"] if session["rounds"] else None,
+                "through_round_number": len(session["rounds"]),
+                "user_decision": user_decision,
+                "triggers": triggers,
+            }
+        )
+    elif user_decision:
+        raise ReviewLogError(
+            "No review stop gate is active; omit --stop-gate-user-decision."
+        )
     round_number = len(session["rounds"]) + 1
     snapshot = {}
     if arguments.snapshot:
@@ -414,6 +625,7 @@ def add_occurrence(arguments):
     if sum(1 for item in review["occurrences"] if item["report_id"] == report["id"]) >= report["finding_count"]:
         raise ReviewLogError(f"All declared findings for {report['id']} have been recorded.")
 
+    origin = getattr(arguments, "origin", "reviewer")
     existing_id = arguments.finding_id
     if existing_id and existing_id not in session["findings"]:
         raise ReviewLogError(f"Unknown stable finding ID: {existing_id}")
@@ -436,6 +648,8 @@ def add_occurrence(arguments):
             ),
             "description": arguments.item,
             "evidence": arguments.evidence or "",
+            "origin": origin,
+            "category": getattr(arguments, "category", "").strip(),
         }
     occurrence_number = 1 + sum(
         1 for item in review["occurrences"] if item["axis"] == report["axis"]
@@ -449,6 +663,7 @@ def add_occurrence(arguments):
         "finding_id": existing_id,
         "ruling": arguments.ruling,
         "kind": arguments.kind if not arguments.finding_id else session["findings"][existing_id]["kind"],
+        "origin": origin,
     }
     review["occurrences"].append(occurrence)
     save_session(root, session)
@@ -461,12 +676,14 @@ def record_discovery(arguments):
     ensure_not_paused(review)
     finding_id = f"F-{session['next_finding']:03d}"
     session["next_finding"] += 1
+    origin = getattr(arguments, "origin", "reviewer")
     session["findings"][finding_id] = {
         "kind": arguments.kind,
         "ruling": "valid",
         "state": "open",
         "description": arguments.description,
         "evidence": arguments.evidence,
+        "origin": origin,
         "discovered_at": iso_time(),
         "discovered_during": review["id"],
     }
@@ -623,6 +840,17 @@ def verify_command(arguments):
                 )
                 if abs(expected_net - review["net_seconds"]) > 0.001:
                     errors.append(f"Net review time mismatch in {review['id']}")
+    for acknowledgement in session.get("stop_gate_acknowledgements", []):
+        if not str(acknowledgement.get("user_decision", "")).strip():
+            errors.append("Stop-gate acknowledgement has no user decision.")
+        through = acknowledgement.get("through_round_number")
+        if not isinstance(through, int) or through < 0 or through > len(session["rounds"]):
+            errors.append("Stop-gate acknowledgement has invalid through_round_number.")
+        expected_round = (
+            session["rounds"][through - 1]["id"] if isinstance(through, int) and through > 0 else None
+        )
+        if acknowledgement.get("through_round") != expected_round:
+            errors.append("Stop-gate acknowledgement through_round does not match the round number.")
     _, _, summary_path = session_paths(root)
     if not summary_path.is_file() or summary_path.read_text(encoding="utf-8") != render_summary(session):
         errors.append("Generated summary is missing or stale; run render.")
@@ -635,28 +863,42 @@ def make_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
 
+    def add_directory_argument(command_parser):
+        command_parser.add_argument(
+            "--directory",
+            default=default_directory(),
+            help="review artifacts directory (default: %(default)s)",
+        )
+
     init_parser = commands.add_parser("init", help="create one task-level review log")
-    init_parser.add_argument("--directory", required=True)
+    add_directory_argument(init_parser)
     init_parser.set_defaults(handler=init)
 
-    start_parser = commands.add_parser("start-round", help="start timing a review round")
-    start_parser.add_argument("--directory", required=True)
+    start_parser = commands.add_parser(
+        "start-round",
+        help="start timing a review round (refuses while a review stop gate is active)",
+    )
+    add_directory_argument(start_parser)
     start_parser.add_argument("--mode", choices=("full", "incremental"), required=True)
     start_parser.add_argument("--snapshot", required=True)
     start_parser.add_argument("--prior-snapshot")
     start_parser.add_argument("--scope", default="")
+    start_parser.add_argument(
+        "--stop-gate-user-decision",
+        help="explicit user decision/reference required to continue after an active stop gate",
+    )
     start_parser.set_defaults(handler=start_round)
 
     for name, handler in (("pause", pause_round), ("resume", resume_round)):
         command = commands.add_parser(name, help=f"{name} review timing")
-        command.add_argument("--directory", required=True)
+        add_directory_argument(command)
         command.add_argument("--round", required=True)
         if name == "pause":
             command.add_argument("--reason", required=True)
         command.set_defaults(handler=handler)
 
     report_parser = commands.add_parser("add-report", help="archive a verbatim axis report")
-    report_parser.add_argument("--directory", required=True)
+    add_directory_argument(report_parser)
     report_parser.add_argument("--round", required=True)
     report_parser.add_argument("--axis", choices=tuple(AXIS_CODES), required=True)
     report_parser.add_argument("--reviewer", required=True)
@@ -668,14 +910,14 @@ def make_parser():
         "set-report-count",
         help="correct a declared finding count before completing a round",
     )
-    report_count_parser.add_argument("--directory", required=True)
+    add_directory_argument(report_count_parser)
     report_count_parser.add_argument("--round", required=True)
     report_count_parser.add_argument("--report", required=True)
     report_count_parser.add_argument("--finding-count", type=int, required=True)
     report_count_parser.set_defaults(handler=set_report_count)
 
     occurrence_parser = commands.add_parser("add-finding", help="register one raw report occurrence")
-    occurrence_parser.add_argument("--directory", required=True)
+    add_directory_argument(occurrence_parser)
     occurrence_parser.add_argument("--round", required=True)
     occurrence_parser.add_argument("--report", required=True)
     occurrence_parser.add_argument("--item", required=True)
@@ -683,18 +925,25 @@ def make_parser():
     occurrence_parser.add_argument("--ruling", choices=tuple(sorted(RULINGS)), default="valid")
     occurrence_parser.add_argument("--kind", choices=tuple(sorted(KINDS)), default="substantive")
     occurrence_parser.add_argument("--evidence")
+    occurrence_parser.add_argument("--origin", choices=tuple(sorted(ORIGINS)), default="reviewer")
+    occurrence_parser.add_argument(
+        "--category",
+        default="",
+        help="optional behavior/root-cause category for a new substantive finding",
+    )
     occurrence_parser.set_defaults(handler=add_occurrence)
 
     discovery_parser = commands.add_parser("discovery", help="record an implementation discovery")
-    discovery_parser.add_argument("--directory", required=True)
+    add_directory_argument(discovery_parser)
     discovery_parser.add_argument("--round", required=True)
     discovery_parser.add_argument("--description", required=True)
     discovery_parser.add_argument("--evidence", required=True)
     discovery_parser.add_argument("--kind", choices=tuple(sorted(KINDS)), default="substantive")
+    discovery_parser.add_argument("--origin", choices=tuple(sorted(ORIGINS)), default="reviewer")
     discovery_parser.set_defaults(handler=record_discovery)
 
     state_parser = commands.add_parser("set-state", help="update one stable finding's current state")
-    state_parser.add_argument("--directory", required=True)
+    add_directory_argument(state_parser)
     state_parser.add_argument("--finding-id", required=True)
     state_parser.add_argument("--state", choices=tuple(sorted(STATES)), required=True)
     state_parser.add_argument("--evidence")
@@ -702,7 +951,7 @@ def make_parser():
 
     for name, handler in (("complete-round", finish_round), ("interrupt-round", interrupt_round)):
         command = commands.add_parser(name, help=f"{name} without estimating missing times")
-        command.add_argument("--directory", required=True)
+        add_directory_argument(command)
         command.add_argument("--round", required=True)
         if name == "interrupt-round":
             command.add_argument("--reason", required=True)
@@ -710,7 +959,7 @@ def make_parser():
 
     for name, handler in (("render", render_command), ("verify", verify_command)):
         command = commands.add_parser(name, help=f"{name} the task-level review record")
-        command.add_argument("--directory", required=True)
+        add_directory_argument(command)
         command.set_defaults(handler=handler)
     return parser
 

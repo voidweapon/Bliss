@@ -17,13 +17,13 @@ public partial class TbServerScene
 {
     private readonly System.Collections.Generic.Dictionary<int, ServerScene> _dataMap;
     private readonly System.Collections.Generic.List<ServerScene> _dataList;
-    
+
     public TbServerScene(JsonElement _buf)
     {
         int count = _buf.GetArrayLength();
         _dataMap = new System.Collections.Generic.Dictionary<int, ServerScene>(count);
         _dataList = new System.Collections.Generic.List<ServerScene>(count);
-        
+
         foreach(JsonElement _ele in _buf.EnumerateArray())
         {
             ServerScene _v;
@@ -51,4 +51,3 @@ public partial class TbServerScene
 }
 
 }
-

@@ -4,9 +4,8 @@ namespace Bliss;
 
 public partial class TbServerScene
 {
-    public ServerScene LocationScene { get; private set; }
-
     public Dictionary<int, List<ServerScene>> DicZone2Gates { get; private set; }
+    public Dictionary<int, ServerScene> DicZone2LocationScene { get; private set; }
     public Dictionary<int, ServerScene> DicId2Maps { get; private set; }
     public void EndInit()
     {
@@ -17,12 +16,12 @@ public partial class TbServerScene
         
         DicZone2Gates = new Dictionary<int, List<ServerScene>>();
         DicId2Maps = new Dictionary<int, ServerScene>();
-        
+        DicZone2LocationScene = new Dictionary<int, ServerScene>();
         foreach (var sceneCfg in DataList)
         {
             if (sceneCfg.LogicSceneType == ELogicSceneType.Location)
             {
-                LocationScene = sceneCfg;
+                DicZone2LocationScene.Add(sceneCfg.Zone, sceneCfg);
             }
             else if (sceneCfg.LogicSceneType == ELogicSceneType.Gate)
             {
@@ -38,5 +37,11 @@ public partial class TbServerScene
                 DicId2Maps.Add(sceneCfg.Id, sceneCfg);
             }
         }
+    }
+    
+    public ServerScene GetLocationScene(int zone)
+    {
+        DicZone2LocationScene.TryGetValue(zone, out ServerScene scene);
+        return scene;
     }
 }

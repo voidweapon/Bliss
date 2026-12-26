@@ -97,6 +97,7 @@ crashlytics-build.properties
 /Unity/*.csproj
 /Unity/*.unityproj
 /Unity/*.sln
+/Bliss.sln
 /Unity/mono_crash.*.json
 
 #Unity/Assets
@@ -116,3 +117,13 @@ Unity/Assets/StreamingAssets.meta
 bin/
 /Tools/ProtoGenerator/Generate
 /Bliss.UnitTest/Bliss.UnitTest/TestResults
+/Bliss.UnitTest/Bliss.ServerE2ETest/TestResults
+
+# Python bytecode cache
+__pycache__/
+*.py[cod]
+# jscpd duplication report
+/Tools/ProjectChecks/duplication-report/
+
+# Local-only implementation and review artifacts
+/LocalArtifacts/

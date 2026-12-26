@@ -16,10 +16,6 @@ public class ProcessMessageEnqueueBenchmark
     private const int PROCESS_ID = 1;
     private const int SUPPRESS_LOG_LEVEL = 5;
 
-    private static readonly ConstructorInfo rootConstructor =
-        typeof(Root).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic, null,
-            new[] { typeof(int), typeof(int), typeof(ELogicSceneType), typeof(string) }, null)
-        ?? throw new InvalidOperationException("Root constructor was not found.");
     private static readonly MethodInfo registerSingleton =
         typeof(ASingleton).GetMethod("Register", BindingFlags.Instance | BindingFlags.NonPublic)
         ?? throw new InvalidOperationException("Singleton registration method was not found.");
@@ -40,8 +36,8 @@ public class ProcessMessageEnqueueBenchmark
         Log.LogLevel = SUPPRESS_LOG_LEVEL;
         this.options = new Options { Process = PROCESS_ID };
         registerSingleton.Invoke(this.options, null);
-        this.targetRoot = (Root)rootConstructor.Invoke(new object[]
-            { ROOT_ID, ROOT_ZONE, ELogicSceneType.Map, nameof(ProcessMessageEnqueueBenchmark) });
+        this.targetRoot = BenchmarkRootAccess.createRoot(
+            ROOT_ID, ROOT_ZONE, ELogicSceneType.Map, nameof(ProcessMessageEnqueueBenchmark));
         this.targetAddress = new ActorAddress(this.targetRoot.RootAddress);
         this.messageManager = new ProcessMessageManager();
         this.messageManager.Register(this.targetRoot);

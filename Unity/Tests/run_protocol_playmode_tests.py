@@ -84,19 +84,21 @@ def validate_report(path):
         raise ValueError("NUnit report contains a failed or skipped test")
 
 
-def main():
+def main(arguments=None, lock_already_held=False):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--editor", required=True, help="Path to the Unity Editor executable")
-    parser.add_argument("--timeout", type=int, default=300, help="Test timeout in seconds (default: 300)")
-    if "-h" in sys.argv[1:] or "--help" in sys.argv[1:]:
-        parser.parse_args()
+    parser.add_argument("--timeout", type=int, default=600, help="Test timeout in seconds (default: 600)")
+    arguments = sys.argv[1:] if arguments is None else arguments
+    if "-h" in arguments or "--help" in arguments:
+        parser.parse_args(arguments)
     RESULTS.mkdir(parents=True, exist_ok=True)
-    with exclusive_run():
+    lock = contextlib.nullcontext() if lock_already_held else exclusive_run()
+    with lock:
         report = RESULTS / "results.xml"
         log = RESULTS / "editor.log"
         report.unlink(missing_ok=True)
         log.unlink(missing_ok=True)
-        args = parser.parse_args()
+        args = parser.parse_args(arguments)
         if args.timeout <= 0:
             parser.error("--timeout must be positive")
         editor = Path(args.editor).expanduser().resolve(strict=True)

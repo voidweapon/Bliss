@@ -15,7 +15,7 @@ namespace Bliss
 {
 public sealed partial class ServerScene : Luban.BeanBase
 {
-    public ServerScene(JsonElement _buf) 
+    public ServerScene(JsonElement _buf)
     {
         Id = _buf.GetProperty("id").GetInt32();
         Process = _buf.GetProperty("Process").GetInt32();
@@ -24,6 +24,7 @@ public sealed partial class ServerScene : Luban.BeanBase
         Name = _buf.GetProperty("Name").GetString();
         OuterPort = _buf.GetProperty("OuterPort").GetInt32();
         RootSchedulingMode = (EServerRootSchedulingMode)_buf.GetProperty("RootSchedulingMode").GetInt32();
+        IsTest = _buf.GetProperty("IsTest").GetBoolean();
     }
 
     public static ServerScene DeserializeServerScene(JsonElement _buf)
@@ -59,7 +60,11 @@ public sealed partial class ServerScene : Luban.BeanBase
     /// Scheduling mode for this top-level Root.
     /// </summary>
     public readonly EServerRootSchedulingMode RootSchedulingMode;
-   
+    /// <summary>
+    /// 是否测试用
+    /// </summary>
+    public readonly bool IsTest;
+
     public const int __ID__ = 897692393;
     public override int GetTypeId() => __ID__;
 
@@ -77,8 +82,8 @@ public sealed partial class ServerScene : Luban.BeanBase
         + "Name:" + Name + ","
         + "OuterPort:" + OuterPort + ","
         + "RootSchedulingMode:" + RootSchedulingMode + ","
+        + "IsTest:" + IsTest + ","
         + "}";
     }
 }
 }
-

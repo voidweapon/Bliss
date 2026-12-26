@@ -16,6 +16,8 @@
 
 新增、修改或审查 C# 异常捕获、重抛、参数验证、自定义异常、异步取消及资源释放时，遵循 [.NET Exception Handling 手册](Doc/Bliss.ExceptionHandling.md)。该手册是异常处理规则的唯一详细来源；根规范只保留触发指针。
 
+参数与状态校验必须在修改对象字段或全局计数器之前完成；非法输入不得产生副作用。
+
 ## 容器字段
 
 字段类型不直接嵌套容器类型。需要多层容器时，为每一层使用名称清楚的类或结构体封装。字典字段须通过字段名或注释说明键和值分别代表什么。
@@ -34,7 +36,7 @@
 - 尽量避免闭包和 lambda。回调优先使用职责明确的具名方法、System 扩展方法和方法组；需要额外状态时，优先使用现有接口的显式状态参数或已有状态对象。
 - 不为消除单个 lambda 引入无必要的通用框架或大量包装类型。确有必要保留 lambda 或捕获时，说明原因，并审查捕获状态或绑定对象的生命周期、注销及回收行为。
 - 改写回调时保持注册顺序、注销所需的委托身份、异常传播和执行时机。方法组也可能分配委托，不能以“没有 lambda”代替分配或性能验证。
-- 性能敏感路径按 [性能敏感组件开发流程](Doc/Bliss.PerformanceSensitiveWorkflow.md) 测量；是否复用委托应依据实际调用频率、生命周期和现有模式决定。
+- 性能敏感路径按 [性能敏感组件开发流程](docs/agents/workflows/Bliss.PerformanceSensitiveWorkflow.md) 测量；是否复用委托应依据实际调用频率、生命周期和现有模式决定。
 
 ### 审查重点
 
@@ -42,4 +44,13 @@
 
 ## 性能敏感改动
 
-新增、修改或优化性能敏感的组件、算法或影响复杂度的数据结构时，遵循仓库根目录 [性能敏感组件开发流程](Doc/Bliss.PerformanceSensitiveWorkflow.md)。
+新增、修改或优化性能敏感的组件、算法或影响复杂度的数据结构时，遵循仓库根目录 [性能敏感组件开发流程](docs/agents/workflows/Bliss.PerformanceSensitiveWorkflow.md)。
+
+## 测试与基准
+
+测试工程（`Bliss.UnitTest`、`Bliss.GameplayIntegrationTest`）与基准工程（`BlissBenchMark`、`BlissBenchMark.Test`）同样适用本规范，并额外遵守 [测试与基准约定](docs/agents/workflows/Bliss.TestAndBenchmarkConventions.md)：
+
+1. Root、World、网络与配置的准备只通过该文档列出的具名入口完成；不在测试或基准方法内直接构造或反射构造 Root。
+2. 有界等待使用具名 helper，超时使用命名常量；不在 `[Test]` 方法内 `Thread.Sleep` 或裸 `SpinWait.SpinUntil`。
+3. 基准的 `[Benchmark]` 方法只执行被测工作；准备与清理留在 `[GlobalSetup]`、`[IterationSetup]` 及清理方法。
+4. 清理按创建的反序执行，测试之间不共享可变状态。

@@ -17,13 +17,13 @@ public partial class TbUnitConfig
 {
     private readonly System.Collections.Generic.Dictionary<int, UnitConfig> _dataMap;
     private readonly System.Collections.Generic.List<UnitConfig> _dataList;
-    
+
     public TbUnitConfig(JSONNode _buf)
     {
         int count = _buf.Count;
         _dataMap = new System.Collections.Generic.Dictionary<int, UnitConfig>(count);
         _dataList = new System.Collections.Generic.List<UnitConfig>(count);
-        
+
         foreach(JSONNode _ele in _buf.Children)
         {
             UnitConfig _v;
@@ -51,4 +51,3 @@ public partial class TbUnitConfig
 }
 
 }
-

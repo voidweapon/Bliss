@@ -15,7 +15,7 @@ namespace Bliss
 {
 public abstract partial class MoverStageCfg : Luban.BeanBase
 {
-    public MoverStageCfg(JsonElement _buf) 
+    public MoverStageCfg(JsonElement _buf)
     {
         TargetType = (ETargetType)_buf.GetProperty("TargetType").GetInt32();
         Duration = _buf.GetProperty("Duration").GetSingle();
@@ -32,7 +32,7 @@ public abstract partial class MoverStageCfg : Luban.BeanBase
 
     public readonly ETargetType TargetType;
     public readonly float Duration;
-   
+
 
     public virtual void ResolveRef(Tables tables)
     {
@@ -47,4 +47,3 @@ public abstract partial class MoverStageCfg : Luban.BeanBase
     }
 }
 }
-

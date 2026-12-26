@@ -31,10 +31,6 @@ public unsafe class BulletCollisionQueryBenchmark
     private const float UNIT_AXIS = 1f;
     private const float ZERO = 0f;
     private const float IDENTITY_W = 1f;
-    private static readonly ConstructorInfo rootConstructor =
-        typeof(Root).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic, null,
-            new[] { typeof(int), typeof(int), typeof(ELogicSceneType), typeof(string) }, null)
-        ?? throw new InvalidOperationException("Root constructor was not found.");
     private static readonly MethodInfo registerSingleton =
         typeof(ASingleton).GetMethod("Register", BindingFlags.Instance | BindingFlags.NonPublic)
         ?? throw new InvalidOperationException("Singleton registration method was not found.");
@@ -83,8 +79,8 @@ public unsafe class BulletCollisionQueryBenchmark
     public void Setup()
     {
         this.releaseScene();
-        this.root = (Root)rootConstructor.Invoke(new object[]
-            { ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(BulletCollisionQueryBenchmark) });
+        this.root = BenchmarkRootAccess.createRoot(
+            ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(BulletCollisionQueryBenchmark));
         PhysicalWorldComponent physicalWorld = this.root.Scene.AddComponent<PhysicalWorldComponent>();
         GameplayWorld world = GameplayWorldFactory.Create(
             this.root.Scene, WORLD_ID, WORLD_INSTANCE_ID, nameof(GameplayWorld));

@@ -1,0 +1,19 @@
+{
+  "format": [
+    "csharp"
+  ],
+  "minTokens": 50,
+  "minLines": 5,
+  "reporters": [
+    "json"
+  ],
+  "output": "Tools/ProjectChecks/duplication-report",
+  "ignore": [
+    "**/obj/**",
+    "**/bin/**",
+    "**/TestResults/**",
+    "**/BenchmarkDotNet.Artifacts/**",
+    "**/artifacts/**"
+  ],
+  "threshold": 100
+}

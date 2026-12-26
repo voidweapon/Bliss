@@ -1,0 +1,9 @@
+id: IMPL-CHECK-TEST-HYGIENE
+kind: implementation
+title: 测试卫生检查器
+sources:
+  - Tools/ProjectChecks/check_test_hygiene.py
+  - Tools/ProjectChecks/test_hygiene_allowlist.txt
+relations:
+  implements: [REQ-TEST-HYGIENE]
+  validated_by: [EVID-TEST-HYGIENE-TESTS]

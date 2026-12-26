@@ -58,7 +58,28 @@ public class GameplayWorldLifecycleTests
         _entitySystemManager = new EntitySystemManager();
         _entitySystemManager.Init();
         _entitySystemManager.Register();
-        _root = new Root(ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(GameplayWorldLifecycleTests));
+        _root = RootTestHelper.createManualRoot(ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(GameplayWorldLifecycleTests));
+    }
+
+    /// <summary>Manual fixture creation preserves caller state and binds lifecycle work to the current thread.</summary>
+    [Test]
+    public void ManualRootCreationPreservesCallerStateAndBindsOwner()
+    {
+        ILogger previousLogger = Log.Logger;
+        SynchronizationContext? previousContext = SynchronizationContext.Current;
+        Root root = RootTestHelper.createManualRoot(ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(RootTestHelper));
+        try
+        {
+            Assert.That(root.OwnerThreadId, Is.EqualTo(Environment.CurrentManagedThreadId));
+            Assert.That(root.SchedulingMode, Is.EqualTo(ERootSchedulingMode.MainThread));
+            Assert.That(root.InitializationState, Is.EqualTo(ERootInitializationState.Unmanaged));
+            Assert.That(Log.Logger, Is.SameAs(previousLogger));
+            Assert.That(SynchronizationContext.Current, Is.SameAs(previousContext));
+        }
+        finally
+        {
+            root.Dispose();
+        }
     }
 
     [Test]
@@ -623,7 +644,7 @@ public class GameplayWorldLifecycleTests
             LevelGameWorldComponent association = scene.GetComponent<LevelGameWorldComponent>();
             if (ParentDuringInitialization != null)
             {
-                scene.Parent = ParentDuringInitialization;
+                scene.SetParent(ParentDuringInitialization);
             }
 
             if (CreateNested && eventInfo.LevelConfigId == ROOT_LEVEL_CONFIG_ID)

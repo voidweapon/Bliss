@@ -15,7 +15,7 @@ namespace Bliss
 {
 public sealed partial class StraightLineMoverStageCfg : MoverStageCfg
 {
-    public StraightLineMoverStageCfg(JsonElement _buf)  : base(_buf) 
+    public StraightLineMoverStageCfg(JsonElement _buf)  : base(_buf)
     {
         Speed = _buf.GetProperty("Speed").GetSingle();
     }
@@ -26,7 +26,7 @@ public sealed partial class StraightLineMoverStageCfg : MoverStageCfg
     }
 
     public readonly float Speed;
-   
+
     public const int __ID__ = -1453858087;
     public override int GetTypeId() => __ID__;
 
@@ -45,4 +45,3 @@ public sealed partial class StraightLineMoverStageCfg : MoverStageCfg
     }
 }
 }
-

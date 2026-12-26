@@ -1,0 +1,8 @@
+id: IMPL-CI-TEST-HYGIENE
+kind: implementation
+title: CI 测试卫生检查
+sources:
+  - .github/workflows/dotnet-ci.yml
+relations:
+  implements: [REQ-TEST-HYGIENE]
+  depends_on: [IMPL-CHECK-TEST-HYGIENE]

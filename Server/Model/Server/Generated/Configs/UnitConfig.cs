@@ -15,7 +15,7 @@ namespace Bliss
 {
 public sealed partial class UnitConfig : Luban.BeanBase
 {
-    public UnitConfig(JsonElement _buf) 
+    public UnitConfig(JsonElement _buf)
     {
         Id = _buf.GetProperty("id").GetInt32();
         Name = _buf.GetProperty("Name").GetString();
@@ -36,7 +36,7 @@ public sealed partial class UnitConfig : Luban.BeanBase
     /// 模型路径
     /// </summary>
     public readonly string ModelPath;
-   
+
     public const int __ID__ = -568528378;
     public override int GetTypeId() => __ID__;
 
@@ -54,4 +54,3 @@ public sealed partial class UnitConfig : Luban.BeanBase
     }
 }
 }
-

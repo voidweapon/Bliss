@@ -27,21 +27,9 @@ public class GameplayOwnershipBenchmark
     private const long INITIAL_SMOOTHING_TIMESTAMP = 0;
     private const float ZERO_OFFSET = 0f;
     private const int EMPTY_ENTRY_COUNT = 0;
-    private static readonly ConstructorInfo rootConstructor =
-        typeof(Root).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic, null,
-            new[] { typeof(int), typeof(int), typeof(ELogicSceneType), typeof(string) }, null)
-        ?? throw new InvalidOperationException("Root constructor was not found.");
     private static readonly MethodInfo registerSingleton =
         typeof(ASingleton).GetMethod("Register", BindingFlags.Instance | BindingFlags.NonPublic)
         ?? throw new InvalidOperationException("Singleton registration method was not found.");
-    private static readonly Action<Root> earlyUpdate =
-        (typeof(Root).GetMethod("EarlyUpdate", BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("Root.EarlyUpdate was not found."))
-        .CreateDelegate<Action<Root>>();
-    private static readonly Action<Root> update =
-        (typeof(Root).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("Root.Update was not found."))
-        .CreateDelegate<Action<Root>>();
     private TypeManager typeManager = null!;
     private EntitySystemManager entitySystemManager = null!;
     private EventSystem eventSystem = null!;
@@ -95,9 +83,9 @@ public class GameplayOwnershipBenchmark
         this.createWorld();
         this.smoothingParticipants = new List<SmoothTransformComponent>();
         this.CreateParticipants();
-        earlyUpdate(this.root);
+        BenchmarkRootAccess.earlyUpdate(this.root);
         this.lastSmoothing.ViewTimeStamp = NO_UPDATES;
-        update(this.root);
+        BenchmarkRootAccess.update(this.root);
         if (this.lastSmoothing.ViewTimeStamp == NO_UPDATES)
         {
             throw new InvalidOperationException("The Root did not update the smoothing participant.");
@@ -123,7 +111,7 @@ public class GameplayOwnershipBenchmark
 
     /// <summary>Runs normal Root updates over the prepared smoothing participants.</summary>
     [Benchmark]
-    public void UpdateParticipants() => update(this.root);
+    public void UpdateParticipants() => BenchmarkRootAccess.update(this.root);
 
     /// <summary>Prepares active interpolation outside the measured World update.</summary>
     [IterationSetup(Target = nameof(UpdateActiveParticipants))]
@@ -145,7 +133,7 @@ public class GameplayOwnershipBenchmark
 
     /// <summary>Runs normal Root updates over participants performing active visual interpolation.</summary>
     [Benchmark]
-    public void UpdateActiveParticipants() => update(this.root);
+    public void UpdateActiveParticipants() => BenchmarkRootAccess.update(this.root);
 
     /// <summary>Verifies that the measured update advanced interpolation.</summary>
     [IterationCleanup(Target = nameof(UpdateActiveParticipants))]
@@ -199,8 +187,8 @@ public class GameplayOwnershipBenchmark
 
     private void createWorld()
     {
-        this.root = (Root)rootConstructor.Invoke(new object[]
-            { ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(GameplayOwnershipBenchmark) });
+        this.root = BenchmarkRootAccess.createRoot(
+            ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(GameplayOwnershipBenchmark));
         this.world = GameplayWorldFactory.Create(
             this.root.Scene, WORLD_ID, WORLD_INSTANCE_ID, nameof(GameplayWorld));
     }

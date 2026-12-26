@@ -2,6 +2,13 @@
   {
     "id": 1,
     "Name": "DemoScene",
-    "sceneId": 5
+    "sceneId": 5,
+    "IsTest": false
+  },
+  {
+    "id": 9999,
+    "Name": "DemoScene",
+    "sceneId": 10,
+    "IsTest": true
   }
 ]

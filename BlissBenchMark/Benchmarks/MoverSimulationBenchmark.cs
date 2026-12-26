@@ -26,21 +26,9 @@ public class MoverSimulationBenchmark
     private const float ZERO_AXIS = 0f;
     private const float EXPECTED_DISTANCE = 0.5f;
     private const float DISTANCE_TOLERANCE = 0.1f;
-    private static readonly ConstructorInfo rootConstructor =
-        typeof(Root).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic, null,
-            new[] { typeof(int), typeof(int), typeof(ELogicSceneType), typeof(string) }, null)
-        ?? throw new InvalidOperationException("Root constructor was not found.");
     private static readonly MethodInfo registerSingleton =
         typeof(ASingleton).GetMethod("Register", BindingFlags.Instance | BindingFlags.NonPublic)
         ?? throw new InvalidOperationException("Singleton registration method was not found.");
-    private static readonly Action<Root> earlyUpdate =
-        (typeof(Root).GetMethod("EarlyUpdate", BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("Root.EarlyUpdate was not found."))
-        .CreateDelegate<Action<Root>>();
-    private static readonly Action<Root> update =
-        (typeof(Root).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("Root.Update was not found."))
-        .CreateDelegate<Action<Root>>();
     private static readonly FieldInfo? legacyPreviousTime =
         typeof(MoverComponent).GetField("PrevUpdateTime");
 
@@ -112,8 +100,8 @@ public class MoverSimulationBenchmark
         this.components.Clear();
         this.transforms.Clear();
         setServerTime(INITIAL_TIME);
-        this.root = (Root)rootConstructor.Invoke(new object[]
-            { ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(MoverSimulationBenchmark) });
+        this.root = BenchmarkRootAccess.createRoot(
+            ROOT_ID, ROOT_ZONE, ELogicSceneType.Main, nameof(MoverSimulationBenchmark));
         this.root.Scene.AddComponent<TimerComponent>();
         GameplayWorld world = GameplayWorldFactory.Create(
             this.root.Scene, WORLD_ID, WORLD_INSTANCE_ID, nameof(GameplayWorld));
@@ -129,7 +117,7 @@ public class MoverSimulationBenchmark
             this.components.Add(component);
         }
 
-        earlyUpdate(this.root);
+        BenchmarkRootAccess.earlyUpdate(this.root);
         setServerTime(INITIAL_TIME + TICK_MILLISECONDS);
         foreach (MoverComponent component in this.components)
         {
@@ -139,7 +127,7 @@ public class MoverSimulationBenchmark
 
     /// <summary>Runs due Mover callbacks through the production Root driver.</summary>
     [Benchmark]
-    public void Tick() => update(this.root);
+    public void Tick() => BenchmarkRootAccess.update(this.root);
 
     /// <summary>Releases benchmark-owned entities and singleton registries.</summary>
     [GlobalCleanup]

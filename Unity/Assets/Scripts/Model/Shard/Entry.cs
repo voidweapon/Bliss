@@ -28,14 +28,16 @@ namespace Bliss
                 TypeManager.Instance.CreateAutoSingletonManager();
 
 #if DOTNET
-                await RootManager.Instance.Create(0, ELogicSceneType.Main, nameof(ELogicSceneType.Main),
+                Log.Info("Before RootManager Create. Current Thread ID: " + Environment.CurrentManagedThreadId);
+                await RootManager.Instance.Create(0, 0, ELogicSceneType.Main, nameof(ELogicSceneType.Main),
                     useInitializationGate: true);
+                Log.Info("After RootManager Create. Current Thread ID: " + Environment.CurrentManagedThreadId);
                 await EventSystem.Instance.Invoke<Invoke_CreateConfiguredServerRoots, ETTask>(
                     (long)ELogicSceneType.Main, new Invoke_CreateConfiguredServerRoots());
                 RootManager.Instance.TryRunIfNotStopping(
                     () => Log.Info("==============Server Init Success=============="));
 #else
-                await RootManager.Instance.Create(0, ELogicSceneType.Main, nameof(ELogicSceneType.Main));
+                await RootManager.Instance.Create(0, 0, ELogicSceneType.Main, nameof(ELogicSceneType.Main));
 #endif
             }
             catch (Exception exception)

@@ -15,7 +15,7 @@ namespace Bliss
 {
 public sealed partial class LevelConfig : Luban.BeanBase
 {
-    public LevelConfig(JSONNode _buf) 
+    public LevelConfig(JSONNode _buf)
     {
         { if(!_buf["id"].IsNumber) { throw new SerializationException(); }  Id = _buf["id"]; }
         { if(!_buf["Name"].IsString) { throw new SerializationException(); }  Name = _buf["Name"]; }
@@ -36,7 +36,7 @@ public sealed partial class LevelConfig : Luban.BeanBase
     /// 属于哪个Map
     /// </summary>
     public readonly int SceneId;
-   
+
     public const int __ID__ = -1308229690;
     public override int GetTypeId() => __ID__;
 
@@ -54,4 +54,3 @@ public sealed partial class LevelConfig : Luban.BeanBase
     }
 }
 }
-

@@ -4,7 +4,7 @@
 
 ## 启动与验证入口
 
-从 `Unity/` 开始会话时，先读取根目录 `AGENTS.md` 和 `Doc/Bliss.AgentSessionStartup.md`。客户端编译、控制台、测试及 Player 构建按 `Doc/Bliss.UnityClientWorkflow.md` 选择入口；共享源码修改还需按 `Doc/Bliss.ServerValidationWorkflow.md` 验证服务器。以上路径均相对仓库根目录。
+从 `Unity/` 开始会话时，先读取根目录 `AGENTS.md` 和 `docs/agents/workflows/Bliss.AgentSessionStartup.md`。客户端编译、控制台、测试及 Player 构建按 `docs/agents/workflows/Bliss.UnityClientWorkflow.md` 选择入口；共享源码修改还需按 `docs/agents/workflows/Bliss.ServerValidationWorkflow.md` 验证服务器。以上路径均相对仓库根目录。
 
 ## 仓库结构
 ### 1. Base 程序集
@@ -55,9 +55,6 @@
  - 内容: Unity编辑器工具脚本
  - 特点: 不可热更新，不可热重载，只在Unity编辑器中使用
 
-
 ## 共享编码规范
 
 Unity 与 Server 的新增、修改及审查代码统一遵循仓库根目录 `CODING_STANDARDS.md`，包括命名例外、注释、容器字段以及 Entity、System 与回调约定。该文档是两端共用规则的唯一来源；本文件保留 Unity 客户端结构与工作流说明。
-
-# 每次做出决定时请务必检查代码是否符合上述规范，确保代码的可读性和维护性,执行完毕后再次检测查代码是否符合上述规范

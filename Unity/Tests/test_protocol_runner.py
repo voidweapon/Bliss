@@ -50,6 +50,23 @@ class ProtocolRunnerTests(unittest.TestCase):
         with mock.patch.object(runner.subprocess, "run", side_effect=run):
             runner.main()
 
+    def test_default_timeout_is_600_seconds(self):
+        calls = []
+
+        def run(command, **kwargs):
+            calls.append((command, kwargs))
+            if "-version" in command:
+                return subprocess.CompletedProcess(command, 0, stdout="6000.3.6f1\n")
+            self.write_report()
+            (self.results / "editor.log").touch()
+            return subprocess.CompletedProcess(command, 0)
+
+        with mock.patch("sys.argv", ["runner", "--editor", str(self.editor)]), \
+                mock.patch.object(runner.subprocess, "run", side_effect=run):
+            runner.main()
+
+        self.assertEqual(calls[-1][1]["timeout"], 600)
+
     def test_missing_or_skipped_tests_are_not_success(self):
         self.results.mkdir()
         name = next(iter(runner.REQUIRED_TESTS))
@@ -93,6 +110,18 @@ class ProtocolRunnerTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 with runner.exclusive_run():
                     self.fail("A second runner acquired the lock")
+
+    def test_parent_runner_can_hold_shared_lock_for_composed_suite(self):
+        def run(command, **kwargs):
+            if "-version" in command:
+                return subprocess.CompletedProcess(command, 0, stdout="6000.3.6f1\n")
+            self.write_report()
+            (self.results / "editor.log").touch()
+            return subprocess.CompletedProcess(command, 0)
+
+        with mock.patch.object(runner.subprocess, "run", side_effect=run), \
+                mock.patch.object(runner, "exclusive_run", side_effect=AssertionError("nested lock")):
+            runner.main(lock_already_held=True)
 
     def test_occupied_port_fails_without_closing_owner_or_using_stale_report(self):
         self.results.mkdir()

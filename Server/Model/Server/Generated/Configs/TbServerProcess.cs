@@ -17,13 +17,13 @@ public partial class TbServerProcess
 {
     private readonly System.Collections.Generic.Dictionary<int, ServerProcess> _dataMap;
     private readonly System.Collections.Generic.List<ServerProcess> _dataList;
-    
+
     public TbServerProcess(JsonElement _buf)
     {
         int count = _buf.GetArrayLength();
         _dataMap = new System.Collections.Generic.Dictionary<int, ServerProcess>(count);
         _dataList = new System.Collections.Generic.List<ServerProcess>(count);
-        
+
         foreach(JsonElement _ele in _buf.EnumerateArray())
         {
             ServerProcess _v;
@@ -51,4 +51,3 @@ public partial class TbServerProcess
 }
 
 }
-

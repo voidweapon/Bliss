@@ -15,7 +15,7 @@ namespace Bliss
 {
 public sealed partial class BulletConfig : Luban.BeanBase
 {
-    public BulletConfig(JsonElement _buf) 
+    public BulletConfig(JsonElement _buf)
     {
         Id = _buf.GetProperty("id").GetInt32();
         Name = _buf.GetProperty("Name").GetString();
@@ -43,7 +43,7 @@ public sealed partial class BulletConfig : Luban.BeanBase
     /// 存活时长
     /// </summary>
     public readonly long DurationMS;
-   
+
     public const int __ID__ = 284876548;
     public override int GetTypeId() => __ID__;
 
@@ -63,4 +63,3 @@ public sealed partial class BulletConfig : Luban.BeanBase
     }
 }
 }
-

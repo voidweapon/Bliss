@@ -1,0 +1,9 @@
+# Public API breaking-change allowlist.
+# Format: <signature fragment> | <issue> | <YYYY-MM-DD>
+# Entries must be reviewed in the same pull request; expired entries fail again.
+public IEnumerator InjectionIsConsumedOnceAndCleared() | #91 | 2027-12-17
+public static void SetTestAssemblies(IReadOnlyCollection<Assembly> assemblies) | #91 | 2027-12-17
+public static Assembly[] ConsumeTestAssemblies() | #91 | 2027-12-17
+public static void ClearTestAssemblies() | #91 | 2027-12-17
+public void Start(IReadOnlyCollection<Assembly> additionalAssemblies) | #91 | 2027-12-17
+public Entity Parent { get; set; } | #86 | 2027-12-19

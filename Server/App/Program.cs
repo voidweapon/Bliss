@@ -1,5 +1,7 @@
 ﻿using System;
+using System.Runtime.InteropServices;
 using System.Threading;
+using Bliss.Id;
 using CommandLine;
 using ET;
 
@@ -25,8 +27,10 @@ namespace Bliss
                 Log.Logger = new NLogger(Options.Instance.AppName, Options.Instance.Process, 0);
                 Log.LogLevel = Options.Instance.LogLevel;
                 ETTask.ExceptionHandler += Log.Error;
-                Log.Debug($"Use Logger:{Log.Logger.GetType()}"); 
+                Log.Info($"Use Logger:{Log.Logger.GetType()}"); 
+                Log.Info($"Process:{Options.Instance.Process}"); 
 
+                IdGenerator.Instance.ConfigureProcess(Options.Instance.Process);
                 TimeInfo.Instance.Init();
                 rootManager = World.Instance.AddSingleton<RootManager>();
                 rootManager.ConfigureFatalLifecycle(ServerFatalWatchdog.Arm, ServerFatalWatchdog.CompleteCleanup);
@@ -45,25 +49,56 @@ namespace Bliss
                 rootManager.ReportFatal(exception);
             }
 
-            while (true)
+            ServerShutdownSignal shutdownSignal = new ServerShutdownSignal();
+            using PosixSignalRegistration sigterm = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context =>
             {
-                Thread.Sleep(1);
-                try
+                context.Cancel = true;
+                shutdownSignal.Request();
+            });
+            using PosixSignalRegistration sigint = PosixSignalRegistration.Create(PosixSignal.SIGINT, context =>
+            {
+                context.Cancel = true;
+                shutdownSignal.Request();
+            });
+            ConsoleCancelEventHandler cancelHandler = (sender, eventArgs) =>
+            {
+                eventArgs.Cancel = true;
+                shutdownSignal.Request();
+            };
+            Console.CancelKeyPress += cancelHandler;
+            ServerShutdownCoordinator shutdownCoordinator = new ServerShutdownCoordinator(
+                rootManager, shutdownSignal, exitCode => Environment.ExitCode = exitCode, ServerFatalWatchdog.Arm);
+            try
+            {
+                while (true)
                 {
-                    World.Instance.EarlyUpdate();
-                    World.Instance.Update();
-                    World.Instance.LateUpdate();
-                }
-                catch (Exception e)
-                {
-                    rootManager.ReportFatal(e);
-                }
+                    Thread.Sleep(1);
+                    if (shutdownCoordinator.TryCompletePendingShutdown())
+                    {
+                        return;
+                    }
 
-                if (rootManager.FatalCleanupCompleted)
-                {
-                    Environment.ExitCode = 1;
-                    return;
+                    try
+                    {
+                        World.Instance.EarlyUpdate();
+                        World.Instance.Update();
+                        World.Instance.LateUpdate();
+                    }
+                    catch (Exception e)
+                    {
+                        rootManager.ReportFatal(e);
+                    }
+
+                    if (rootManager.FatalCleanupCompleted)
+                    {
+                        Environment.ExitCode = 1;
+                        return;
+                    }
                 }
+            }
+            finally
+            {
+                Console.CancelKeyPress -= cancelHandler;
             }
         }
     }

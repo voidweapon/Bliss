@@ -17,13 +17,13 @@ public partial class TbServerMachine
 {
     private readonly System.Collections.Generic.Dictionary<int, ServerMachine> _dataMap;
     private readonly System.Collections.Generic.List<ServerMachine> _dataList;
-    
+
     public TbServerMachine(JsonElement _buf)
     {
         int count = _buf.GetArrayLength();
         _dataMap = new System.Collections.Generic.Dictionary<int, ServerMachine>(count);
         _dataList = new System.Collections.Generic.List<ServerMachine>(count);
-        
+
         foreach(JsonElement _ele in _buf.EnumerateArray())
         {
             ServerMachine _v;
@@ -51,4 +51,3 @@ public partial class TbServerMachine
 }
 
 }
-
