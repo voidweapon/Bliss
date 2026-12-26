@@ -7,9 +7,6 @@ namespace Bliss.GameplayIntegrationTest;
 [NonParallelizable]
 public sealed class RootPulseTimeTests : MoverIntegrationTestBase
 {
-    private static readonly FieldInfo idGeneratorConstructionCountField = typeof(IdGenerator).GetField(
-        "_instanceConstructionCount", BindingFlags.Static | BindingFlags.NonPublic)
-        ?? throw new InvalidOperationException("IdGenerator._instanceConstructionCount was not found.");
     private const int REALTIME_OBSERVATION_MILLISECONDS = 20;
     private const int WORLD_BLOCK_OBSERVATION_MILLISECONDS = 100;
     private const int TIMER_WAIT_MILLISECONDS = 30;
@@ -187,7 +184,6 @@ public sealed class RootPulseTimeTests : MoverIntegrationTestBase
         long liveInUpdate = 0;
         long liveServerInUpdate = 0;
         long generatedId = 0;
-        int previousIdGeneratorConstructionCount = (int)idGeneratorConstructionCountField.GetValue(null)!;
         IdGenerator generator = (IdGenerator)Activator.CreateInstance(typeof(IdGenerator), nonPublic: true)!;
 
         async ETTask Initialize(Root root)
@@ -296,7 +292,6 @@ public sealed class RootPulseTimeTests : MoverIntegrationTestBase
         finally
         {
             release.Set();
-            idGeneratorConstructionCountField.SetValue(null, previousIdGeneratorConstructionCount);
             TestRootInit.CustomInitialization = null;
             manager.Dispose();
             Log.Logger = previousLogger;
