@@ -5,8 +5,8 @@
 - Epic: #27
 - Owner: voidweapon+agent#27
 - Status: in-progress
-- Draft review: 2026-12-17 用户确认 Sprint 2 规划：#32/#34 先完成 macOS 功能路径，Windows/Ubuntu 平台证据拆到 Sprint 4；不配置 CI。2026-12-24 用户确认 Sprint 3 规划：#31 的 macOS 闭环与 #33，S2 拆为 #167–#169。
-- Milestone: Sprint 3 — Dedicated Root 调度闭环
+- Draft review: 2026-12-17 用户确认 Sprint 2 规划：#32/#34 先完成 macOS 功能路径，Windows/Ubuntu 平台证据拆到 Sprint 4；不配置 CI。2026-12-24 用户确认 Sprint 3 规划：#31 的 macOS 闭环与 #33，S2 拆为 #167–#169。2026-12-27 用户确认 Sprint 4 规划：GitHub Actions 的 Windows/Ubuntu runner 只跑 Server 测试（仅 workflow_dispatch 手动触发），Unity 跨平台验证移出 #27（见 #182）；Demo 与收口按 Sprint 4 规划。
+- Milestone: Sprint 4 — Server 平台验证与 #27 验收
 - Related ADR: `docs/adr/0002-root-thread-scheduling.md`
 - Created: 2026-12-13
 
@@ -23,7 +23,7 @@
 
 - Sprint 1 不承担完整 #32、#34 或 #31 验收，也不要求 DedicatedThread、跨平台和性能验证。
 - 不在 Sprint 1 自动生成或下载客户端资源；不实现 UI 自动操作、进图、数据库或 CI。
-- Sprint 2/4 不配置 GitHub Actions/CI；真实 Server 与 Unity 联调入口显式手动运行，平台验证由对应 follow-up 票记录实际证据。
+- Sprint 2 不配置 GitHub Actions/CI。Sprint 4 只在 GitHub Actions 的 Windows/Ubuntu runner 上执行 Server 平台验证，且仅可 `workflow_dispatch` 手动触发，不接 pull_request/push，不作为合并门禁；Unity 客户端跨平台验证不属 #27（见 #182）。
 
 ## User Stories
 
@@ -44,8 +44,8 @@
 ### 切片策略
 
 - 第一张 ticket #55（Sprint 1 tracer bullet）已完成并于 2026-12-16 关闭；Sprint 2 按依赖先完成 #32 Server E2E，再完成 #34 Unity 生产启动真实登录。
-- Sprint 2 先在 macOS Apple Silicon 验证功能主路径；#32/#34 的 Windows/Ubuntu 要求不删除，拆为 Sprint 4 的 #98（Windows：#32 与 #34）和 #99（Ubuntu：#32）。
-- Sprint 3 完成 #31 的 macOS 闭环与 #33 的双调度验证；#31 S2 剩余缺口拆为 #167–#169 并纳入 Sprint 3；Sprint 4 完成 #48/#98/#99 平台证据并逐项验收 #27。直接阻塞主流程的问题优先处理。
+- Sprint 2 先在 macOS Apple Silicon 验证功能主路径；2026-12-27 范围调整：Windows/Ubuntu 的 Unity 验证移出 #27（见 #182），Sprint 4 的 #98（Windows）与 #99（Ubuntu）只保留 #32 Server E2E。
+- Sprint 3 完成 #31 的 macOS 闭环与 #33 的双调度验证；#31 S2 剩余缺口拆为 #167–#169 并纳入 Sprint 3；Sprint 4 在 GitHub Actions 的 Windows/Ubuntu runner 上完成 #48/#98/#99 的 Server 平台证据与性能对比，并逐项验收 #27。直接阻塞主流程的问题优先处理。
 - 单张 ticket 目标为一个 agent 上下文窗口，默认 diff 目标 ≤ 300 行，具体以 ticket 确认的上限为准；若首个完整窄路径无法满足，重新讨论切片，不截断端到端行为。
 - 不按先完整实现单一底层组件的横向切法阻塞主流程。
 
@@ -58,9 +58,9 @@
 | Sprint 1 | 真实 Server 与 Unity 生产启动链登录（2026-12-16 验收通过） | #55（closed） | `python3 SpintTest/real-server-login/Sprint-1/run.py --editor "$UNITY_EDITOR"` → #55 收尾记录五份 XML 均 1/1 Passed、runner exit 0，Server 就绪及真实登录屏障日志齐全 |
 | Sprint 2 | 在 macOS Apple Silicon 完成 Server E2E 登录/进图与 Unity 生产登录（2026-12-23 验收通过） | #32 → #34 | `export UNITY_EDITOR="<项目匹配的 Editor 可执行文件>"; dotnet test Bliss.UnitTest/Bliss.ServerE2ETest/Bliss.ServerE2ETest.csproj --configuration Debug && python3 Unity/Tests/run_protocol_playmode_tests.py --editor "$UNITY_EDITOR" && python3 SpintTest/real-server-login/Sprint-2/run.py --editor "$UNITY_EDITOR"` → Server 正常/无效地图路径、协议模拟及真实登录均通过；本次验收证据见下方记录；显式手动运行，不配置 CI |
 | Sprint 3 | 完成 DedicatedThread Root 调度 macOS 闭环与双调度验证 | #50 → #51 → #52 → #53 → #167 → #168 → #169 → #33 | `export UNITY_EDITOR="<项目匹配的 Editor 可执行文件>"; dotnet test Bliss.UnitTest/Bliss.GameplayIntegrationTest/Bliss.GameplayIntegrationTest.csproj --configuration Debug --filter "FullyQualifiedName~Root" && dotnet run --configuration Release --project BlissBenchMark -- explore --filter '*RootScheduling*' && python3 SpintTest/root-scheduling/Sprint-3/run.py --editor "$UNITY_EDITOR"` → Root 定向回归、RootScheduling 基准与真实 Dedicated Server 子进程证据齐全；显式手动运行，不配置 CI |
-| Sprint 4 | 完成剩余平台证据与性能工作并逐项验收 #27 | #98（Windows：#32/#34）、#99（Ubuntu：#32）、#48 及相关票 | Windows CMD：`set "UNITY_EDITOR=C:\Program Files\Unity\Hub\Editor\6000.3.6f1\Editor\Unity.exe" && dotnet test Bliss.UnitTest/Bliss.ServerE2ETest/Bliss.ServerE2ETest.csproj --configuration Debug && py -3 Unity/Tests/run_protocol_playmode_tests.py --editor "%UNITY_EDITOR%" && py -3 SpintTest/real-server-login/Sprint-2/run.py --editor "%UNITY_EDITOR%"`；Ubuntu：`dotnet test Bliss.UnitTest/Bliss.ServerE2ETest/Bliss.ServerE2ETest.csproj --configuration Debug` → 分别记录真实平台版本、资源与运行证据；手动运行，不配置 CI |
+| Sprint 4 | 在 GitHub Actions 的 Windows/Ubuntu runner 上补齐 Server 平台证据与性能对比，并逐项验收 #27（Unity 跨平台验证移出 #27，见 #182） | #48（Windows Dedicated Root）→ #98（Windows Server E2E）→ #181（Ubuntu Dedicated Root）→ #99（Ubuntu Server E2E） | `gh workflow run sprint-4-server-platform.yml --ref <branch>` → Windows job（#48/#98）与 Ubuntu job（#181/#99）均 exit 0；每个 platform artifact 含 `summary.json`（commit、runner image/OS/arch、.NET 版本、每条命令及 exit code）、NUnit XML、本次 Server/runner 日志与 benchmark manifest；无 Unity job。详见下方「Sprint 4 规划」 |
 
-Sprint 3 的目标、ticket、依赖与 Demo 已于 2026-12-24 确认（见下方「Sprint 3 规划」）；Sprint 4 的具体 ticket 与 Demo 仍需 Sprint 4 启动前确认。Sprint 2 平台切分与 Demo 已于 2026-12-17 确认。Sprint 结束前不开始下一 Sprint 实现，未完成项手动移入下一 Sprint。
+Sprint 3 的目标、ticket、依赖与 Demo 已于 2026-12-24 确认（见下方「Sprint 3 规划」）；Sprint 4 的 ticket、依赖、Demo 与收口已于 2026-12-27 确认（见下方「Sprint 4 规划」）。Sprint 2 平台切分与 Demo 已于 2026-12-17 确认。Sprint 结束前不开始下一 Sprint 实现，未完成项手动移入下一 Sprint。
 
 ### Sprint 验收记录
 
@@ -71,6 +71,11 @@ Sprint 3 的目标、ticket、依赖与 Demo 已于 2026-12-24 确认（见下�
   - Runner 回归：#32 为 15/15，#34 Sprint 2 为 29/29。
   - 资源兼容性仍为 `unverified`；`--confirm-resource-compatibility` 只记录人工确认继续，不代表资源兼容。Windows/Ubuntu 平台验证仍留给 #98/#99；本记录不代表 #27 Epic 完成。
 
+- **Sprint 3 — 2026-12-26 验收通过（macOS 26.6.2 arm64，Unity 6000.3.6f1）**：
+  - #31 macOS 闭环 10/10 verified（#50–#53、#167–#169 交付）；#169 最终 run `20261225T185021Z-f7018eb7` exit 0：Dedicated 真实 Server E2E 5/5、EditMode 19/19、check-local 29/144/266/53、benchmark 六组合。
+  - #33 双调度业务验证：GameplayIntegration 268/268、check-local 29/144/268/53、explore `*RootScheduling*` 9 case exit 0；Formal benchmark manifest `issue33-root-modes-20261225T194832Z-74fb`（6 case）。
+  - Windows/Ubuntu 平台证据仍未验证，留 Sprint 4；本记录只验收 Sprint 3 已批准范围，不代表 #27 Epic 完成。
+
 ### Sprint 3 规划（2026-12-24 用户确认）
 
 - 目标：在 macOS Apple Silicon 完成 #31 的闭环验收，随后完成 #33 的双调度业务验证与性能基线；#48/#98/#99 的 Windows/Ubuntu 平台证据仍留 Sprint 4。
@@ -78,15 +83,39 @@ Sprint 3 的目标、ticket、依赖与 Demo 已于 2026-12-24 确认（见下�
 - #167 补脉冲/帧时间/Timer；#168 补共享可变服务与跨 Root 路径线程归属及 IdGenerator 审查；#169 补 Dedicated-only 真实 Server 子进程、Unity Editor 编译/受影响 EditMode 证据与可比基准。
 - 实施前每票仍须按 issue tracker 产出 acceptance map、预算和检查点并取得对应确认。
 
+### Sprint 4 规划（2026-12-27 用户确认）
+
+- 目标：在 GitHub Actions 的 Windows/Ubuntu runner 上完成 #48/#98/#99 的 Server 平台证据与性能对比，并逐项验收 #27；Unity 跨平台验证移出 #27，另见 #182。
+- 范围：Windows/Ubuntu 只跑 Server 相关验证；使用仅 `workflow_dispatch` 的 GitHub Actions workflow，不接 pull_request/push，不作为合并门禁。macOS Unity 验证已在 Sprint 2 完成；不宣称 Windows/Ubuntu Unity 已验证或受支持，Ubuntu Unity 不验证（Linux 不是 Unity 客户端目标系统）。
+- 顺序（WIP = 1）：#48（Windows Dedicated Root）→ #98（Windows Server E2E）→ #181（Ubuntu Dedicated Root）→ #99（Ubuntu Server E2E）→ #27 逐项验收（见下方收口）。
+- 原 #48 拆为 #48（Windows）与 #181（Ubuntu）；原 #98 的 Windows Unity 部分和原 #48 的 Unity Editor/EditMode 部分由 #182 承接，不计入 #27。
+- 性能口径：只做 #48 要求的 Windows/Ubuntu MainThread↔Dedicated 可比 benchmark；不可比时记录 `N/A`，不设阈值、不新增性能优化目标。
+- 每票实施前仍须按 issue tracker 产出 acceptance map、预算并在环境预检通过后取得确认。
+
+#### Sprint 4 Demo
+
+- 入口：仅 `workflow_dispatch` 的 `.github/workflows/sprint-4-server-platform.yml`。`gh workflow run sprint-4-server-platform.yml --ref <branch>` → Windows job（#48、#98）与 Ubuntu job（#181、#99）均 exit 0。
+- 每个 platform artifact 含 `summary.json`（commit、runner image/OS/arch、.NET 版本、每条命令及 exit code）、NUnit XML、本次 Server/runner 日志与 benchmark manifest；`summary.json` 的 commit 必须等于最终验收 commit，run URL 回帖到 #27；不跑 Unity job。
+- 成功判据：两个 platform artifact 的 summary 均为 passed，且覆盖各票验收标准；不是只看 workflow 绿色。
+
+#### Sprint 4 收口
+
+1. 启动前：补记下方 Sprint 3 验收记录；#48/#181 的 Meta 与 #98/#99 的收窄范围已写入各自 issue，并登记 #182。
+2. 逐票：按 completion gate 给每条验收写实现位置、GHA run URL、命令、结果、平台；`check-acceptance-checkboxes.sh <n>` 通过后才关闭。
+3. Sprint gate：所有 Sprint 4 票 verified、无未决 P0；在 #27 发「Sprint 4 完成门禁」评论，列最终 commit、GHA run URL（Windows/Ubuntu 两个 job）、runner image/OS、实际数值（不能只写通过）、#27 四条 Epic 验收 → 证据表；同步本 PRD 的 Sprint 验收记录并勾选 Epic Acceptance，`check-acceptance-checkboxes.sh 27` 通过。
+4. 范围例外：Windows Unity、Ubuntu Unity 的原要求标「移出 #27，另票跟踪」，不能写 verified；#27 的接受范围只有 macOS Unity + 三平台 Server。
+5. 关闭：#27 最终关闭需用户单独确认；任一验收未验证或有 blocker 则保持 open。
+
 ### 依赖
 
 - #55 不以完成 #32 为前置；依赖本机匹配的 Unity Editor、可用许可证、开发者准备的客户端资源、Server 资源和可用端口。
 - #34 仍被 #32 阻塞；#55 不改变该依赖，也不代表 #32 或 #34 完成。
-- #32 在 macOS 功能验收完成后，#34 才开始；#98 等待 #32 与 #34，#99 等待 #32。#28/#29 为 #34 的既有前置且已关闭。
-- #98/#99 只执行和记录各自平台证据，不添加 GitHub Actions/CI；当前 Epic 的平台验收通过人工显式运行完成。
-- #27 完整验收仍需 #48 及所有适用要求；主流程直接阻塞项在发现时优先解决。
+- #32 在 macOS 功能验收完成后，#34 才开始；#98 等待 #32（Windows Server E2E），#99 等待 #32（Ubuntu Server E2E）。#28/#29 为 #34 的既有前置且已关闭。
+- Sprint 4 的 Windows/Ubuntu Server 平台证据只在仅 `workflow_dispatch` 手动触发的 GitHub Actions workflow 执行，不接 pull_request/push，不作为合并门禁；Unity 客户端跨平台验证不属 #27（见 #182）。
+- #27 完整验收仍需 #48、#181、#98、#99 及所有当前适用要求（见 2026-12-27 范围更新）；主流程直接阻塞项在发现时优先解决。
 - Sprint 3 顺序：#51←#50；#52←#50、#51；#53←#51、#52；#167、#168←#53；#169←#53、#167、#168；#33←#31。
-- #31 S2 的脉冲/帧时间/Timer、共享服务与真实 Server 证据由 #167–#169 覆盖；Windows/Ubuntu 平台验证仍归 #48/#98/#99（Sprint 4）。
+- Sprint 4 顺序：#48 → #98 → #181 → #99 → #27 逐项验收（WIP = 1）。
+- #31 S2 的脉冲/帧时间/Timer、共享服务与真实 Server 证据由 #167–#169 覆盖；Windows/Ubuntu 的 Server 平台验证归 #48/#181/#98/#99（Sprint 4）；Unity 跨平台验证见 #182。
 
 ### 完成门禁
 
@@ -102,28 +131,34 @@ Sprint 3 的目标、ticket、依赖与 Demo 已于 2026-12-24 确认（见下�
 - [ ] #31、#33、#48 及相关子票的调度、失败、关停、性能与平台要求均按各自验收验证。
 - [ ] 下方原始规范中的全部适用要求及其依赖得到验证；Sprint 1 通过不等于 Epic 完成。
 
+按 2026-12-27 范围变更，以下验收按「macOS Unity + 三平台 Server」解释；Windows/Ubuntu Unity 原要求见 #182，不属于 #27。
+
 ## Out of Scope
 
 完整范围以原始规范的 Out of Scope 为准；某项推迟到后续 Sprint 不意味着从 Epic 范围删除。
+
+2026-12-27 用户确认：Windows/Ubuntu 的 Unity 客户端验证（原 #98/#48 的 Unity 部分）移出 #27，由 #182 跟踪；Ubuntu Unity 不验证。Sprint 4 的 GitHub Actions 仅作为仅 `workflow_dispatch` 手动触发的 Server 平台验证环境，不接 PR/push，也不作为合并门禁。
 
 ## Risks
 
 | 风险 | 影响 | 缓解 |
 |---|---|---|
 | 客户端资源或许可未准备 | 无法运行真实联调 | 提前确认环境，阻塞时保留诊断，不报告成功 |
-| Windows/Ubuntu 验证环境、Native 依赖或资源未准备 | Sprint 4 平台票无法取得所需证据 | 逐票记录 OS 版本、架构、依赖、资源标识和阻塞；不以其他平台证据替代 |
+| GitHub Actions 的 Windows/Ubuntu runner 无法构建或启动真实 Server，或 Native 依赖/资源未准备 | Sprint 4 Server 平台票无法取得所需证据 | 首票先做最小 smoke（build → 启动 → 就绪 → 一条 E2E → 上传 XML/日志）；逐票记录 runner image/OS/架构、依赖、资源标识和阻塞；不以其他平台证据替代 |
+| GitHub runner 是 Windows Server x64 而非桌面 Windows | 证据范围被误读 | 记录准确 runner image/OS；只写「Windows Server x64 runner 上验证通过」，不泛化为所有 Windows 环境 |
 | 真实启动链有未知阻塞 | 单票可能超出写域或默认 diff 目标 | 优先定位直接阻塞项；变更写域、切片或行数目标前重新确认 |
 | 误把窄路径当完整验收 | 遗漏失败、并发或平台要求 | 原始规范保留，后续 Sprint 逐项补证据 |
 
 ## Open Questions
 
 - [x] Sprint 3 的具体 ticket、依赖和 Demo 命令已于 2026-12-24 确认（见 Sprint 计划与 Sprint 3 规划）。
-- [ ] Sprint 4 中除 #98/#99 外的具体 ticket、依赖和 Demo 命令在 Sprint 4 启动前确认。
+- [x] Sprint 4 的 ticket、依赖、Demo 和收口步骤已于 2026-12-27 确认（见 Sprint 4 规划）。
 - [ ] #32/#34 实施前仍须按 issue tracker 准备各票 acceptance map、预算、检查点与运行环境，并取得实施切片和预算上限确认。
+- [ ] Sprint 4 各票实施前须按 issue tracker 准备 acceptance map、预算、检查点与运行环境，并取得实施切片和预算上限确认。
 
 ## Links
 
-- Tickets: #55、#28–#34、#48、#50–#53、#98、#99、#167–#169
+- Tickets: #55、#28–#34、#48、#50–#53、#98、#99、#167–#169、#181（Ubuntu Dedicated Root）、#182（Windows Unity follow-up，不属于 #27）
 - ADR: `docs/adr/0002-root-thread-scheduling.md`
 - 项目工作流：`docs/agents/large-task-workflow.md`
 
@@ -233,3 +268,12 @@ Issue #31 now scopes scheduling selection per top-level ServerScene row, using a
 
 - 本规范整合已确认的 Unity 客户端测试计划、Server 业务测试计划和 Root 调度 ADR；现状中的测试环境、调度器和后续 CI 均不能仅凭本文视为已实施。
 - 建议后续按阶段拆分可独立验收的工作，并显式记录依赖；Server E2E 不替代客户端真实联调，协议模拟测试也不替代真实 Server。
+
+## Sprint 4 scope update (2026-12-27)
+
+用户确认 Sprint 4 的范围：
+
+- Windows/Ubuntu 的平台验证只覆盖 Server，在 GitHub Actions 的 Windows/Ubuntu runner 上通过仅 `workflow_dispatch` 手动触发的平台验证工作流执行；不接 pull_request/push，不作为合并门禁。记录 runner image、OS、架构、.NET 版本、commit、命令、结果与日志 artifact。
+- Unity 客户端跨平台验证移出 #27，另由 #182 跟踪：Windows 的 PlayMode 协议模拟/真实登录、Windows 的 Unity Editor CLI 编译和受影响 EditMode 测试，以及原 User Story 5 / Testing Decisions 的 Windows EditMode 要求。Linux 不是 Unity 客户端目标系统，不验证 Ubuntu Unity。
+- #27 当前验收范围为 macOS 上的 Unity 客户端验证，加上 macOS/Windows/Ubuntu 的 Server 验证。原始规范里要求 Windows Unity 的文本保留为原始记录，不再构成 #27 当前验收；Windows Unity 不声明已验证或受支持。
+- 原 #48 拆分为 #48（Windows）与 #181（Ubuntu）；#98 收窄为 Windows Server E2E，#99 保持 Ubuntu Server E2E；#182 不计入 #27。

@@ -1,5 +1,7 @@
 # Server 业务测试环境构建计划
 
+> **2026-12-27 范围更新**：Sprint 4 的 Windows/Ubuntu Server 平台验证改由仅 `workflow_dispatch` 手动触发的 GitHub Actions workflow 执行（不接 pull_request/push，不作为合并门禁）；Unity 跨平台验证移出 #27（#182）。
+
 ## 状态与目标
 
 本计划记录已确认的方案，尚未实施。目标是使用进程内业务集成测试和真实 Server 进程端到端测试覆盖业务流程，而不局限于单元测试。
@@ -55,8 +57,8 @@
 
 ## 运行、结果与诊断
 
-- 端到端测试保持独立、显式运行，不隐式加入快速单元或进程内测试组；当前 Epic 不配置 GitHub Actions/CI。
-- macOS、Windows 和 Ubuntu 是目标验证平台，须逐个平台验证 Server 启动、Native 依赖、完整资源加载和网络行为；未实际运行的平台不得标记为已支持。#32/#34 在 Sprint 2 先完成 macOS 功能路径，Windows 与 Ubuntu 证据分别由 #98、#99 在 Sprint 4 手动运行并记录；本 Epic 不配置 GitHub Actions/CI。
+- 端到端测试保持独立、显式运行，不隐式加入快速单元或进程内测试组。Sprint 4 的 Windows/Ubuntu Server 平台验证由仅 `workflow_dispatch` 手动触发的 GitHub Actions workflow 执行（不接 pull_request/push，不作为合并门禁）；其余入口不新增 CI。
+- macOS、Windows 和 Ubuntu 是目标验证平台，须逐个平台验证 Server 启动、Native 依赖、完整资源加载和网络行为；未实际运行的平台不得标记为已支持。#32/#34 在 Sprint 2 先完成 macOS 功能路径，Windows 与 Ubuntu Server 证据分别由 #98、#99 在 Sprint 4 的 GitHub Actions runner 上执行并记录；Unity 跨平台验证已移出 #27（#182）。
 - NUnit XML、测试运行器日志和 Server 日志统一写入 `Bliss.ServerE2ETest/TestResults/`。目录加入 Git 忽略规则；使用固定文件名，每次运行清除或覆盖旧结果。启动器持续读取本次 Server 子进程的 stdout/stderr 并写入 Server 日志，验证就绪信号和重要错误可被捕获；不修改 NLog 开发配置或清理共享日志。
 - 测试失败、Server 启动/就绪失败、超时或报告缺失时返回非零，并保留本次运行的诊断日志。端口冲突须报告被占用的端口，不关闭其他进程。
 
@@ -78,7 +80,7 @@
 - **MongoDB**：待 Server 建立实际 MongoDB 连接后，按业务需要增加连接真实隔离数据库的端到端场景。
 - **多进程拓扑**：首批只启动当前单个 Server 实例；待业务部署到多个 Server 实例后，再扩展测试编排和实例间业务流程。
 - **优雅关闭**：RootScheduler 的停止与 join 随调度器实现；Server 受控关服协议、网络入口停止、会话和业务状态排空仍待后续实现。测试夹具仅清理本次启动的子进程。
-- **CI 配置（延后）**：#32、#34、#98、#99 均保持显式手动运行；本 Epic 不新增 GitHub Actions job。若后续确需自动化，另行规划并确认 CI 的资源、Native 依赖和凭据边界。
+- **CI 配置**：除 Sprint 4 的 `workflow_dispatch` Server 平台验证 workflow 外，#32、#34、#98、#99 均保持显式手动运行；该 workflow 不接 pull_request/push，不作为合并门禁。若后续确需 PR 自动化，另行规划并确认 CI 的资源、Native 依赖和凭据边界。
 
 ## S2 共享可变服务与跨 Root 路径归属分类（#168，2026-12-26，base 9616fee）
 
