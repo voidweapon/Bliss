@@ -159,7 +159,7 @@ public class RootSchedulingModeBenchmark
         }
     }
 
-    private static int waitForCreation(ETTask<int> create)
+    internal static int waitForCreation(ETTask<int> create)
     {
         if (!SpinWait.SpinUntil(() =>
             {

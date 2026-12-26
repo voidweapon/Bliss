@@ -26,16 +26,18 @@ public abstract partial class MoverIntegrationTestBase
 
     }
 
-    protected static ServerScene createServerScene(int id, int schedulingMode)
+    protected static ServerScene createServerScene(int id, int schedulingMode,
+        string sceneType = nameof(ELogicSceneType.None),
+        string name = SERVER_SCENE_SCHEDULING_TEST_SCENE_NAME, int outerPort = 0)
     {
         using JsonDocument document = JsonDocument.Parse(JsonSerializer.Serialize(new
         {
             id,
             Process = ROOT_ZONE,
             Zone = ROOT_ZONE,
-            SceneType = nameof(ELogicSceneType.None),
-            Name = SERVER_SCENE_SCHEDULING_TEST_SCENE_NAME,
-            OuterPort = 0,
+            SceneType = sceneType,
+            Name = name,
+            OuterPort = outerPort,
             RootSchedulingMode = schedulingMode,
             IsTest = true,
         }));

@@ -37,3 +37,7 @@ Correctness, isolation, lifecycle, and failure behavior require repeatable tests
 ### #169 evidence pointer
 
 The macOS Dedicated-only real-process, Unity Editor/EditMode and comparable benchmark acceptance record is in [Bliss.ServerTestEnvironmentPlan.md §S3](../plans/Bliss.ServerTestEnvironmentPlan.md). It records the Process 9999 test-only configuration evidence and the limits (initialization-stage fatal only; owned-port path has a known cleanup NRE); it adds no scheduling design decision or default configuration change.
+
+### #33 evidence pointer
+
+The MainThread/DedicatedThread cross-Root Gate login-token and owner-thread business test, the repaired legacy RootSchedulingBenchmark wait, and the comparable benchmark record are in [Bliss.ServerTestEnvironmentPlan.md §S3](../plans/Bliss.ServerTestEnvironmentPlan.md) and #33. They add no scheduling design decision or default configuration change.

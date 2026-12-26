@@ -46,8 +46,8 @@ public class RootSchedulingBenchmark
         RootManager rootManager = World.Instance.AddSingleton<RootManager>();
         for (int index = 0; index < this.RootCount; index++)
         {
-            rootManager.Create(ROOT_ID_BASE + index, ROOT_ZONE, ELogicSceneType.None, nameof(RootSchedulingBenchmark))
-                .GetAwaiter().GetResult();
+            RootSchedulingModeBenchmark.waitForCreation(rootManager.Create(
+                ROOT_ID_BASE + index, ROOT_ZONE, ELogicSceneType.None, nameof(RootSchedulingBenchmark)));
             Root root = RootSchedulingInit.LastCreatedRoot
                 ?? throw new InvalidOperationException("The Root initializer did not receive a Root.");
             Root child = root.CreateChild(CHILD_ROOT_ID, ELogicSceneType.None, nameof(RootSchedulingBenchmark));
@@ -164,8 +164,8 @@ public class RootInitializationGateBenchmark
         for (int index = 0; index < this.RootCount; index++)
         {
             int rootId = ROOT_ID_BASE + index;
-            rootManager.Create(rootId, ROOT_ZONE, ELogicSceneType.None, nameof(RootInitializationGateBenchmark))
-                .GetAwaiter().GetResult();
+            RootSchedulingModeBenchmark.waitForCreation(rootManager.Create(
+                rootId, ROOT_ZONE, ELogicSceneType.None, nameof(RootInitializationGateBenchmark)));
             Root root = rootManager.Get(rootId);
             root.BeginInitialization();
             if (this.AllowUpdates)
