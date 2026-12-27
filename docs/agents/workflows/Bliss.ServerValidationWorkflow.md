@@ -97,17 +97,22 @@ dotnet build ... --disable-build-servers -p:UseSharedCompilation=false
 
 仍失败就停止并报告，不改权限、不删除文件、不自动终止其它构建进程。若只是清理陈旧构建服务状态，可在确认没有其他构建在运行时再执行 `dotnet build-server shutdown`。
 
-## Sprint 4 Windows Server 平台验证（#48）
+## Sprint 4 Windows Server 平台验证（#48/#98）
 
-`.github/workflows/sprint-4-server-platform.yml` 是 Windows Server-only 的平台验收入口。触发只允许 `workflow_dispatch` 与 feature branch `test/48-windows-dedicated-root` 的临时 push；不接 pull_request，也不接 main/集成分支 push。默认分支 `main` 不在本票修改。
+`.github/workflows/sprint-4-server-platform.yml` 是 Windows Server-only 的平台验收入口。触发允许 `workflow_dispatch` 与各平台票自己的 feature branch 临时 push（#48：`test/48-windows-dedicated-root`；#98：`test/98-windows-server-e2e`）；不接 pull_request，也不接 main/集成分支 push。默认分支 `main` 不在本票修改。`workflow_dispatch` 只运行 #98 的 `windows-server-e2e` job；#48 的 `windows-server` job 只在 push 到 `test/48-windows-dedicated-root` 时运行。
 
-手动触发（workflow 已位于默认分支时）或在 feature branch push 后，runner 执行：
+手动触发（workflow 已位于默认分支时）或对应 feature branch push 后：
 
 ```text
+# #48：Process 9999 / Dedicated 平台证据
 python SpintTest/server-platform/Sprint-4/run.py --platform windows --configuration Debug
+# #98：默认 Process 1 的 #32 Server E2E 平台证据
+python SpintTest/server-platform/Sprint-4/server_e2e.py --configuration Debug
 ```
 
-workflow 在运行证据入口前先执行 `SpintTest/server-platform/Sprint-4` 与 `Bliss.UnitTest/Bliss.ServerE2ETest` 的 Python 自测（`python -m unittest discover -s ... -p "test_*.py"`）。runner 在 GitHub-hosted Windows Server x64 上依次做：Luban 配置再生成（只接受已评审的换行基线并 restore）、Server 构建、analyzer/unit/GameplayIntegration 定向测试（TRX）、Process 9999 的真实 Server E2E（3 个真实进程用例与 2 个 in-process readiness helper 分开计数）、stop（先见 `Server Init Success`，再发 Windows `CTRL_BREAK_EVENT`，外部 signal→exit 须 ≤5000ms、exit 0）、fatal（先断言独占 UDP 绑定，再验证 `SocketException (10048)`、无 Ready、exit≠0）和 MainThread/Dedicated benchmark。结果写到 `LocalArtifacts/server-platform-sprint4/<UTC>-<nonce>/summary.json`、`summary.md`、NUnit/TRX 与日志，并由 workflow 上传 artifact。Windows 结果不能由 macOS/Ubuntu 结果替代。
+#98 的 `windows-server-e2e` job 在运行证据入口前先执行 `SpintTest/server-platform/Sprint-4` 与 `Bliss.UnitTest/Bliss.ServerE2ETest` 的 Python 自测（`python -m unittest discover -s ... -p "test_*.py"`），并把两套自测日志保存到 artifact 的 `self-tests/` 下；Windows 上期望分别为 25 tests OK 与 21 tests OK（skipped=2，两个 POSIX-only signal 用例被 skip）。#48 的 `windows-server` job 保留既有自测步骤（输出在 job 控制台）。#48 runner 在 GitHub-hosted Windows Server x64 上依次做：Luban 配置再生成（只接受已评审的换行基线并 restore）、Server 构建、analyzer/unit/GameplayIntegration 定向测试（TRX）、Process 9999 的真实 Server E2E（3 个真实进程用例与 2 个 in-process readiness helper 分开计数）、stop（先见 `Server Init Success`，再发 Windows `CTRL_BREAK_EVENT`，外部 signal→exit 须 ≤5000ms、exit 0）、fatal（先断言独占 UDP 绑定，再验证 `SocketException (10048)`、无 Ready、exit≠0）和 MainThread/Dedicated benchmark。结果写到 `LocalArtifacts/server-platform-sprint4/<UTC>-<nonce>/summary.json`、`summary.md`、NUnit/TRX 与日志，并由 workflow 上传 artifact。Windows 结果不能由 macOS/Ubuntu 结果替代。
+
+#98 的 `server_e2e.py` 不传 process/zone/valid-map 参数，直接运行现有 `Bliss.UnitTest/Bliss.ServerE2ETest/run.py` 的默认 Process 1 / zone 1 / valid map 5 契约；wrapper 校验 NUnit 5/5（3 real + 2 in-process readiness）、`environment.json`（`server_process_id=1`、`run_status=passed`、`capture_status=complete`、`build_configuration` 一致）、生命周期（唯一 `server_started` + `readiness_succeeded`）、`server.log` 的就绪行与 `Process:1`，输出写到 `LocalArtifacts/server-platform-sprint4/<UTC>-server-e2e-<nonce>/`。workflow 上传 artifact `sprint4-windows-e2e-<run_id>-<run_attempt>`（含 evidence、两套自测日志与 summary）。#98 workflow 不在默认分支，`workflow_dispatch` 仅做静态触发核对，证据运行来自 feature branch push；Windows 结果不能由 macOS/Ubuntu 结果替代。
 
 ## 测试节奏
 
@@ -135,7 +140,7 @@ bash Tools/CodeReview/check-local.sh
 
 ## 真实进程与端到端边界
 
-独立 `Bliss.ServerE2ETest` 通过 `python3 Bliss.UnitTest/Bliss.ServerE2ETest/run.py --configuration Debug` 显式运行：入口先构建 `Server/Server.sln`，再以本次构建的 Process 1 Server 执行 NUnit 组并校验报告和证据。结果写入新的 `Bliss.UnitTest/Bliss.ServerE2ETest/TestResults/` 子目录；当前 Sprint 的 Server E2E 验收平台为 macOS Apple Silicon。GameplayIntegration 是进程内测试，不能替代真实进程启动、网络业务或进程退出码验证。
+独立 `Bliss.ServerE2ETest` 通过 `python3 Bliss.UnitTest/Bliss.ServerE2ETest/run.py --configuration Debug` 显式运行：入口先构建 `Server/Server.sln`，再以本次构建的 Process 1 Server 执行 NUnit 组并校验报告和证据。结果写入新的 `Bliss.UnitTest/Bliss.ServerE2ETest/TestResults/` 子目录；Server E2E 的已验收平台为 macOS Apple Silicon；Windows Server x64 由 #98 验收（见上节）。GameplayIntegration 是进程内测试，不能替代真实进程启动、网络业务或进程退出码验证。
 
 Process 9999 / Dedicated-only 的 Sprint-3 入口为：
 `python3 SpintTest/root-scheduling/Sprint-3/run.py --editor "$UNITY_EDITOR"`（默认 Debug 构建）。它验证现有 Process 9999 的 5 个测试 Root 全为 `DedicatedThread` 且 Process 1 默认行仍为 `MainThread`（不改配置），调用 `Bliss.ServerE2ETest/run.py` 的真实子进程组（`--process-id 9999 --zone 9999 --valid-map-id 10` 仅是测试参数；默认仍是 Process 1），并另做 owned-port Dedicated Root 初始化 fatal、SIGTERM 有界 stop、Unity Editor 编译、完整 EditMode 及同 workload 的 MainThread/DedicatedThread 基准。输出在新建的 `LocalArtifacts/root-scheduling-sprint3/<UTC-nonce>/`，benchmark manifest 在 `BlissBenchMark/artifacts/<run-id>/`；任一阶段失败、超时、报告缺失/过期或 manifest 不完整均非零退出。该入口不改变生产默认行、不启用自动配置切换、不覆盖 Windows/Ubuntu 或 CI。
