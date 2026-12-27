@@ -127,7 +127,7 @@ def _artifact_name(github: dict):
 
 
 def _evidence_paths(run_directory: Path) -> list[str]:
-    return sorted(str(path.relative_to(run_directory)) for path in run_directory.rglob("*")
+    return sorted(path.relative_to(run_directory).as_posix() for path in run_directory.rglob("*")
                   if path.is_file())
 
 
@@ -135,7 +135,7 @@ def _self_test_logs() -> list[str]:
     if not SELF_TEST_DIRECTORY.is_dir():
         return []
     parent = SELF_TEST_DIRECTORY.parent
-    return sorted(str(path.relative_to(parent)) for path in SELF_TEST_DIRECTORY.glob("*.log"))
+    return sorted(path.relative_to(parent).as_posix() for path in SELF_TEST_DIRECTORY.glob("*.log"))
 
 
 def _write_summary_markdown(path: Path, evidence: dict) -> None:
