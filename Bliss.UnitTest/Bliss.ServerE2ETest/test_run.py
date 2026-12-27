@@ -340,6 +340,46 @@ class ServerE2ERunnerTests(unittest.TestCase):
         self.assertEqual(killpg.call_args_list,
                          [mock.call(42, run.signal.SIGTERM), mock.call(42, run.signal.SIGKILL)])
 
+    def test_windows_cancellation_and_timeout_stop_owned_children(self):
+        for error, exit_code, diagnostic in (
+            (KeyboardInterrupt(), 130, "interrupted"),
+            (subprocess.TimeoutExpired(["dotnet", "test"], 300), 1, "timed out"),
+        ):
+            process = mock.Mock(pid=42, **{"wait.side_effect": [error, 0]})
+            with self.subTest(error=error), mock.patch.object(run.os, "name", "nt"), \
+                    mock.patch.object(run.subprocess, "Popen", return_value=process), \
+                    mock.patch.object(run.subprocess, "run") as taskkill, \
+                    mock.patch.object(run, "run_e2e", side_effect=lambda *args, **kwargs: run._run_command(
+                        ["dotnet", "test"], self.directory, "dotnet_test", {}, timeout=300
+                    )), mock.patch.object(run.sys, "stderr"):
+                self.assertEqual(run.main([]), exit_code)
+                self.assertEqual(taskkill.call_args_list, [mock.call(
+                    ["taskkill", "/PID", "42", "/T", "/F"],
+                    capture_output=True, text=True, check=False, timeout=15)])
+                self.assertIn(diagnostic, (self.directory / "runner.log").read_text())
+
+    def test_windows_cleanup_targets_only_owned_pid_tree_after_leader_exits(self):
+        process = mock.Mock(pid=42, poll=mock.Mock(return_value=1))
+        with mock.patch.object(run.os, "name", "nt"), \
+                mock.patch.object(run.subprocess, "run") as taskkill:
+            run._stop_process_tree(process)
+        self.assertEqual(taskkill.call_args_list, [mock.call(
+            ["taskkill", "/PID", "42", "/T", "/F"],
+            capture_output=True, text=True, check=False, timeout=15)])
+        process.wait.assert_called_once_with(timeout=run.PROCESS_CLEANUP_TIMEOUT_SECONDS)
+
+    def test_windows_cleanup_falls_back_to_kill_when_wait_times_out(self):
+        process = mock.Mock(pid=42, **{"wait.side_effect": [
+            subprocess.TimeoutExpired(["taskkill"], 10), 0]})
+        with mock.patch.object(run.os, "name", "nt"), \
+                mock.patch.object(run.subprocess, "run") as taskkill:
+            run._stop_process_tree(process)
+        taskkill.assert_called_once()
+        process.kill.assert_called_once_with()
+        self.assertEqual(process.wait.call_args_list, [
+            mock.call(timeout=run.PROCESS_CLEANUP_TIMEOUT_SECONDS),
+            mock.call(timeout=run.PROCESS_FORCE_KILL_WAIT_SECONDS)])
+
 
 if __name__ == "__main__":
     unittest.main()
