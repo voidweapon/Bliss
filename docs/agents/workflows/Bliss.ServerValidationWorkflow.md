@@ -107,7 +107,7 @@ dotnet build ... --disable-build-servers -p:UseSharedCompilation=false
 python SpintTest/server-platform/Sprint-4/run.py --platform windows --configuration Debug
 ```
 
-runner 在 GitHub-hosted Windows Server x64 上依次做：Luban 配置再生成（只接受已评审的换行基线并 restore）、Server 构建、analyzer/unit/GameplayIntegration 定向测试（TRX）、Process 9999 的真实 Server E2E（3 个真实进程用例与 2 个 in-process readiness helper 分开计数）、stop（先见 `Server Init Success`，再发 Windows `CTRL_BREAK_EVENT`，外部 signal→exit 须 ≤5000ms、exit 0）、fatal（先断言独占 UDP 绑定，再验证 `SocketException (10048)`、无 Ready、exit≠0）和 MainThread/Dedicated benchmark。结果写到 `LocalArtifacts/server-platform-sprint4/<UTC>-<nonce>/summary.json`、`summary.md`、NUnit/TRX 与日志，并由 workflow 上传 artifact。Windows 结果不能由 macOS/Ubuntu 结果替代。
+workflow 在运行证据入口前先执行 `SpintTest/server-platform/Sprint-4` 与 `Bliss.UnitTest/Bliss.ServerE2ETest` 的 Python 自测（`python -m unittest discover -s ... -p "test_*.py"`）。runner 在 GitHub-hosted Windows Server x64 上依次做：Luban 配置再生成（只接受已评审的换行基线并 restore）、Server 构建、analyzer/unit/GameplayIntegration 定向测试（TRX）、Process 9999 的真实 Server E2E（3 个真实进程用例与 2 个 in-process readiness helper 分开计数）、stop（先见 `Server Init Success`，再发 Windows `CTRL_BREAK_EVENT`，外部 signal→exit 须 ≤5000ms、exit 0）、fatal（先断言独占 UDP 绑定，再验证 `SocketException (10048)`、无 Ready、exit≠0）和 MainThread/Dedicated benchmark。结果写到 `LocalArtifacts/server-platform-sprint4/<UTC>-<nonce>/summary.json`、`summary.md`、NUnit/TRX 与日志，并由 workflow 上传 artifact。Windows 结果不能由 macOS/Ubuntu 结果替代。
 
 ## 测试节奏
 

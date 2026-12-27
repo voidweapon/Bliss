@@ -256,6 +256,18 @@ def prepare_unity_mathematics() -> dict:
             "local_exclude": exclude}
 
 
+def _github_context() -> dict:
+    context = {name: os.environ.get(name) for name in (
+        "GITHUB_SHA", "GITHUB_REF", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_JOB",
+        "GITHUB_WORKFLOW", "GITHUB_EVENT_NAME", "GITHUB_REPOSITORY", "GITHUB_SERVER_URL")}
+    server = context.get("GITHUB_SERVER_URL")
+    repository = context.get("GITHUB_REPOSITORY")
+    run_id = context.get("GITHUB_RUN_ID")
+    if server and repository and run_id:
+        context["run_url"] = f"{server}/{repository}/actions/runs/{run_id}"
+    return context
+
+
 def capture_environment(prepared: dict) -> dict:
     head = _safe_output(["git", "rev-parse", "HEAD"])
     provided = os.environ.get("GITHUB_SHA")
@@ -269,13 +281,14 @@ def capture_environment(prepared: dict) -> dict:
         "cpu": os.environ.get("PROCESSOR_IDENTIFIER") or platform.processor() or platform.machine(),
         "python": sys.version.split()[0],
         "dotnet_sdk": _safe_output(["dotnet", "--version"]),
+        "dotnet_sdks": _safe_output(["dotnet", "--list-sdks"]),
+        "dotnet_runtimes": _safe_output(["dotnet", "--list-runtimes"]),
+        "dotnet_path": shutil.which("dotnet"),
         "git_head": head,
         "git_branch": _safe_output(["git", "rev-parse", "--abbrev-ref", "HEAD"]),
         "git_status": _safe_output(["git", "status", "--porcelain=v1", "--untracked-files=all"]),
         "core_autocrlf": _safe_output(["git", "config", "--get", "core.autocrlf"]),
-        "github": {name: os.environ.get(name) for name in (
-            "GITHUB_SHA", "GITHUB_REF", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_JOB",
-            "GITHUB_WORKFLOW", "GITHUB_EVENT_NAME", "GITHUB_REPOSITORY", "GITHUB_SERVER_URL")},
+        "github": _github_context(),
         "runner": {name: os.environ.get(name) for name in (
             "ImageOS", "ImageVersion", "RUNNER_ARCH", "RUNNER_OS", "RUNNER_NAME")},
         "unity_mathematics": prepared,
@@ -412,6 +425,8 @@ def parse_trx_report(path: Path) -> dict:
     identities = [item.get("testId") for item in results]
     if any(not name for name in names) or any(not identity for identity in identities):
         raise RunnerError(f"TRX report has a result without a test name or test id: {path}")
+    if len(set(identities)) != len(identities):
+        raise RunnerError(f"TRX report has duplicate test ids: {path}")
     outcomes = [item.get("outcome") for item in results]
     if any(outcome != "Passed" for outcome in outcomes):
         raise RunnerError(f"TRX report contains a non-passing result: {path}")
@@ -425,10 +440,11 @@ def parse_trx_report(path: Path) -> dict:
 
 
 def _run_dotnet_tests(name: str, project: str, arguments: list[str], run_directory: Path,
-                      timeout: int, mathematics_path: str | None) -> dict:
+                      timeout: int, mathematics_path: str | None,
+                      configuration: str = "Debug") -> dict:
     stage_directory = run_directory / name
     stage_directory.mkdir(parents=True, exist_ok=True)
-    command = ["dotnet", "test", str(ROOT / project), "--configuration", "Debug"]
+    command = ["dotnet", "test", str(ROOT / project), "--configuration", configuration]
     if mathematics_path:
         command.append(f"-p:UnityMathematicsPackagePath={mathematics_path}")
     command += arguments
@@ -479,13 +495,13 @@ def _start_server(log_path: Path) -> subprocess.Popen:
         handle.close()
 
 
-def run_e2e_stage(run_directory: Path) -> dict:
+def run_e2e_stage(run_directory: Path, configuration: str = "Debug") -> dict:
     stage_directory = run_directory / "server-e2e"
-    configuration = SPRINT3.validate_configuration()
+    dedicated = SPRINT3.validate_configuration()
     started_ns = time.time_ns()
-    command = [sys.executable, str(SERVER_E2E_RUNNER), "--configuration", "Debug",
-               "--process-id", str(DEDICATED_PROCESS_ID), "--zone", str(configuration.zone),
-               "--valid-map-id", str(configuration.valid_map_id),
+    command = [sys.executable, str(SERVER_E2E_RUNNER), "--configuration", configuration,
+               "--process-id", str(DEDICATED_PROCESS_ID), "--zone", str(dedicated.zone),
+               "--valid-map-id", str(dedicated.valid_map_id),
                "--output-directory", str(stage_directory)]
     # Do not create stage_directory here: the E2E runner creates it and rejects an existing path.
     log = run_directory / "server-e2e-console.log"
@@ -494,12 +510,18 @@ def run_e2e_stage(run_directory: Path) -> dict:
         raise RunnerError(f"Server E2E exited {result['exit_code']}; see {stage_directory}")
     report = SPRINT3.parse_nunit_report(stage_directory / "results.xml")
     names = report["test_names"]
-    real = [name for name in names if name.startswith(SERVER_E2E_REAL_TEST_PREFIX)]
-    readiness = [name for name in names if name.startswith(SERVER_E2E_READINESS_TEST_PREFIX)]
+    expected = set(SERVER_E2E.EXPECTED_TESTS)
+    if set(names) != expected:
+        raise RunnerError(
+            f"Server E2E test names differ from EXPECTED_TESTS: got={sorted(names)!r}, "
+            f"expected={sorted(expected)!r}")
+    real = [name for name in sorted(expected) if name.startswith(SERVER_E2E_REAL_TEST_PREFIX)]
+    readiness = [name for name in sorted(expected)
+                 if name.startswith(SERVER_E2E_READINESS_TEST_PREFIX)]
     if len(real) != 3 or len(readiness) != 2:
         raise RunnerError(f"Unexpected Server E2E test split: real={real!r}, readiness={readiness!r}")
     log_text = (stage_directory / "server.log").read_text(encoding="utf-8", errors="replace")
-    ready_index = _validate_dedicated_text(log_text, configuration)
+    ready_index = _validate_dedicated_text(log_text, dedicated)
     return {"exit_code": 0, "duration_ms": result["duration_ms"], "log": str(log),
             "nunit": report["path"], "counts": {"total": report["total"], "passed": report["passed"]},
             "real_process_test_names": real, "in_process_readiness_test_names": readiness,
@@ -650,6 +672,8 @@ def _benchmark_expected_context() -> dict:
         "architecture": _architecture_for_manifest(),
         "processor_count": os.cpu_count(),
         "cpu": os.environ.get("PROCESSOR_IDENTIFIER") or platform.processor() or platform.machine(),
+        "worktree_status": _safe_output(
+            ["git", "status", "--porcelain=v1", "--untracked-files=all"]),
     }
 
 
@@ -696,13 +720,17 @@ def run_benchmark_stage(run_directory: Path, mathematics_path: str) -> dict:
         host_mismatches["processorCount"] = [environment.get("processorCount"), expected["processor_count"]]
     if environment.get("cpu") != expected["cpu"]:
         host_mismatches["cpu"] = [environment.get("cpu"), expected["cpu"]]
+    worktree_evidence = {"worktree_clean": expected["worktree_clean"],
+                         "worktree_diff_hash": expected["worktree_diff_hash"],
+                         "worktree_status": expected["worktree_status"]}
     if host_mismatches:
         return {"status": "N/A", "run_id": run_id, "host_mismatches": host_mismatches,
                 "reason": "Host context does not match the benchmark manifest: " + json.dumps(host_mismatches),
-                "manifest": str(copied / "manifest.json"), "console": str(stage_directory / "console.log")}
+                "manifest": str(copied / "manifest.json"), "console": str(stage_directory / "console.log"),
+                **worktree_evidence}
     return {"status": "measured", "run_id": run_id, "manifest": str(copied / "manifest.json"),
             "console": str(stage_directory / "console.log"), "structural": structural,
-            "mean_nanoseconds": structural["mean_nanoseconds"]}
+            "mean_nanoseconds": structural["mean_nanoseconds"], **worktree_evidence}
 
 
 def _relative(value: str) -> str:
@@ -717,6 +745,7 @@ def write_summary(run_directory: Path, evidence: dict, environment: dict) -> Non
     status = evidence.get("status", "failed")
     summary = {
         "schema": 1, "issue": 48, "platform": "windows", "status": status,
+        "configuration": evidence.get("configuration"),
         "run_id": run_directory.name, "started_utc": evidence.get("started_utc"),
         "finished_utc": evidence.get("finished_utc"), "commit": environment.get("git_head"),
         "github": environment.get("github", {}), "runner": environment.get("runner", {}),
@@ -739,9 +768,12 @@ def write_summary(run_directory: Path, evidence: dict, environment: dict) -> Non
              f"- status: **{status}**",
              f"- commit: `{summary['commit']}`",
              f"- github run: {summary['github'].get('GITHUB_RUN_ID')} / {summary['github'].get('GITHUB_REF')}",
+             f"- run URL: {summary['github'].get('run_url')}",
+             f"- configuration: {evidence.get('configuration')}",
              f"- runner image: {summary['runner'].get('ImageOS')} / {summary['runner'].get('ImageVersion')} / {summary['runner'].get('RUNNER_ARCH')}",
              f"- OS: {environment.get('os')} / {environment.get('architecture')}",
-             f"- .NET SDK: {environment.get('dotnet_sdk')}", ""]
+             f"- .NET SDK: {environment.get('dotnet_sdk')}",
+             f"- .NET runtimes: {environment.get('dotnet_runtimes')}", ""]
     if evidence.get("failure"):
         lines += [f"- FAILED stage `{evidence.get('failed_stage')}`: {evidence['failure']}", ""]
     lines += ["## Stage results", ""]
@@ -776,7 +808,8 @@ def _validate_output_override(path: Path) -> Path:
 
 def run_all(arguments: argparse.Namespace, run_directory: Path, summary_path: Path) -> int:
     evidence = {
-        "schema": 1, "issue": 48, "platform": "windows", "status": "running",
+        "schema": 1, "issue": 48, "platform": arguments.platform,
+        "configuration": arguments.configuration, "status": "running",
         "started_utc": utc_now(), "command": [sys.executable, *sys.argv],
         "worktree": str(ROOT), "stages": {},
     }
@@ -815,19 +848,20 @@ def run_all(arguments: argparse.Namespace, run_directory: Path, summary_path: Pa
         record("config_regeneration", lambda: run_config_regeneration(run_directory))
         mathematics_path = prepared["package_path"]
 
-        record("build", lambda: _run_build(run_directory, mathematics_path))
+        build_configuration = arguments.configuration
+        record("build", lambda: _run_build(run_directory, mathematics_path, build_configuration))
         record("analyzer_tests", lambda: _run_dotnet_tests(
             "analyzer_tests", "Bliss.ProjectRule/Bliss.ProjectRule.Test/Bliss.ProjectRule.Test.csproj",
-            [], run_directory, STAGE_TIMEOUT_SECONDS["analyzer_tests"], None))
+            [], run_directory, STAGE_TIMEOUT_SECONDS["analyzer_tests"], None, build_configuration))
         record("unit_tests", lambda: _run_dotnet_tests(
             "unit_tests", "Bliss.UnitTest/Bliss.UnitTest/Bliss.UnitTest.csproj", [],
-            run_directory, STAGE_TIMEOUT_SECONDS["unit_tests"], mathematics_path))
+            run_directory, STAGE_TIMEOUT_SECONDS["unit_tests"], mathematics_path, build_configuration))
         record("gameplay_integration_tests", lambda: _run_dotnet_tests(
             "gameplay_integration_tests",
             "Bliss.UnitTest/Bliss.GameplayIntegrationTest/Bliss.GameplayIntegrationTest.csproj",
             ["--filter", TEST_FILTER], run_directory,
-            STAGE_TIMEOUT_SECONDS["gameplay_integration_tests"], mathematics_path))
-        record("server_e2e", lambda: run_e2e_stage(run_directory))
+            STAGE_TIMEOUT_SECONDS["gameplay_integration_tests"], mathematics_path, build_configuration))
+        record("server_e2e", lambda: run_e2e_stage(run_directory, build_configuration))
         record("stop", lambda: run_stop_stage(run_directory))
         record("fatal", lambda: run_fatal_stage(run_directory))
         benchmark = record("benchmark", lambda: run_benchmark_stage(run_directory, mathematics_path))
@@ -845,11 +879,11 @@ def run_all(arguments: argparse.Namespace, run_directory: Path, summary_path: Pa
     return 0 if evidence["status"] in ("passed", "passed_with_benchmark_na") else 1
 
 
-def _run_build(run_directory: Path, mathematics_path: str) -> dict:
+def _run_build(run_directory: Path, mathematics_path: str, configuration: str = "Debug") -> dict:
     stage_directory = run_directory / "build"
     stage_directory.mkdir(parents=True, exist_ok=True)
     result = run_command(
-        ["dotnet", "build", str(SERVER_SOLUTION), "--configuration", "Debug",
+        ["dotnet", "build", str(SERVER_SOLUTION), "--configuration", configuration,
          f"-p:UnityMathematicsPackagePath={mathematics_path}"],
         stage_directory / "build.log", timeout=STAGE_TIMEOUT_SECONDS["build"],
         env=_dotnet_environment())

@@ -36,9 +36,17 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
+      - name: Run Python runner self-tests
+        shell: pwsh
+        run: |
+          python -m unittest discover -s SpintTest/server-platform/Sprint-4 -p "test_*.py"
+          python -m unittest discover -s Bliss.UnitTest/Bliss.ServerE2ETest -p "test_*.py"
+
       - name: Run Sprint 4 Windows Server evidence
         shell: pwsh
-        run: python SpintTest/server-platform/Sprint-4/run.py --platform windows --configuration Debug
+        env:
+          SPRINT4_PLATFORM: ${{ inputs.platform || 'windows' }}
+        run: python SpintTest/server-platform/Sprint-4/run.py --platform $env:SPRINT4_PLATFORM --configuration Debug
 
       - name: Append evidence summary
         if: always()

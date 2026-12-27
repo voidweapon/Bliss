@@ -76,6 +76,13 @@ class TrxReportTests(unittest.TestCase):
             report = runner.parse_trx_report(path)
             self.assertEqual(report["total"], 2)
 
+    def test_duplicate_test_ids_are_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.write_trx(Path(directory), [("A.One", "Passed"), ("A.Two", "Passed")],
+                                  ids=[7, 7])
+            with self.assertRaises(runner.RunnerError):
+                runner.parse_trx_report(path)
+
 
 class ConfigBaselineTests(unittest.TestCase):
     def test_json_allows_crlf_and_one_trailing_newline_only(self):
@@ -137,6 +144,13 @@ class FatalAndStopLogTests(unittest.TestCase):
 
 
 class EnvironmentAndPathTests(unittest.TestCase):
+    def test_github_context_derives_the_actions_run_url(self):
+        env = {"GITHUB_SERVER_URL": "https://github.com",
+               "GITHUB_REPOSITORY": "voidweapon/Bliss", "GITHUB_RUN_ID": "12345"}
+        with mock.patch.dict(runner.os.environ, env, clear=True):
+            self.assertEqual(runner._github_context()["run_url"],
+                             "https://github.com/voidweapon/Bliss/actions/runs/12345")
+
     def test_amd64_maps_to_manifest_x64(self):
         with mock.patch.object(runner.platform, "machine", return_value="AMD64"):
             self.assertEqual(runner._architecture_for_manifest(), "x64")
@@ -167,8 +181,9 @@ class StageStateTests(unittest.TestCase):
                     mock.patch.object(runner, "capture_environment", return_value=minimum_environment), \
                     mock.patch.object(runner, "run_config_regeneration",
                                       side_effect=runner.RunnerError("synthetic boom")):
-                code = runner.run_all(argparse.Namespace(configuration="Debug"),
-                                      run_directory, summary_path)
+                code = runner.run_all(
+                    argparse.Namespace(configuration="Debug", platform="windows"),
+                    run_directory, summary_path)
             self.assertEqual(code, 1)
             summary = json.loads(run_directory.joinpath("summary.json").read_text(encoding="utf-8"))
         self.assertEqual(summary["status"], "failed")

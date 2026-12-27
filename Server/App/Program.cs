@@ -13,6 +13,8 @@ namespace Bliss
         {
             if (OperatingSystem.IsWindows())
             {
+                // Windows console defaults to a legacy code page; Unix is already UTF-8.
+                // The E2E evidence reads the Chinese Gate/Map log markers from stdout.
                 Console.OutputEncoding = new System.Text.UTF8Encoding(false);
             }
 
