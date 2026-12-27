@@ -28,6 +28,8 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_RESULTS_ROOT = ROOT / "LocalArtifacts" / "server-platform-sprint4"
 PLATFORMS = ("windows", "ubuntu")
+SOURCE_ISSUE = 48
+UBUNTU_ACCEPTANCE_ISSUE = 181
 SPRINT3_RUNNER = ROOT / "SpintTest" / "root-scheduling" / "Sprint-3" / "run.py"
 SERVER_PROGRAM = ROOT / "Bin" / "App.dll"
 SERVER_SOLUTION = ROOT / "Server" / "Server.sln"
@@ -846,7 +848,8 @@ def _platform_limitations(platform: str) -> list[str]:
             "Ubuntu Server platform only; Unity client validation is outside #27.",
             "Fatal evidence covers Dedicated Root initialization only, not post-Ready worker fatal.",
             "Benchmark means are descriptive; no performance threshold or automatic configuration change.",
-            "The runner is GitHub-hosted Ubuntu Server x64, not desktop Ubuntu.",
+            "CI evidence must come from the GitHub-hosted Ubuntu Server x64 runner, "
+            "not a local or desktop Ubuntu host.",
         ]
     return [
         "Windows Server platform only; Unity client validation is outside #27.",
@@ -861,9 +864,9 @@ def write_summary(run_directory: Path, evidence: dict, environment: dict) -> Non
     status = evidence.get("status", "failed")
     platform = evidence.get("platform", "windows")
     summary = {
-        "schema": 1, "issue": 48, "source_issue": 48,
-        "acceptance_issue": 181 if platform == "ubuntu" else 48,
-        "platform": platform, "status": status,
+        "schema": 1, "issue": SOURCE_ISSUE, "source_issue": SOURCE_ISSUE,
+        "acceptance_issue": UBUNTU_ACCEPTANCE_ISSUE if platform == "ubuntu" else SOURCE_ISSUE,
+        "platform": platform, "status": status, "command": evidence.get("command"),
         "configuration": evidence.get("configuration"),
         "run_id": run_directory.name, "started_utc": evidence.get("started_utc"),
         "finished_utc": evidence.get("finished_utc"), "commit": environment.get("git_head"),

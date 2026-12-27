@@ -192,14 +192,14 @@ class UbuntuPlatformTests(unittest.TestCase):
             self.assertEqual(runner._send_stop_signal(process, "windows"),
                              ("CTRL_BREAK_EVENT", 2))
         self.assertEqual(os_kill.call_args_list, [mock.call(42, 99), mock.call(42, 99)])
-        with mock.patch.object(runner.os, "killpg") as killpg:
+        with mock.patch.object(runner.os, "killpg", create=True) as killpg:
             self.assertEqual(runner._send_stop_signal(process, "ubuntu"), ("SIGTERM", 1))
         killpg.assert_called_once_with(42, runner.signal.SIGTERM)
-        with mock.patch.object(runner.os, "killpg", side_effect=ProcessLookupError):
+        with mock.patch.object(runner.os, "killpg", side_effect=ProcessLookupError, create=True):
             with self.assertRaisesRegex(runner.RunnerError, "exited before SIGTERM"):
                 runner._send_stop_signal(process, "ubuntu")
         exited = mock.Mock(pid=43, poll=mock.Mock(return_value=0))
-        with mock.patch.object(runner.os, "killpg") as killpg:
+        with mock.patch.object(runner.os, "killpg", create=True) as killpg:
             with self.assertRaisesRegex(runner.RunnerError, "exited before SIGTERM"):
                 runner._send_stop_signal(exited, "ubuntu")
         killpg.assert_not_called()
@@ -251,6 +251,19 @@ class UbuntuPlatformTests(unittest.TestCase):
             with self.assertRaisesRegex(runner.RunnerError, "did not exit within"):
                 runner.run_stop_stage(Path(directory), "ubuntu")
         kill.assert_called_once_with(process)
+        exited = mock.Mock(pid=43, poll=mock.Mock(return_value=1))
+        exited.wait.side_effect = subprocess.TimeoutExpired(["dotnet"], 5)
+        with tempfile.TemporaryDirectory() as directory, \
+                mock.patch.object(runner, "_check_endpoints"), \
+                mock.patch.object(runner, "_start_server", return_value=exited), \
+                mock.patch.object(runner, "_wait_for_ready", return_value="ready"), \
+                mock.patch.object(runner, "_validate_dedicated_text", return_value=1), \
+                mock.patch.object(runner.SPRINT3, "validate_configuration", return_value=object()), \
+                mock.patch.object(runner, "_send_stop_signal", return_value=("SIGTERM", 1)), \
+                mock.patch.object(runner, "_kill_owned_tree") as kill_exited:
+            with self.assertRaisesRegex(runner.RunnerError, "did not exit within"):
+                runner.run_stop_stage(Path(directory), "ubuntu")
+        kill_exited.assert_not_called()
 
     def test_wait_for_ready_rejects_early_exit_and_deadline(self):
         with tempfile.TemporaryDirectory() as directory:
