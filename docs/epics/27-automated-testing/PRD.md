@@ -4,7 +4,7 @@
 
 - Epic: #27
 - Owner: voidweapon+agent#27
-- Status: in-progress
+- Status: done
 - Draft review: 2026-12-17 用户确认 Sprint 2 规划：#32/#34 先完成 macOS 功能路径，Windows/Ubuntu 平台证据拆到 Sprint 4；不配置 CI。2026-12-24 用户确认 Sprint 3 规划：#31 的 macOS 闭环与 #33，S2 拆为 #167–#169。2026-12-27 用户确认 Sprint 4 规划：GitHub Actions 的 Windows/Ubuntu runner 只跑 Server 测试（仅 workflow_dispatch 手动触发），Unity 跨平台验证移出 #27（见 #182）；Demo 与收口按 Sprint 4 规划。
 - Milestone: Sprint 4 — Server 平台验证与 #27 验收
 - Related ADR: `docs/adr/0002-root-thread-scheduling.md`
@@ -83,7 +83,7 @@ Sprint 3 的目标、ticket、依赖与 Demo 已于 2026-12-24 确认（见下�
   - #99 Ubuntu Server E2E：`980dae7`（merge `a2c91df`），run [52107746670](https://github.com/voidweapon/Bliss/actions/runs/52107746670)，artifact `sprint4-ubuntu-e2e-52107746670-1`；同一 Ubuntu runner；Process 1 / zone 1 / valid map 5，NUnit 5/5（3 real + 2 readiness），Sprint-4/ServerE2E 自测 35 OK / 21 OK（0 skip），lsof 4.99.4；`summary.status=passed`；Gate B PASS 89。
   - 合并前补充 Windows 回归确认：run [52104497720](https://github.com/voidweapon/Bliss/actions/runs/52104497720)（#181 head `3868e50`；Sprint-4 32 OK / ServerE2E 21 OK (skipped=2) / Windows E2E 5/5）与 run [52108279965](https://github.com/voidweapon/Bliss/actions/runs/52108279965)（#99 head `980dae7`；Sprint-4 35 OK / ServerE2E 21 OK (skipped=2) / Windows E2E 5/5）；仅作 Windows 回归，不替代 Ubuntu 证据。
   - **触发例外（用户逐票批准）**：Sprint 4 四票分别批准对应 feature branch push 临时触发；`workflow_dispatch` 入口保留，但 workflow 不在默认分支，未实跑（仅静态核对）；不接 pull_request、main/集成分支 push，不作为合并门禁。历史规划中「仅 workflow_dispatch / 不接 push」的表述保留为当时计划，当前执行口径以本记录及底部 Sprint 4 scope update 为准。
-  - **Sprint 4 gate**：四票均 verified（5/5 AC）、无未决 P0；Epic Acceptance 4 项与 Open Questions 的 #32/#34 及 Sprint 4 pre-work 2 项已核对勾选；已知非阻塞 follow-up：#162、#177、#183–#186；#182（Windows Unity）移出 #27，Ubuntu Unity 不验证。最终功能集成 commit `a2c91df`；文档收口 commit 与 #27 最终关闭见 #27 Sprint 4 完成门禁评论（本记录不提前声明关闭）。
+  - **Sprint 4 gate**：四票均 verified（5/5 AC）、无未决 P0；Epic Acceptance 4 项与 Open Questions 的 #32/#34 及 Sprint 4 pre-work 2 项已核对勾选；已知非阻塞 follow-up：#162、#177、#183–#186；#182（Windows Unity）移出 #27，Ubuntu Unity 不验证。最终功能集成 commit `a2c91df`；收口文档 commit `5f90472`；#27 关闭已获用户批准，最终关闭记录见 #27（Sprint 4 完成门禁评论及其关闭记录）。
 
 ### Sprint 3 规划（2026-12-24 用户确认）
 
