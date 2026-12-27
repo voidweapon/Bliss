@@ -162,6 +162,15 @@ class EnvironmentAndPathTests(unittest.TestCase):
         inside = Path(runner.__file__).resolve().parents[3] / "LocalArtifacts" / "server-platform-sprint4" / "probe"
         self.assertEqual(runner._validate_output_override(inside), inside.resolve())
 
+    def test_only_untracked_obj_build_output_may_be_dirty(self):
+        self.assertTrue(runner._dirty_worktree_is_build_output(""))
+        self.assertTrue(runner._dirty_worktree_is_build_output(
+            "?? Server/App/obj/Debug/app.dll\n?? BlissBenchMark/obj/project.assets.json\n"))
+        self.assertFalse(runner._dirty_worktree_is_build_output(
+            "?? Server/App/config.json\n"))
+        self.assertFalse(runner._dirty_worktree_is_build_output(
+            " M Server/App/Program.cs\n?? Server/App/obj/x\n"))
+
     def test_stage_timeouts_fit_the_workflow_budget(self):
         self.assertLessEqual(sum(runner.STAGE_TIMEOUT_SECONDS.values()), 180 * 60)
         self.assertGreaterEqual(sum(runner.STAGE_TIMEOUT_SECONDS.values()), 1800)

@@ -659,6 +659,20 @@ def run_fatal_stage(run_directory: Path) -> dict:
         blocker.close()
 
 
+def _dirty_worktree_is_build_output(status: str) -> bool:
+    """True only for untracked MSBuild obj/ files; tracked edits are never allowed."""
+    lines = [line for line in status.splitlines() if line.strip()]
+    if not lines:
+        return True
+    for line in lines:
+        if not line.startswith("?? "):
+            return False
+        path = line[3:].replace("\\", "/")
+        if "/obj/" not in path and not path.startswith("obj/"):
+            return False
+    return True
+
+
 def _architecture_for_manifest() -> str:
     value = platform.machine().lower()
     return {"amd64": "x64", "x86_64": "x64"}.get(value, value)
@@ -722,7 +736,14 @@ def run_benchmark_stage(run_directory: Path, mathematics_path: str) -> dict:
         host_mismatches["cpu"] = [environment.get("cpu"), expected["cpu"]]
     worktree_evidence = {"worktree_clean": expected["worktree_clean"],
                          "worktree_diff_hash": expected["worktree_diff_hash"],
-                         "worktree_status": expected["worktree_status"]}
+                         "worktree_status": expected["worktree_status"],
+                         "dirty_build_output_only": (
+                             not expected["worktree_clean"]
+                             and _dirty_worktree_is_build_output(expected["worktree_status"]))}
+    if not expected["worktree_clean"] and not worktree_evidence["dirty_build_output_only"]:
+        raise RunnerError(
+            "Worktree is dirty with non-build-output paths before benchmark: "
+            + expected["worktree_status"][:2000])
     if host_mismatches:
         return {"status": "N/A", "run_id": run_id, "host_mismatches": host_mismatches,
                 "reason": "Host context does not match the benchmark manifest: " + json.dumps(host_mismatches),
@@ -785,6 +806,8 @@ def write_summary(run_directory: Path, evidence: dict, environment: dict) -> Non
                          f"in-process readiness tests: {len(stage.get('in_process_readiness_test_names', []))}")
         if name == "benchmark" and stage.get("status") == "N/A":
             lines.append(f"  - N/A: {stage.get('reason')}")
+        if name == "benchmark" and stage.get("dirty_build_output_only"):
+            lines.append("  - worktree: untracked MSBuild obj/ build outputs only (same manifest fingerprint)")
     lines += ["", "## Limits", ""] + [f"- {item}" for item in summary["limitations"]] + [""]
     (run_directory / "summary.md").write_text("\n".join(lines), encoding="utf-8")
 
