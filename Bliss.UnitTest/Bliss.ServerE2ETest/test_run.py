@@ -138,10 +138,26 @@ class ServerE2ERunnerTests(unittest.TestCase):
             run.discover_process_endpoints(self.directory, 1)
         endpoint = run.Endpoint("127.0.0.1", 30300, "Realm.OuterIpOuterPort")
         result = mock.Mock(returncode=0, stdout="p42\ncowner\nn127.0.0.1:30300\n")
-        with mock.patch.object(run.shutil, "which", return_value="/usr/sbin/lsof"), \
+        with mock.patch.object(run.os, "name", "posix"), \
+                mock.patch.object(run.shutil, "which", return_value="/usr/sbin/lsof"), \
                 mock.patch.object(run.subprocess, "run", return_value=result):
             with self.assertRaisesRegex(run.RunnerError, "PID 42"):
                 run.check_udp_endpoints([endpoint])
+
+    def test_windows_netstat_udp_preflight_detects_occupied_endpoint(self):
+        endpoint = run.Endpoint("127.0.0.1", 30300, "Realm.OuterIpOuterPort")
+        output = (
+            "Active Connections\n\n"
+            "  Proto  Local Address          Foreign Address        State           PID\n"
+            "  UDP    0.0.0.0:30300          *:*                                    4242\n"
+            "  UDP    [::]:30301             *:*                                    4343\n"
+        )
+        listeners = run._windows_udp_listeners(output)
+        self.assertEqual(listeners[0], ("0.0.0.0", 30300, 4242))
+        result = mock.Mock(returncode=0, stdout=output)
+        with mock.patch.object(run.subprocess, "run", return_value=result):
+            with self.assertRaisesRegex(run.RunnerError, "PID 4242"):
+                run._check_windows_udp_endpoints([endpoint])
 
     def test_validates_nunit_names_results_and_counts(self):
         expected = {"Valid", "Invalid"}
@@ -298,6 +314,7 @@ class ServerE2ERunnerTests(unittest.TestCase):
         with self.assertRaisesRegex(run.RunnerError, "symbolic link"):
             run.validate_nunit_report(link, {"Valid"}, test_started_ns=0)
 
+    @unittest.skipIf(os.name == "nt", "POSIX process-group signal semantics")
     def test_cancellation_and_timeout_stop_owned_children(self):
         for error, exit_code, diagnostic in (
             (KeyboardInterrupt(), 130, "interrupted"),
@@ -315,6 +332,7 @@ class ServerE2ERunnerTests(unittest.TestCase):
                                  [mock.call(42, run.signal.SIGTERM), mock.call(42, run.signal.SIGKILL)])
                 self.assertIn(diagnostic, (self.directory / "runner.log").read_text())
 
+    @unittest.skipIf(os.name == "nt", "POSIX process-group signal semantics")
     def test_cleanup_kills_descendants_after_leader_exits_early(self):
         process = mock.Mock(pid=42, poll=mock.Mock(return_value=1))
         with mock.patch.object(run.os, "name", "posix"), mock.patch.object(run.os, "killpg") as killpg:

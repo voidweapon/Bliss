@@ -108,7 +108,41 @@ def _is_local_endpoint(name, endpoint):
     )
 
 
+def _windows_udp_listeners(output):
+    """Parse Windows netstat -ano rows: [(local_address, port, pid)]."""
+    listeners = []
+    for line in output.splitlines():
+        parts = line.split()
+        if len(parts) < 4 or parts[0].upper() != "UDP":
+            continue
+        try:
+            host, port_text = parts[1].rsplit(":", 1)
+            port = int(port_text)
+            pid = int(parts[-1])
+        except ValueError:
+            continue
+        listeners.append((host.strip("[]").lower(), port, pid))
+    return listeners
+
+
+def _check_windows_udp_endpoints(endpoints):
+    result = subprocess.run(["netstat", "-ano"], capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise RunnerError(
+            f"Unable to inspect UDP endpoints with netstat: {result.stderr.strip() or result.returncode}")
+    for local_address, port, pid in _windows_udp_listeners(result.stdout):
+        for endpoint in endpoints:
+            host_ok = local_address in ("*", "0.0.0.0", "::", endpoint.address.lower())
+            if port == endpoint.port and host_ok:
+                raise RunnerError(
+                    f"UDP endpoint {endpoint.address}:{endpoint.port} ({endpoint.source}) "
+                    f"is occupied by PID {pid} ({local_address}:{port}).")
+
+
 def check_udp_endpoints(endpoints):
+    if os.name == "nt":
+        _check_windows_udp_endpoints(endpoints)
+        return
     lsof = shutil.which("lsof")
     if lsof is None:
         raise RunnerError("lsof is required to preflight configured UDP endpoints.")
@@ -409,24 +443,36 @@ def _new_output_directory():
 
 
 def _stop_process_tree(process):
+    if os.name == "nt":
+        # On Windows process.terminate() only stops the direct dotnet test host;
+        # taskkill /T covers the child Server this run owns. This is cleanup only.
+        try:
+            subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                           capture_output=True, text=True, check=False, timeout=15)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        try:
+            process.wait(timeout=PROCESS_CLEANUP_TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired:
+            try:
+                process.kill()
+            except OSError:
+                pass
+            process.wait(timeout=PROCESS_FORCE_KILL_WAIT_SECONDS)
+        return
     try:
-        if os.name == "posix":
-            # The owned group may still contain the Server after its leader exits.
-            os.killpg(process.pid, signal.SIGTERM)
-        elif process.poll() is None:
-            process.terminate()
+        # The owned group may still contain the Server after its leader exits.
+        os.killpg(process.pid, signal.SIGTERM)
         process.wait(timeout=PROCESS_CLEANUP_TIMEOUT_SECONDS - PROCESS_FORCE_KILL_WAIT_SECONDS)
     except ProcessLookupError:
         pass
     except subprocess.TimeoutExpired:
-        if os.name != "posix":
-            process.kill()
+        pass
     finally:
-        if os.name == "posix":
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
         process.wait(timeout=PROCESS_FORCE_KILL_WAIT_SECONDS)
 
 

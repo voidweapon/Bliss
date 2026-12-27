@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Text;
 using System.Text.Json;
 using Bliss.Core;
 using Bliss.Id;
@@ -85,6 +86,8 @@ public sealed class ServerE2ETests
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
+            StandardOutputEncoding = new UTF8Encoding(false),
+            StandardErrorEncoding = new UTF8Encoding(false),
         };
         startInfo.ArgumentList.Add(serverProgram);
         startInfo.ArgumentList.Add("--Process");
@@ -172,7 +175,9 @@ public sealed class ServerE2ETests
                 }
                 else
                 {
-                    process.CloseMainWindow();
+                    // Windows console Server has no main window. This is owned forced cleanup,
+                    // not graceful shutdown evidence; the Sprint-4 stop stage covers that.
+                    process.Kill(entireProcessTree: true);
                 }
 
                 using CancellationTokenSource cleanupDeadline =
