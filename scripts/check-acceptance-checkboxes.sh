@@ -24,7 +24,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-HEADING = re.compile(r"^##[ \t]+(?:Acceptance criteria|验收标准)[ \t]*$")
+HEADING = re.compile(r"^##[ \t]+(?:Acceptance criteria|验收标准|Acceptance（Epic 级）|Acceptance \(Epic 级\))[ \t]*$")
 NEXT_HEADING = re.compile(r"^#{1,6}[ \t]+\S")
 ITEM = re.compile(r"^[ \t]*[-*][ \t]+\[([ xX])\][ \t]+(.+?)\s*$")
 

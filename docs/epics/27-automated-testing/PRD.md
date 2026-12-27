@@ -76,6 +76,15 @@ Sprint 3 的目标、ticket、依赖与 Demo 已于 2026-12-24 确认（见下�
   - #33 双调度业务验证：GameplayIntegration 268/268、check-local 29/144/268/53、explore `*RootScheduling*` 9 case exit 0；Formal benchmark manifest `issue33-root-modes-20261225T194832Z-74fb`（6 case）。
   - Windows/Ubuntu 平台证据仍未验证，留 Sprint 4；本记录只验收 Sprint 3 已批准范围，不代表 #27 Epic 完成。
 
+- **Sprint 4 — 2026-12-27 验收通过（Windows Server x64 / Ubuntu Server x64 runner）**：
+  - #48 Windows Dedicated Root：`f4fd62e`（merge `dede372b`），run [52074828849](https://github.com/voidweapon/Bliss/actions/runs/52074828849)，artifact `sprint4-windows-52074828849-1`；runner `win25-vs2026` / ImageVersion `20261213.340.1` / X64，`Windows-10-10.0.26100-SP0` / AMD64，SDK 11.0.101；analyzer 29/29、unit 144/144、GameplayIntegration 151/151、真实 E2E 5/5（3 real + 2 readiness）、stop 94ms、fatal exit 1（10048）、benchmark Formal 6 case measured（run `issue48-root-modes-20261227T072811Z-7ea2`）；Gate B PASS 87。
+  - #98 Windows Server E2E：`ce2d568`（merge `a753760`），run [52083127364](https://github.com/voidweapon/Bliss/actions/runs/52083127364)，artifact `sprint4-windows-e2e-52083127364-1`；同一 Windows runner；Process 1 / zone 1 / valid map 5，NUnit 5/5（3 real + 2 readiness），`summary.status=passed`；Gate B PASS 87。
+  - #181 Ubuntu Dedicated Root：`3868e50`（merge `1a5ed00`），run [52097492959](https://github.com/voidweapon/Bliss/actions/runs/52097492959)，artifact `sprint4-ubuntu-52097492959-1`；runner `ubuntu26` / `20261214.36.1` / X64，`Linux-7.0.0-1021-aws-x86_64-with-glibc2.43` / x86_64，SDK 11.0.101 / runtime 8.0.34；analyzer 29/29、unit 144/144、GameplayIntegration 151/151、E2E 5/5、stop SIGTERM 31.456ms、fatal exit 1（98）、benchmark Formal 6 case measured（run `issue48-root-modes-20261227T105311Z-3230`）；Gate B PASS 88。
+  - #99 Ubuntu Server E2E：`980dae7`（merge `a2c91df`），run [52107746670](https://github.com/voidweapon/Bliss/actions/runs/52107746670)，artifact `sprint4-ubuntu-e2e-52107746670-1`；同一 Ubuntu runner；Process 1 / zone 1 / valid map 5，NUnit 5/5（3 real + 2 readiness），Sprint-4/ServerE2E 自测 35 OK / 21 OK（0 skip），lsof 4.99.4；`summary.status=passed`；Gate B PASS 89。
+  - 合并前补充 Windows 回归确认：run [52104497720](https://github.com/voidweapon/Bliss/actions/runs/52104497720)（#181 head `3868e50`；Sprint-4 32 OK / ServerE2E 21 OK (skipped=2) / Windows E2E 5/5）与 run [52108279965](https://github.com/voidweapon/Bliss/actions/runs/52108279965)（#99 head `980dae7`；Sprint-4 35 OK / ServerE2E 21 OK (skipped=2) / Windows E2E 5/5）；仅作 Windows 回归，不替代 Ubuntu 证据。
+  - **触发例外（用户逐票批准）**：Sprint 4 四票分别批准对应 feature branch push 临时触发；`workflow_dispatch` 入口保留，但 workflow 不在默认分支，未实跑（仅静态核对）；不接 pull_request、main/集成分支 push，不作为合并门禁。历史规划中「仅 workflow_dispatch / 不接 push」的表述保留为当时计划，当前执行口径以本记录及底部 Sprint 4 scope update 为准。
+  - **Sprint 4 gate**：四票均 verified（5/5 AC）、无未决 P0；Epic Acceptance 4 项与 Open Questions 的 #32/#34 及 Sprint 4 pre-work 2 项已核对勾选；已知非阻塞 follow-up：#162、#177、#183–#186；#182（Windows Unity）移出 #27，Ubuntu Unity 不验证。最终功能集成 commit `a2c91df`；文档收口 commit 与 #27 最终关闭见 #27 Sprint 4 完成门禁评论（本记录不提前声明关闭）。
+
 ### Sprint 3 规划（2026-12-24 用户确认）
 
 - 目标：在 macOS Apple Silicon 完成 #31 的闭环验收，随后完成 #33 的双调度业务验证与性能基线；#48/#98/#99 的 Windows/Ubuntu 平台证据仍留 Sprint 4。
@@ -126,10 +135,10 @@ Sprint 3 的目标、ticket、依赖与 Demo 已于 2026-12-24 确认（见下�
 
 ## Acceptance（Epic 级）
 
-- [ ] 真实 Unity 生产启动链连接真实 Server，按 #34 验证登录状态、事件和资源/进程契约。
-- [ ] Server E2E 按 #32 验证登录、进图和失败路径；保留进程内和协议模拟覆盖。
-- [ ] #31、#33、#48 及相关子票的调度、失败、关停、性能与平台要求均按各自验收验证。
-- [ ] 下方原始规范中的全部适用要求及其依赖得到验证；Sprint 1 通过不等于 Epic 完成。
+- [x] 真实 Unity 生产启动链连接真实 Server，按 #34 验证登录状态、事件和资源/进程契约。
+- [x] Server E2E 按 #32 验证登录、进图和失败路径；保留进程内和协议模拟覆盖。
+- [x] #31、#33、#48 及相关子票的调度、失败、关停、性能与平台要求均按各自验收验证。
+- [x] 下方原始规范中的全部适用要求及其依赖得到验证；Sprint 1 通过不等于 Epic 完成。
 
 按 2026-12-27 范围变更，以下验收按「macOS Unity + 三平台 Server」解释；Windows/Ubuntu Unity 原要求见 #182，不属于 #27。
 
@@ -153,8 +162,8 @@ Sprint 3 的目标、ticket、依赖与 Demo 已于 2026-12-24 确认（见下�
 
 - [x] Sprint 3 的具体 ticket、依赖和 Demo 命令已于 2026-12-24 确认（见 Sprint 计划与 Sprint 3 规划）。
 - [x] Sprint 4 的 ticket、依赖、Demo 和收口步骤已于 2026-12-27 确认（见 Sprint 4 规划）。
-- [ ] #32/#34 实施前仍须按 issue tracker 准备各票 acceptance map、预算、检查点与运行环境，并取得实施切片和预算上限确认。
-- [ ] Sprint 4 各票实施前须按 issue tracker 准备 acceptance map、预算、检查点与运行环境，并取得实施切片和预算上限确认。
+- [x] #32/#34 实施前仍须按 issue tracker 准备各票 acceptance map、预算、检查点与运行环境，并取得实施切片和预算上限确认。
+- [x] Sprint 4 各票实施前须按 issue tracker 准备 acceptance map、预算、检查点与运行环境，并取得实施切片和预算上限确认。
 
 ## Links
 
@@ -273,7 +282,7 @@ Issue #31 now scopes scheduling selection per top-level ServerScene row, using a
 
 用户确认 Sprint 4 的范围：
 
-- Windows/Ubuntu 的平台验证只覆盖 Server，在 GitHub Actions 的 Windows/Ubuntu runner 上通过仅 `workflow_dispatch` 手动触发的平台验证工作流执行；不接 pull_request/push，不作为合并门禁。记录 runner image、OS、架构、.NET 版本、commit、命令、结果与日志 artifact。
+- Windows/Ubuntu 的平台验证只覆盖 Server，在 GitHub Actions 的 Windows/Ubuntu runner 上通过平台验证工作流执行：`workflow_dispatch` 保留，并逐票经用户批准允许对应 feature branch 的临时 push 触发（#48/#98/#181/#99）；不接 pull_request、main/集成分支 push，不作为合并门禁（详见 Sprint 4 验收记录与各票批准）。记录 runner image、OS、架构、.NET 版本、commit、命令、结果与日志 artifact。
 - Unity 客户端跨平台验证移出 #27，另由 #182 跟踪：Windows 的 PlayMode 协议模拟/真实登录、Windows 的 Unity Editor CLI 编译和受影响 EditMode 测试，以及原 User Story 5 / Testing Decisions 的 Windows EditMode 要求。Linux 不是 Unity 客户端目标系统，不验证 Ubuntu Unity。
 - #27 当前验收范围为 macOS 上的 Unity 客户端验证，加上 macOS/Windows/Ubuntu 的 Server 验证。原始规范里要求 Windows Unity 的文本保留为原始记录，不再构成 #27 当前验收；Windows Unity 不声明已验证或受支持。
 - 原 #48 拆分为 #48（Windows）与 #181（Ubuntu）；#98 收窄为 Windows Server E2E，#99 保持 Ubuntu Server E2E；#182 不计入 #27。
