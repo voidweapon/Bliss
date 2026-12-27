@@ -6,7 +6,7 @@
 
 ## 总览
 
-- 候选 42 条：未实施 21、部分 12、已实施 9；需复核 0 条。
+- 候选 47 条：未实施 25、部分 13、已实施 9；需复核 0 条。
 
 ## 未完成（按优先级）
 
@@ -34,11 +34,15 @@
 
 | ID | 候选 | 状态 | 状态日期 | 说明 |
 |---|---|---|---|---|
+| [ENV-2026-12-27-01](Bliss.AgentSessionRetrospective.2026-12-27.sprint4.md) | 中高：共享 Python 自测的 Windows 确认自动化，避免跨平台回归靠自审或人工补跑 | 未实施 | 2026-12-27 | 未实施。 |
+| [ENV-2026-12-27-02](Bliss.AgentSessionRetrospective.2026-12-27.sprint4.md) | 中高：Python 自测的期望收集数/skip 单一来源，并在 workflow 中机械断言 | 未实施 | 2026-12-27 | 未实施。 |
+| [ENV-2026-12-27-04](Bliss.AgentSessionRetrospective.2026-12-27.sprint4.md) | 中高：平台工作流 ticket 的开工清单与 YAML 触发矩阵校验 | 未实施 | 2026-12-27 | 未实施。 |
 | [ENV-2026-12-26-03](Bliss.AgentSessionRetrospective.2026-12-26.sprint3.md) | 中高：用“预算批准时的一次性预授权”减少 stop gate 的逐轮人工等待 | 未实施 | 2026-12-26 | 未实施。 |
 | [ENV-2026-12-26-04](Bliss.AgentSessionRetrospective.2026-12-26.sprint3.md) | 中高：给基准加最小 smoke 门禁，避免异步 API 改动让旧 benchmark 静默… | 未实施 | 2026-12-26 | 未实施。 |
 | [ENV-2026-12-25-04](Bliss.AgentSessionRetrospective.2026-12-25.issue50-51.md) | 中高：测试文件 800 行约定要自动预警，行数预算要按测试规模预估 | 未实施 | 2026-12-25 | 未实施。 |
 | [ENV-2026-12-24-05](Bliss.AgentSessionRetrospective.2026-12-24.issue87.md) | 中高：送 Gate B 前先建立“等价语法矩阵” | 未实施 | 2026-12-24 | 未实施。 |
 | [ENV-2026-12-24-06](Bliss.AgentSessionRetrospective.2026-12-24.issue87.md) | 中高：进入 Gate B 前必须把 valid finding 全部裁定，verify 也… | 未实施 | 2026-12-24 | 未实施。 |
+| [ENV-2026-12-27-03](Bliss.AgentSessionRetrospective.2026-12-27.sprint4.md) | 中高：给收口检查脚本补可执行自测并接入 check-local | 部分 | 2026-12-27 | 部分（83a8e2d 已加 Acceptance（Epic 级） 支持；自动测试未加）。 |
 | [ENV-2026-12-13-05](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 中高：测试默认全量，夹具缺陷反复拖时间 | 部分 | 2026-12-13 | 部分（#59）。已在 Server 验证流程加入「测试节奏」五条（定向/全量/夹具/归因/证据）；analyzer 强制 owner 绑定与定向脚本未做。 |
 | [ENV-2026-12-13-06](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 中高：大文件与审查快照整读 | 部分 | 2026-12-13 | 部分（#60）。快照 capture 已生成 summary.md（文件/状态/增删/hunk/声明）并纳入 verify；工作流已加「先摘要、后相关 hun… |
 | [ENV-2026-12-13-07](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 中高：设计到实施缺判据文件 | 部分 | 2026-12-13 | 部分（#61）。已加设计决策模板（推荐方案/验收断言/不做项/未决问题）与 ticket Design 字段，交接模板要求引用设计文档；自动校验实施首轮引用未… |
@@ -47,6 +51,7 @@
 
 | ID | 候选 | 状态 | 状态日期 | 说明 |
 |---|---|---|---|---|
+| [ENV-2026-12-27-05](Bliss.AgentSessionRetrospective.2026-12-27.sprint4.md) | 中：把自主双轴 review log 持久化到 worktree 外，保证合并后可审计 | 未实施 | 2026-12-27 | 未实施。 |
 | [ENV-2026-12-26-05](Bliss.AgentSessionRetrospective.2026-12-26.sprint3.md) | 中：验后修改后用“证据新鲜度/stamp”检查提醒，而不等 reviewer 反复指出 | 未实施 | 2026-12-26 | 未实施。 |
 | [ENV-2026-12-26-06](Bliss.AgentSessionRetrospective.2026-12-26.sprint3.md) | 中：GitHub 网络超时要有一次性的已知降级路径，不耗在 DNS/curl 排障 | 未实施 | 2026-12-26 | 未实施。 |
 | [ENV-2026-12-24-07](Bliss.AgentSessionRetrospective.2026-12-24.issue87.md) | 中：行数上限不应迫使测试压成不可读长行 | 未实施 | 2026-12-24 | 未实施。 |
