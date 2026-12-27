@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import importlib.util
+import json
 import os
 from pathlib import Path
 import secrets
@@ -25,6 +26,7 @@ UBUNTU_ACCEPTANCE_ISSUE = 99
 PROCESS_ID = 1
 ZONE_ID = 1
 VALID_MAP_ID = 5
+LSOF_VERSION_TIMEOUT_SECONDS = 15
 
 
 def _load_module(name: str, path: Path):
@@ -72,7 +74,7 @@ def _native_dependencies() -> dict:
     if path:
         try:
             result = subprocess.run([path, "-v"], capture_output=True, text=True,
-                                    check=False, timeout=15)
+                                    check=False, timeout=LSOF_VERSION_TIMEOUT_SECONDS)
             text = f"{result.stdout or ''}\n{result.stderr or ''}"
             for line in text.splitlines():
                 if "revision" in line.lower():
@@ -195,6 +197,8 @@ def _write_summary_markdown(path: Path, evidence: dict) -> None:
         f"- NUnit: {counts.get('passed', 0)}/{counts.get('total', 0)} passed "
         f"({counts.get('real', 0)} real-process + {counts.get('in_process', 0)} in-process readiness)",
         f"- server lifecycle OS PID: {result.get('server_lifecycle_pid')}",
+        "- server configuration sha256: "
+        f"{json.dumps(((result.get('server_resources') or {}).get('configuration_sha256') or {}), sort_keys=True)}",
         f"- E2E runner command: {' '.join(map(str, e2e.get('command', [])))}",
         f"- E2E runner exit code: {e2e.get('exit_code')}",
         "",
@@ -203,6 +207,7 @@ def _write_summary_markdown(path: Path, evidence: dict) -> None:
         f"- OS: {environment.get('os')}",
         f"- architecture: {environment.get('architecture')}",
         f"- .NET SDK: {environment.get('dotnet_sdk')}",
+        f"- .NET runtimes: {environment.get('dotnet_runtimes')}",
         f"- runner: {runner}",
         f"- lsof: {lsof.get('path')} ({lsof.get('version')})",
         "",

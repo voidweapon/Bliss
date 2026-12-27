@@ -159,7 +159,7 @@ class ServerE2EWrapperTests(unittest.TestCase):
             run_directory = directory / "run"
             self_tests = directory / "self-tests"
             self_tests.mkdir()
-            (self_tests / "sprint4-runner.log").write_text("Ran 25 tests\n\nOK\n", encoding="utf-8")
+            (self_tests / "sprint4-runner.log").write_text("Ran 35 tests\n\nOK\n", encoding="utf-8")
             result = e2e_result()
             with mock.patch.object(wrapper.SPRINT4, "prepare_unity_mathematics",
                                    return_value={"version": "1.3.3"}), \
@@ -183,6 +183,8 @@ class ServerE2EWrapperTests(unittest.TestCase):
             self.assertEqual(summary["result"]["counts"], result["counts"])
             markdown = (run_directory / "summary.md").read_text(encoding="utf-8")
             self.assertIn("sprint4-windows-e2e-12345-2", markdown)
+            self.assertIn("# Sprint 4 Windows Server E2E evidence (#98)", markdown)
+            self.assertIn("Windows Server only", markdown)
             with self.assertRaisesRegex(wrapper.RunnerError, "--output must be inside"):
                 wrapper._resolve_output_directory(directory / "outside")
             accepted = wrapper.DEFAULT_RESULTS_ROOT / "self-test-output"
@@ -238,8 +240,22 @@ class ServerE2EWrapperTests(unittest.TestCase):
             markdown = (run_directory / "summary.md").read_text(encoding="utf-8")
             for needle in ("# Sprint 4 Ubuntu Server E2E evidence (#99)",
                            "Ubuntu Server platform only", "/usr/bin/lsof (4.99.3)",
-                           "sprint4-ubuntu-e2e-12345-2"):
+                           "sprint4-ubuntu-e2e-12345-2", ".NET runtimes:",
+                           "server configuration sha256"):
                 self.assertIn(needle, markdown)
+            wrong_directory = directory / "run-wrong"
+            with mock.patch.object(wrapper.SPRINT4, "prepare_unity_mathematics",
+                                   return_value={"version": "1.3.3"}), \
+                    mock.patch.object(wrapper.SPRINT4, "capture_environment",
+                                      return_value=captured(runner_os="Windows")), \
+                    mock.patch.object(wrapper, "_native_dependencies",
+                                      return_value=dependencies), \
+                    mock.patch.object(wrapper, "SELF_TEST_DIRECTORY", self_tests):
+                self.assertEqual(
+                    wrapper.run_server_e2e("Debug", wrong_directory, "ubuntu"), 1)
+            wrong = json.loads((wrong_directory / "summary.json").read_text(encoding="utf-8"))
+            self.assertEqual(wrong["status"], "failed")
+            self.assertIn("cannot produce ubuntu evidence", wrong["failure"])
 
     def test_native_dependencies_records_lsof_path_and_version(self):
         result = mock.Mock(stdout="lsof version information:\n  revision: 4.99.3\n",
