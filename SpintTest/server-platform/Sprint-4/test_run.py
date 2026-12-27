@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Focused self-tests for the Sprint 4 Windows Server evidence runner."""
+"""Focused self-tests for the Sprint 4 Server platform evidence runner."""
 
 from __future__ import annotations
 
 import argparse
 import importlib.util
 import json
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -141,6 +142,144 @@ class FatalAndStopLogTests(unittest.TestCase):
             runner._stop_log_assertions("Root shutdown timeout left a live owner: x")
         with self.assertRaises(runner.RunnerError):
             runner._stop_log_assertions("Late fatal report after successful Root shutdown: x")
+
+
+class UbuntuPlatformTests(unittest.TestCase):
+    configuration = SimpleNamespace(realm_name="Realm_Test", realm_root_id=6)
+
+    @staticmethod
+    def linux_fatal_text(error: str) -> str:
+        return "\n".join([
+            "End root[Main] with ID 0",
+            "Start root[Realm_Test] with ID 6",
+            "Added root with ID 6 to the dedicated thread scheduler.",
+            error,
+            "[FatalCleanup]: Cleanup completed.",
+        ])
+
+    def test_platform_guard_accepts_only_windows_on_windows_and_ubuntu_on_linux(self):
+        runner._validate_platform_host("windows", "nt", "win32")
+        runner._validate_platform_host("ubuntu", "posix", "linux")
+        for platform, os_name, sys_platform in (
+            ("windows", "posix", "darwin"), ("ubuntu", "nt", "win32"),
+            ("ubuntu", "posix", "darwin"), ("macos", "posix", "darwin"),
+        ):
+            with self.subTest(platform=platform, sys_platform=sys_platform), \
+                    self.assertRaises(runner.RunnerError):
+                runner._validate_platform_host(platform, os_name, sys_platform)
+
+    def test_linux_fatal_validator_requires_ordered_98_and_rejects_other_codes(self):
+        result = runner.validate_fatal_log_linux(
+            self.linux_fatal_text("SocketException (98): Address already in use"),
+            self.configuration)
+        self.assertEqual(result["root_id"], 6)
+        for error in ("SocketException (10048): Only one usage of each socket address.",
+                      "SocketException (48): Address already in use"):
+            with self.subTest(error=error), self.assertRaises(runner.RunnerError):
+                runner.validate_fatal_log_linux(self.linux_fatal_text(error), self.configuration)
+        with self.assertRaises(runner.RunnerError):
+            runner.validate_fatal_log_linux(
+                self.linux_fatal_text("SocketException (98): Address already in use")
+                + "\nServer Init Success", self.configuration)
+        with self.assertRaises(runner.RunnerError):
+            runner.validate_fatal_log_linux("End root[Main] with ID 0", self.configuration)
+
+    def test_stop_signal_windows_sends_ctrl_break_and_ubuntu_sends_sigterm(self):
+        process = mock.Mock(pid=42, poll=mock.Mock(return_value=None))
+        with mock.patch.object(runner.signal, "CTRL_BREAK_EVENT", 99, create=True), \
+                mock.patch.object(runner.os, "kill") as os_kill, \
+                mock.patch.object(runner.time, "sleep"):
+            self.assertEqual(runner._send_stop_signal(process, "windows"),
+                             ("CTRL_BREAK_EVENT", 2))
+        self.assertEqual(os_kill.call_args_list, [mock.call(42, 99), mock.call(42, 99)])
+        with mock.patch.object(runner.os, "killpg", create=True) as killpg:
+            self.assertEqual(runner._send_stop_signal(process, "ubuntu"), ("SIGTERM", 1))
+        killpg.assert_called_once_with(42, runner.signal.SIGTERM)
+        with mock.patch.object(runner.os, "killpg", side_effect=ProcessLookupError, create=True):
+            with self.assertRaisesRegex(runner.RunnerError, "exited before SIGTERM"):
+                runner._send_stop_signal(process, "ubuntu")
+        exited = mock.Mock(pid=43, poll=mock.Mock(return_value=0))
+        with mock.patch.object(runner.os, "killpg", create=True) as killpg:
+            with self.assertRaisesRegex(runner.RunnerError, "exited before SIGTERM"):
+                runner._send_stop_signal(exited, "ubuntu")
+        killpg.assert_not_called()
+
+    def test_linux_processor_description_matches_benchmark_manifest(self):
+        self.assertEqual(runner._linux_processor_description(
+            "processor\t: 0\nmodel name\t: Intel(R) Xeon(R) CPU @ 2.80GHz\n"),
+            "Intel(R) Xeon(R) CPU @ 2.80GHz")
+        self.assertEqual(runner._linux_processor_description(
+            "Hardware\t: ARMv8 Processor rev 1\n"), "ARMv8 Processor rev 1")
+        self.assertEqual(runner._linux_processor_description(
+            "model name : Xeon\nmodel name : Other\n"), "Xeon")
+        self.assertIsNone(runner._linux_processor_description("processor\t: 0\n"))
+
+    def test_summary_records_platform_acceptance_issue_and_limits(self):
+        with tempfile.TemporaryDirectory() as directory:
+            run_directory = Path(directory) / "run"
+            run_directory.mkdir()
+            environment = {"git_head": "abc", "github": {}, "runner": {}}
+            evidence = {"schema": 1, "issue": 48, "platform": "ubuntu",
+                        "configuration": "Debug", "status": "passed",
+                        "started_utc": "t0", "finished_utc": "t1", "stages": {}}
+            runner.write_summary(run_directory, evidence, environment)
+            summary = json.loads((run_directory / "summary.json").read_text(encoding="utf-8"))
+            self.assertEqual((summary["platform"], summary["issue"], summary["source_issue"],
+                              summary["acceptance_issue"]), ("ubuntu", 48, 48, 181))
+            self.assertTrue(any("Ubuntu Server platform only" in item
+                                for item in summary["limitations"]))
+            self.assertIn("# #181 Ubuntu Server platform evidence (source contract #48)",
+                          (run_directory / "summary.md").read_text(encoding="utf-8"))
+            evidence["platform"] = "windows"
+            runner.write_summary(run_directory, evidence, environment)
+            windows = json.loads((run_directory / "summary.json").read_text(encoding="utf-8"))
+            self.assertEqual((windows["platform"], windows["acceptance_issue"]), ("windows", 48))
+            self.assertIn("# #48 Windows Server platform evidence",
+                          (run_directory / "summary.md").read_text(encoding="utf-8"))
+
+    def test_ubuntu_stop_timeout_fails_and_cleans_owned_tree(self):
+        process = mock.Mock(pid=42, poll=mock.Mock(return_value=None))
+        process.wait.side_effect = subprocess.TimeoutExpired(["dotnet"], 5)
+        with tempfile.TemporaryDirectory() as directory, \
+                mock.patch.object(runner, "_check_endpoints"), \
+                mock.patch.object(runner, "_start_server", return_value=process), \
+                mock.patch.object(runner, "_wait_for_ready", return_value="ready"), \
+                mock.patch.object(runner, "_validate_dedicated_text", return_value=1), \
+                mock.patch.object(runner.SPRINT3, "validate_configuration", return_value=object()), \
+                mock.patch.object(runner, "_send_stop_signal", return_value=("SIGTERM", 1)), \
+                mock.patch.object(runner, "_kill_owned_tree") as kill:
+            with self.assertRaisesRegex(runner.RunnerError, "did not exit within"):
+                runner.run_stop_stage(Path(directory), "ubuntu")
+        kill.assert_called_once_with(process)
+        exited = mock.Mock(pid=43, poll=mock.Mock(return_value=1))
+        exited.wait.side_effect = subprocess.TimeoutExpired(["dotnet"], 5)
+        with tempfile.TemporaryDirectory() as directory, \
+                mock.patch.object(runner, "_check_endpoints"), \
+                mock.patch.object(runner, "_start_server", return_value=exited), \
+                mock.patch.object(runner, "_wait_for_ready", return_value="ready"), \
+                mock.patch.object(runner, "_validate_dedicated_text", return_value=1), \
+                mock.patch.object(runner.SPRINT3, "validate_configuration", return_value=object()), \
+                mock.patch.object(runner, "_send_stop_signal", return_value=("SIGTERM", 1)), \
+                mock.patch.object(runner, "_kill_owned_tree") as kill_exited:
+            with self.assertRaisesRegex(runner.RunnerError, "did not exit within"):
+                runner.run_stop_stage(Path(directory), "ubuntu")
+        kill_exited.assert_not_called()
+
+    def test_wait_for_ready_rejects_early_exit_and_deadline(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "server.log"
+            log.write_text("booting\n", encoding="utf-8")
+            exited = mock.Mock(pid=7, poll=mock.Mock(return_value=1), returncode=2)
+            with self.assertRaisesRegex(runner.RunnerError, "exited before readiness"):
+                runner._wait_for_ready(exited, log)
+            log.write_text("Server Init Success\n", encoding="utf-8")
+            with self.assertRaisesRegex(runner.RunnerError, "exited while emitting"):
+                runner._wait_for_ready(exited, log)
+            log.write_text("booting\n", encoding="utf-8")
+            alive = mock.Mock(pid=7, poll=mock.Mock(return_value=None))
+            with mock.patch.object(runner, "READY_TIMEOUT_SECONDS", 0):
+                with self.assertRaisesRegex(runner.RunnerError, "readiness timed out"):
+                    runner._wait_for_ready(alive, log)
 
 
 class EnvironmentAndPathTests(unittest.TestCase):
