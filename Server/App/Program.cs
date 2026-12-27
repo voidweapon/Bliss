@@ -11,6 +11,11 @@ namespace Bliss
     {
         public static void Main()
         {
+            if (OperatingSystem.IsWindows())
+            {
+                Console.OutputEncoding = new System.Text.UTF8Encoding(false);
+            }
+
             RootManager rootManager = null;
             bool fatalLifecycleConfigured = false;
             try

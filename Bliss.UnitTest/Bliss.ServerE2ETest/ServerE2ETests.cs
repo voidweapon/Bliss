@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Text;
 using System.Text.Json;
 using Bliss.Core;
 using Bliss.Id;
@@ -85,6 +86,8 @@ public sealed class ServerE2ETests
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
+            StandardOutputEncoding = new UTF8Encoding(false),
+            StandardErrorEncoding = new UTF8Encoding(false),
         };
         startInfo.ArgumentList.Add(serverProgram);
         startInfo.ArgumentList.Add("--Process");
