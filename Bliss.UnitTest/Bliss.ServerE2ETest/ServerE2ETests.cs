@@ -172,7 +172,9 @@ public sealed class ServerE2ETests
                 }
                 else
                 {
-                    process.CloseMainWindow();
+                    // Windows console Server has no main window. This is owned forced cleanup,
+                    // not graceful shutdown evidence; the Sprint-4 stop stage covers that.
+                    process.Kill(entireProcessTree: true);
                 }
 
                 using CancellationTokenSource cleanupDeadline =

@@ -1,0 +1,59 @@
+name: Sprint 4 Server Platform
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Server platform to validate
+        required: true
+        default: windows
+        type: choice
+        options:
+          - windows
+  push:
+    branches:
+      - test/48-windows-dedicated-root
+
+permissions:
+  contents: read
+
+jobs:
+  windows-server:
+    name: Windows Server platform evidence (#48)
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Run Sprint 4 Windows Server evidence
+        shell: pwsh
+        run: python SpintTest/server-platform/Sprint-4/run.py --platform windows --configuration Debug
+
+      - name: Append evidence summary
+        if: always()
+        shell: pwsh
+        run: |
+          $summaries = @(Get-ChildItem -Path 'LocalArtifacts/server-platform-sprint4' -Filter 'summary.md' -Recurse -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)
+          if ($summaries.Count -gt 0) {
+            Get-Content -Path $summaries[0].FullName -Raw | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8
+          }
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sprint4-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          path: LocalArtifacts/server-platform-sprint4/**
+          if-no-files-found: error
+          retention-days: 90
