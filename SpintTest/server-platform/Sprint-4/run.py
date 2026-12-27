@@ -252,6 +252,7 @@ def prepare_unity_mathematics() -> dict:
         raise RunnerError(
             f"Unity.Mathematics package version mismatch: lock={version}, package={metadata.get('version')}")
     exclude = _append_local_exclude("Unity/Library/")
+    _append_local_exclude("obj/")
     return {"version": version, "package_path": str(target), "downloaded": downloaded,
             "local_exclude": exclude}
 
