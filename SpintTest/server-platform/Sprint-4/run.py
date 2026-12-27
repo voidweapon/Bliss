@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Collect Windows-only Server platform evidence for Sprint 4 (#48)."""
+"""Collect Windows or Ubuntu Server platform evidence for Sprint 4 (#48/#181)."""
 
 from __future__ import annotations
 
@@ -27,6 +27,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_RESULTS_ROOT = ROOT / "LocalArtifacts" / "server-platform-sprint4"
+PLATFORMS = ("windows", "ubuntu")
 SPRINT3_RUNNER = ROOT / "SpintTest" / "root-scheduling" / "Sprint-3" / "run.py"
 SERVER_PROGRAM = ROOT / "Bin" / "App.dll"
 SERVER_SOLUTION = ROOT / "Server" / "Server.sln"
@@ -80,6 +81,22 @@ STAGE_TIMEOUT_SECONDS = {
 
 class RunnerError(RuntimeError):
     """A stage did not produce valid evidence."""
+
+
+def _validate_platform_host(platform: str, host_os_name: str | None = None,
+                            host_sys_platform: str | None = None) -> None:
+    """Refuse to collect one platform's evidence on a different host OS."""
+    host_os_name = os.name if host_os_name is None else host_os_name
+    host_sys_platform = sys.platform if host_sys_platform is None else host_sys_platform
+    if platform == "windows":
+        if host_os_name != "nt":
+            raise RunnerError("Sprint 4 windows evidence requires Windows; refusing to run on this host.")
+        return
+    if platform == "ubuntu":
+        if not host_sys_platform.startswith("linux"):
+            raise RunnerError("Sprint 4 ubuntu evidence requires Linux; refusing to run on this host.")
+        return
+    raise RunnerError(f"Unsupported Sprint 4 platform: {platform!r}")
 
 
 def utc_now() -> str:
@@ -269,6 +286,26 @@ def _github_context() -> dict:
     return context
 
 
+def _linux_processor_description(text: str):
+    """First Linux /proc/cpuinfo model name or Hardware value, matching the C# capture."""
+    for line in text.splitlines():
+        if line.lower().startswith(("model name", "hardware")):
+            return line.split(":", 1)[-1].strip()
+    return None
+
+
+def _processor_description() -> str:
+    if sys.platform.startswith("linux"):
+        try:
+            text = Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            text = ""
+        description = _linux_processor_description(text)
+        if description:
+            return description
+    return os.environ.get("PROCESSOR_IDENTIFIER") or platform.processor() or platform.machine()
+
+
 def capture_environment(prepared: dict) -> dict:
     head = _safe_output(["git", "rev-parse", "HEAD"])
     provided = os.environ.get("GITHUB_SHA")
@@ -279,7 +316,7 @@ def capture_environment(prepared: dict) -> dict:
         "os": platform.platform(),
         "architecture": platform.machine(),
         "processor_count": os.cpu_count(),
-        "cpu": os.environ.get("PROCESSOR_IDENTIFIER") or platform.processor() or platform.machine(),
+        "cpu": _processor_description(),
         "python": sys.version.split()[0],
         "dotnet_sdk": _safe_output(["dotnet", "--version"]),
         "dotnet_sdks": _safe_output(["dotnet", "--list-sdks"]),
@@ -540,17 +577,9 @@ def _stop_log_assertions(text: str) -> None:
             raise RunnerError(f"Shutdown log contains timeout/failure text: {needle!r}")
 
 
-def run_stop_stage(run_directory: Path) -> dict:
-    stage_directory = run_directory / "lifecycle-stop"
-    log_path = stage_directory / "server.log"
-    _check_endpoints()
-    started = time.monotonic()
-    process = _start_server(log_path)
-    try:
-        ready_text = _wait_for_ready(process, log_path)
-        ready_line = _validate_dedicated_text(ready_text, SPRINT3.validate_configuration())
-        ready_elapsed_ms = (time.monotonic() - started) * 1000
-        signal_started = time.monotonic()
+def _send_stop_signal(process, platform: str = "windows"):
+    """Send the platform's graceful stop signal to the owned Server; return (name, count)."""
+    if platform == "windows":
         signals_sent = 0
         for attempt in range(2):
             if process.poll() is not None:
@@ -562,21 +591,43 @@ def run_stop_stage(run_directory: Path) -> dict:
                 break
             if attempt == 0:
                 time.sleep(0.05)
+        return "CTRL_BREAK_EVENT", signals_sent
+    if process.poll() is not None:
+        raise RunnerError("The owned Server exited before SIGTERM could be sent.")
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+    except ProcessLookupError as error:
+        raise RunnerError("The owned Server exited before SIGTERM could be sent.") from error
+    return "SIGTERM", 1
+
+
+def run_stop_stage(run_directory: Path, platform: str = "windows") -> dict:
+    stage_directory = run_directory / "lifecycle-stop"
+    log_path = stage_directory / "server.log"
+    _check_endpoints()
+    started = time.monotonic()
+    process = _start_server(log_path)
+    try:
+        ready_text = _wait_for_ready(process, log_path)
+        ready_line = _validate_dedicated_text(ready_text, SPRINT3.validate_configuration())
+        ready_elapsed_ms = (time.monotonic() - started) * 1000
+        signal_started = time.monotonic()
+        signal_name, signals_sent = _send_stop_signal(process, platform)
         try:
             exit_code = process.wait(timeout=STOP_DEADLINE_MILLISECONDS / 1000)
         except subprocess.TimeoutExpired as error:
             raise RunnerError(
-                f"Server did not exit within {STOP_DEADLINE_MILLISECONDS}ms after CTRL_BREAK.") from error
+                f"Server did not exit within {STOP_DEADLINE_MILLISECONDS}ms after {signal_name}.") from error
         stop_elapsed_ms = (time.monotonic() - signal_started) * 1000
         if exit_code != 0:
-            raise RunnerError(f"Server exited with code {exit_code} after CTRL_BREAK.")
+            raise RunnerError(f"Server exited with code {exit_code} after {signal_name}.")
         if stop_elapsed_ms > STOP_DEADLINE_MILLISECONDS:
             raise RunnerError(
                 f"Server stopped after {stop_elapsed_ms:.1f}ms (bound {STOP_DEADLINE_MILLISECONDS}ms).")
         text = log_path.read_text(encoding="utf-8", errors="replace")
         _stop_log_assertions(text)
         return {"exit_code": exit_code, "ready_elapsed_ms": round(ready_elapsed_ms, 3),
-                "signal_to_exit_ms": round(stop_elapsed_ms, 3),
+                "signal": signal_name, "signal_to_exit_ms": round(stop_elapsed_ms, 3),
                 "internal_deadline_ms": STOP_DEADLINE_MILLISECONDS,
                 "signals_sent": signals_sent, "ready_log_line": ready_line,
                 "log": str(log_path), "command": ["dotnet", str(SERVER_PROGRAM),
@@ -612,7 +663,32 @@ def validate_fatal_log_windows(text: str, configuration) -> dict:
             and "NullReferenceException" in text}
 
 
-def run_fatal_stage(run_directory: Path) -> dict:
+def validate_fatal_log_linux(text: str, configuration) -> dict:
+    """#181 Ubuntu fatal log: Linux EADDRINUSE is SocketException (98)."""
+    needles = [
+        "End root[Main] with ID 0",
+        f"Start root[{configuration.realm_name}] with ID {configuration.realm_root_id}",
+        f"Added root with ID {configuration.realm_root_id} to the dedicated thread scheduler.",
+        "SocketException (98): Address already in use",
+        "[FatalCleanup]: Cleanup completed.",
+    ]
+    cursor = 0
+    for needle in needles:
+        index = text.find(needle, cursor)
+        if index < 0:
+            raise RunnerError(f"Ubuntu fatal log is missing ordered text {needle!r}.")
+        cursor = index + len(needle)
+    if "SocketException (10048)" in text or "SocketException (48)" in text:
+        raise RunnerError("Ubuntu fatal log contains a non-Linux SocketException error code.")
+    if READY_TEXT in text:
+        raise RunnerError("The fatal Dedicated Root initialization unexpectedly reported readiness.")
+    return {"fatal_stage": "Dedicated Root initialization (owned Realm UDP port)",
+            "root_id": configuration.realm_root_id,
+            "cleanup_exception_observed": "NetworkComponentSystem.Destroy" in text
+            and "NullReferenceException" in text}
+
+
+def run_fatal_stage(run_directory: Path, platform: str = "windows") -> dict:
     stage_directory = run_directory / "fatal"
     log_path = stage_directory / "server.log"
     configuration = SPRINT3.validate_configuration()
@@ -629,7 +705,8 @@ def run_fatal_stage(run_directory: Path) -> dict:
         except OSError:
             pass
         else:
-            raise RunnerError("Windows UDP exclusive-bind precondition failed: second bind succeeded.")
+            raise RunnerError(
+                f"{platform.capitalize()} UDP exclusive-bind precondition failed: second bind succeeded.")
         second.close()
         log_path.parent.mkdir(parents=True, exist_ok=True)
         handle = log_path.open("w", encoding="utf-8")
@@ -648,7 +725,8 @@ def run_fatal_stage(run_directory: Path) -> dict:
         if exit_code == 0:
             raise RunnerError("The Dedicated Root initialization fatal exited with code 0.")
         text = log_path.read_text(encoding="utf-8", errors="replace")
-        result = validate_fatal_log_windows(text, configuration)
+        result = (validate_fatal_log_windows(text, configuration) if platform == "windows"
+                  else validate_fatal_log_linux(text, configuration))
         return {"exit_code": exit_code, "root_id": result["root_id"],
                 "cleanup_exception_observed": result["cleanup_exception_observed"],
                 "log": str(log_path), "command": ["dotnet", str(SERVER_PROGRAM),
@@ -686,7 +764,7 @@ def _benchmark_expected_context() -> dict:
         "dotnet_sdk": _safe_output(["dotnet", "--version"]),
         "architecture": _architecture_for_manifest(),
         "processor_count": os.cpu_count(),
-        "cpu": os.environ.get("PROCESSOR_IDENTIFIER") or platform.processor() or platform.machine(),
+        "cpu": _processor_description(),
         "worktree_status": _safe_output(
             ["git", "status", "--porcelain=v1", "--untracked-files=all"]),
     }
@@ -762,23 +840,37 @@ def _relative(value: str) -> str:
         return str(value)
 
 
+def _platform_limitations(platform: str) -> list[str]:
+    if platform == "ubuntu":
+        return [
+            "Ubuntu Server platform only; Unity client validation is outside #27.",
+            "Fatal evidence covers Dedicated Root initialization only, not post-Ready worker fatal.",
+            "Benchmark means are descriptive; no performance threshold or automatic configuration change.",
+            "The runner is GitHub-hosted Ubuntu Server x64, not desktop Ubuntu.",
+        ]
+    return [
+        "Windows Server platform only; Unity client validation is outside #27.",
+        "Fatal evidence covers Dedicated Root initialization only, not post-Ready worker fatal.",
+        "Benchmark means are descriptive; no performance threshold or automatic configuration change.",
+        "The runner is GitHub-hosted Windows Server x64, not desktop Windows.",
+    ]
+
+
 def write_summary(run_directory: Path, evidence: dict, environment: dict) -> None:
     stages = evidence.get("stages", {})
     status = evidence.get("status", "failed")
+    platform = evidence.get("platform", "windows")
     summary = {
-        "schema": 1, "issue": 48, "platform": "windows", "status": status,
+        "schema": 1, "issue": 48, "source_issue": 48,
+        "acceptance_issue": 181 if platform == "ubuntu" else 48,
+        "platform": platform, "status": status,
         "configuration": evidence.get("configuration"),
         "run_id": run_directory.name, "started_utc": evidence.get("started_utc"),
         "finished_utc": evidence.get("finished_utc"), "commit": environment.get("git_head"),
         "github": environment.get("github", {}), "runner": environment.get("runner", {}),
         "environment": environment, "stages": stages,
         "failure_stage": evidence.get("failed_stage"), "failure": evidence.get("failure"),
-        "limitations": [
-            "Windows Server platform only; Unity client validation is outside #27.",
-            "Fatal evidence covers Dedicated Root initialization only, not post-Ready worker fatal.",
-            "Benchmark means are descriptive; no performance threshold or automatic configuration change.",
-            "The runner is GitHub-hosted Windows Server x64, not desktop Windows.",
-        ],
+        "limitations": _platform_limitations(platform),
     }
     files = []
     if run_directory.exists():
@@ -786,7 +878,9 @@ def write_summary(run_directory: Path, evidence: dict, environment: dict) -> Non
     summary["evidence_paths"] = files
     write_json(run_directory / "summary.json", summary)
 
-    lines = ["# #48 Windows Server platform evidence", "",
+    title = ("# #181 Ubuntu Server platform evidence (source contract #48)"
+             if platform == "ubuntu" else "# #48 Windows Server platform evidence")
+    lines = [title, "",
              f"- status: **{status}**",
              f"- commit: `{summary['commit']}`",
              f"- github run: {summary['github'].get('GITHUB_RUN_ID')} / {summary['github'].get('GITHUB_REF')}",
@@ -886,8 +980,8 @@ def run_all(arguments: argparse.Namespace, run_directory: Path, summary_path: Pa
             ["--filter", TEST_FILTER], run_directory,
             STAGE_TIMEOUT_SECONDS["gameplay_integration_tests"], mathematics_path, build_configuration))
         record("server_e2e", lambda: run_e2e_stage(run_directory, build_configuration))
-        record("stop", lambda: run_stop_stage(run_directory))
-        record("fatal", lambda: run_fatal_stage(run_directory))
+        record("stop", lambda: run_stop_stage(run_directory, arguments.platform))
+        record("fatal", lambda: run_fatal_stage(run_directory, arguments.platform))
         benchmark = record("benchmark", lambda: run_benchmark_stage(run_directory, mathematics_path))
         evidence["status"] = ("passed_with_benchmark_na"
                               if benchmark.get("status") == "N/A" else "passed")
@@ -933,13 +1027,14 @@ class Tee:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--platform", choices=("windows",), required=True)
+    parser.add_argument("--platform", choices=PLATFORMS, required=True)
     parser.add_argument("--configuration", choices=("Debug", "Release"), default="Debug")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
-    if os.name != "nt":
-        print("Sprint 4 Windows evidence requires Windows; refusing to run on this host.",
-              file=sys.stderr)
+    try:
+        _validate_platform_host(args.platform)
+    except RunnerError as error:
+        print(str(error), file=sys.stderr)
         return 1
     try:
         output = (_validate_output_override(args.output) if args.output is not None

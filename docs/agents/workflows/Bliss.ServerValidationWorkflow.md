@@ -97,9 +97,9 @@ dotnet build ... --disable-build-servers -p:UseSharedCompilation=false
 
 仍失败就停止并报告，不改权限、不删除文件、不自动终止其它构建进程。若只是清理陈旧构建服务状态，可在确认没有其他构建在运行时再执行 `dotnet build-server shutdown`。
 
-## Sprint 4 Windows Server 平台验证（#48/#98）
+## Sprint 4 Server 平台验证（#48/#98/#181）
 
-`.github/workflows/sprint-4-server-platform.yml` 是 Windows Server-only 的平台验收入口。触发允许 `workflow_dispatch` 与各平台票自己的 feature branch 临时 push（#48：`test/48-windows-dedicated-root`；#98：`test/98-windows-server-e2e`）；不接 pull_request，也不接 main/集成分支 push。默认分支 `main` 不在本票修改。`workflow_dispatch` 只运行 #98 的 `windows-server-e2e` job；#48 的 `windows-server` job 只在 push 到 `test/48-windows-dedicated-root` 时运行。
+`.github/workflows/sprint-4-server-platform.yml` 是 Server-only 的平台验收入口。触发允许 `workflow_dispatch` 与各平台票自己的 feature branch 临时 push（#48：`test/48-windows-dedicated-root`；#98：`test/98-windows-server-e2e`；#181：`test/181-ubuntu-dedicated-root`）；不接 pull_request，也不接 main/集成分支 push。默认分支 `main` 不在本票修改。`workflow_dispatch` 按 `platform` 输入只运行对应 job（windows → #98 的 `windows-server-e2e`；ubuntu → #181 的 `ubuntu-server`）；#48 的 `windows-server` job 只在 push 到 `test/48-windows-dedicated-root` 时运行；所有 job 的 ref 子句都限定为 `push`。
 
 手动触发（workflow 已位于默认分支时）或对应 feature branch push 后：
 
@@ -108,11 +108,15 @@ dotnet build ... --disable-build-servers -p:UseSharedCompilation=false
 python SpintTest/server-platform/Sprint-4/run.py --platform windows --configuration Debug
 # #98：默认 Process 1 的 #32 Server E2E 平台证据
 python SpintTest/server-platform/Sprint-4/server_e2e.py --configuration Debug
+# #181：Ubuntu 上 Process 9999 / Dedicated 平台证据
+python SpintTest/server-platform/Sprint-4/run.py --platform ubuntu --configuration Debug
 ```
 
 #98 的 `windows-server-e2e` job 在运行证据入口前先执行 `SpintTest/server-platform/Sprint-4` 与 `Bliss.UnitTest/Bliss.ServerE2ETest` 的 Python 自测（`python -m unittest discover -s ... -p "test_*.py"`），并把两套自测日志保存到 artifact 的 `self-tests/` 下；Windows 上期望分别为 25 tests OK 与 21 tests OK（skipped=2，两个 POSIX-only signal 用例被 skip）。#48 的 `windows-server` job 保留既有自测步骤（输出在 job 控制台）。#48 runner 在 GitHub-hosted Windows Server x64 上依次做：Luban 配置再生成（只接受已评审的换行基线并 restore）、Server 构建、analyzer/unit/GameplayIntegration 定向测试（TRX）、Process 9999 的真实 Server E2E（3 个真实进程用例与 2 个 in-process readiness helper 分开计数）、stop（先见 `Server Init Success`，再发 Windows `CTRL_BREAK_EVENT`，外部 signal→exit 须 ≤5000ms、exit 0）、fatal（先断言独占 UDP 绑定，再验证 `SocketException (10048)`、无 Ready、exit≠0）和 MainThread/Dedicated benchmark。结果写到 `LocalArtifacts/server-platform-sprint4/<UTC>-<nonce>/summary.json`、`summary.md`、NUnit/TRX 与日志，并由 workflow 上传 artifact。Windows 结果不能由 macOS/Ubuntu 结果替代。
 
 #98 的 `server_e2e.py` 不传 process/zone/valid-map 参数，直接运行现有 `Bliss.UnitTest/Bliss.ServerE2ETest/run.py` 的默认 Process 1 / zone 1 / valid map 5 契约；wrapper 校验 NUnit 5/5（3 real + 2 in-process readiness）、`environment.json`（`server_process_id=1`、`run_status=passed`、`capture_status=complete`、`build_configuration` 一致）、生命周期（唯一 `server_started` + `readiness_succeeded`）、`server.log` 的就绪行与 `Process:1`，输出写到 `LocalArtifacts/server-platform-sprint4/<UTC>-server-e2e-<nonce>/`。workflow 上传 artifact `sprint4-windows-e2e-<run_id>-<run_attempt>`（含 evidence、两套自测日志与 summary）。#98 workflow 不在默认分支，`workflow_dispatch` 仅做静态触发核对，证据运行来自 feature branch push；Windows 结果不能由 macOS/Ubuntu 结果替代。
+
+#181 的 `ubuntu-server` job 使用 `ubuntu-latest`、Python 3.11、.NET 8.0.x；若 runner 未带 `lsof` 则条件安装（#32 端口预检依赖）。运行上面 `--platform ubuntu` 入口前先跑两套 Python 自测（Ubuntu 上期望 Sprint-4 `Ran 32 tests` + `OK`、Server E2E `Ran 21 tests` + `OK`，Linux 上 0 skip），日志存入 artifact 的 `self-tests/`。入口执行 Luban 配置再生成、构建、analyzer/unit/GameplayIntegration 定向测试、Process 9999 真实 E2E（3 real + 2 in-process readiness）、`SIGTERM` 有界 stop（Ready 后发到 owned 进程组，exit 0、≤5000ms，禁止 shutdown 超时/迟到 fatal 文本）、fatal（有序 `SocketException (98): Address already in use`、无 Ready、exit≠0）与 MainThread/Dedicated benchmark（Linux CPU 描述取 `/proc/cpuinfo` 的 `model name`/`Hardware`，与 manifest 同口径后才 measured）。summary 保留 `issue: 48` 兼容 schema，记录 `platform: ubuntu`、`source_issue: 48`、`acceptance_issue: 181`；artifact 为 `sprint4-ubuntu-<run_id>-<run_attempt>`。`workflow_dispatch` 因 workflow 不在默认分支仅静态核对，Ubuntu 证据运行来自 feature branch push；Windows/macOS 结果不能替代 Ubuntu 证据。
 
 ## 测试节奏
 
