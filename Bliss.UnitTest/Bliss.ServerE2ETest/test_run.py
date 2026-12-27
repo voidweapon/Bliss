@@ -143,6 +143,21 @@ class ServerE2ERunnerTests(unittest.TestCase):
             with self.assertRaisesRegex(run.RunnerError, "PID 42"):
                 run.check_udp_endpoints([endpoint])
 
+    def test_windows_netstat_udp_preflight_detects_occupied_endpoint(self):
+        endpoint = run.Endpoint("127.0.0.1", 30300, "Realm.OuterIpOuterPort")
+        output = (
+            "Active Connections\n\n"
+            "  Proto  Local Address          Foreign Address        State           PID\n"
+            "  UDP    0.0.0.0:30300          *:*                                    4242\n"
+            "  UDP    [::]:30301             *:*                                    4343\n"
+        )
+        listeners = run._windows_udp_listeners(output)
+        self.assertEqual(listeners[0], ("0.0.0.0", 30300, 4242))
+        result = mock.Mock(returncode=0, stdout=output)
+        with mock.patch.object(run.subprocess, "run", return_value=result):
+            with self.assertRaisesRegex(run.RunnerError, "PID 4242"):
+                run._check_windows_udp_endpoints([endpoint])
+
     def test_validates_nunit_names_results_and_counts(self):
         expected = {"Valid", "Invalid"}
         cases = [("Valid", "Passed"), ("Invalid", "Passed")]

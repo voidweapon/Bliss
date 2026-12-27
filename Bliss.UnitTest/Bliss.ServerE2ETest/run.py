@@ -108,7 +108,41 @@ def _is_local_endpoint(name, endpoint):
     )
 
 
+def _windows_udp_listeners(output):
+    """Parse Windows netstat -ano rows: [(local_address, port, pid)]."""
+    listeners = []
+    for line in output.splitlines():
+        parts = line.split()
+        if len(parts) < 4 or parts[0].upper() != "UDP":
+            continue
+        try:
+            host, port_text = parts[1].rsplit(":", 1)
+            port = int(port_text)
+            pid = int(parts[-1])
+        except ValueError:
+            continue
+        listeners.append((host.strip("[]").lower(), port, pid))
+    return listeners
+
+
+def _check_windows_udp_endpoints(endpoints):
+    result = subprocess.run(["netstat", "-ano"], capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise RunnerError(
+            f"Unable to inspect UDP endpoints with netstat: {result.stderr.strip() or result.returncode}")
+    for local_address, port, pid in _windows_udp_listeners(result.stdout):
+        for endpoint in endpoints:
+            host_ok = local_address in ("*", "0.0.0.0", "::", endpoint.address.lower())
+            if port == endpoint.port and host_ok:
+                raise RunnerError(
+                    f"UDP endpoint {endpoint.address}:{endpoint.port} ({endpoint.source}) "
+                    f"is occupied by PID {pid} ({local_address}:{port}).")
+
+
 def check_udp_endpoints(endpoints):
+    if os.name == "nt":
+        _check_windows_udp_endpoints(endpoints)
+        return
     lsof = shutil.which("lsof")
     if lsof is None:
         raise RunnerError("lsof is required to preflight configured UDP endpoints.")
