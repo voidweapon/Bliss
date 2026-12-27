@@ -58,6 +58,36 @@ _Avoid_: 覆盖率阈值、周期扫描
 启动实际 Server，通过网络驱动业务流程，并验证外部可观察结果的测试。简称 Server E2E。
 _Avoid_: Server 端到端测试、服务端 E2E、Server 真实进程 E2E、真实进程 E2E、真实 Server E2E
 
+### Robot 测试
+
+**Robot Test**：
+使用真实 Server 和生产客户端路径，由 Robot 流程驱动角色、观察生产状态并在有界时间内断言的测试层。它不是 Gameplay Bot，也不替代现有测试层。
+
+**Robot 流程**：
+Robot Test 中由步骤、等待条件、超时和断言组成的有序流程。
+_Avoid_: Robot 场景、行为树、测试编排器
+
+**AIBrainRuntime**：
+AIComponent 上可替换的决策与控制来源；读取观察并产出输入意图，不承担测试断言。
+_Avoid_: AI 算法、测试编排器
+
+**AIComponent**：
+持有并驱动 AIBrainRuntime 的实体组件；负责生命周期、逻辑 tick 与取消。
+
+**ScriptedBrainRuntime**：
+按 Robot 流程预先确定的步骤产生输入意图的 AIBrainRuntime 实现，仅用于测试。
+
+**RobotInputSource**：
+将 Robot 流程产生的输入意图适配为生产 IInputSource 的输入来源。
+
+**无视图 Robot**：
+不启动 Unity 编辑器或视图层，使用与 Unity 客户端共享的客户端业务代码连接真实 Server 的 Robot Test Host。
+_Avoid_: 协议客户端、无头服务器
+
+**外部 Brain（外部决策源）**：
+通过 AIBrainRuntime 接缝，在 Robot 流程之外提供观察或输入决策的控制端。
+_Avoid_: 外部编排器（与“测试编排器”混淆）
+
 **测试编排器**：
 位于被测 Server 进程之外，负责启动和协调测试及 Server 实例，并汇总结果的测试环境组件。
 

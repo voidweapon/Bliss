@@ -422,7 +422,7 @@ def _fields(before, after):
             rows.append({"field": f"relations.{relation}", "before": None if before is None else before_targets, "after": after_targets})
     return rows
 def _quote(value):
-    return json.dumps(value, ensure_ascii=True)
+    return json.dumps(value, ensure_ascii=False)
 def _graph_block(node):
     lines = [
         "graph:",

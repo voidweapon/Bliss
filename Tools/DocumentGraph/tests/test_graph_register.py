@@ -252,6 +252,23 @@ class GraphRegisterCliTests(unittest.TestCase):
         self.assertTrue(repeated["alreadySatisfied"])
         self.assertEqual([], repeated["changedPaths"])
         self.assertEqual(after, self.snapshot())
+    def test_apply_writes_unicode_titles_without_json_escapes(self):
+        self.write("docs/req.md", doc_text("REQ-ROOT", "requirement"))
+        self.write("docs/design.md", "# Design\n")
+        self.commit()
+        plan = self.plan([
+            {"id": "DES-CJK", "kind": "design", "title": "机器人流程与接缝", "document": "docs/design.md",
+             "relations": {"implements": ["REQ-ROOT"]}},
+        ])
+        result, preview = self.json_cli("preview", "--root", str(self.root), "--plan", str(plan), "--json")
+        self.assertEqual(0, result.returncode, result.stderr)
+        result, applied = self.json_cli("apply", "--root", str(self.root), "--plan", str(plan),
+                                        "--preview-digest", preview["previewDigest"], "--json")
+        self.assertEqual(0, result.returncode, result.stderr)
+        text = (self.root / "docs/design.md").read_text(encoding="utf-8")
+        self.assertIn('  title: "机器人流程与接缝"', text)
+        self.assertNotIn(r"\u", text)
+
     def test_update_removes_relation_adds_source_and_preserves_other_frontmatter(self):
         self.write(
             "docs/req.md",
