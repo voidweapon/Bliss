@@ -1,6 +1,6 @@
 # Server 业务测试环境构建计划
 
-> **2026-12-27 范围更新**：Sprint 4 的 Windows/Ubuntu Server 平台验证改由 GitHub Actions workflow 执行：保留 `workflow_dispatch` 手动触发，并允许各平台票自己的 feature branch push 临时触发（#48：`test/48-windows-dedicated-root`；#98：`test/98-windows-server-e2e`；#181：`test/181-ubuntu-dedicated-root`）；不接 pull_request、main/集成分支 push，不作为合并门禁。Unity 跨平台验证移出 #27（#182）。
+> **2026-12-27 范围更新**：Sprint 4 的 Windows/Ubuntu Server 平台验证改由 GitHub Actions workflow 执行：保留 `workflow_dispatch` 手动触发，并允许各平台票自己的 feature branch push 临时触发（#48：`test/48-windows-dedicated-root`；#98：`test/98-windows-server-e2e`；#181：`test/181-ubuntu-dedicated-root`；#99：`test/99-ubuntu-server-e2e`）；不接 pull_request、main/集成分支 push，不作为合并门禁。Unity 跨平台验证移出 #27（#182）。
 
 ## 状态与目标
 
@@ -149,4 +149,8 @@ Windows Server-only 验收由 `.github/workflows/sprint-4-server-platform.yml` �
 
 ## Sprint 4 Ubuntu Server Dedicated Root 验证入口（#181）
 
-#181 在同一 workflow 的独立 `ubuntu-server` job（`ubuntu-latest`）中运行 `python SpintTest/server-platform/Sprint-4/run.py --platform ubuntu --configuration Debug`（详见 `docs/agents/workflows/Bliss.ServerValidationWorkflow.md`）。它复用 #48 的 Dedicated Root 平台验收契约：Luban 配置再生成、构建、analyzer/unit/GameplayIntegration 定向测试、Process 9999 真实 Server E2E、`SIGTERM` 有界 stop、Linux `SocketException (98)` fatal 与 MainThread/Dedicated benchmark；summary 记录 `platform: ubuntu`、`source_issue: 48`、`acceptance_issue: 181`。触发为 `workflow_dispatch`（platform=ubuntu）或 feature branch `test/181-ubuntu-dedicated-root` 的临时 push；artifact 为 `sprint4-ubuntu-<run_id>-<run_attempt>`。`workflow_dispatch` 因 workflow 不在默认分支仅静态核对，不作为已实跑证据。
+#181 在同一 workflow 的独立 `ubuntu-server` job（`ubuntu-latest`）中运行 `python SpintTest/server-platform/Sprint-4/run.py --platform ubuntu --configuration Debug`（详见 `docs/agents/workflows/Bliss.ServerValidationWorkflow.md`）。它复用 #48 的 Dedicated Root 平台验收契约：Luban 配置再生成、构建、analyzer/unit/GameplayIntegration 定向测试、Process 9999 真实 Server E2E、`SIGTERM` 有界 stop、Linux `SocketException (98)` fatal 与 MainThread/Dedicated benchmark；summary 记录 `platform: ubuntu`、`source_issue: 48`、`acceptance_issue: 181`。触发为 feature branch `test/181-ubuntu-dedicated-root` 的临时 push（`workflow_dispatch platform=ubuntu` 归 #99）；artifact 为 `sprint4-ubuntu-<run_id>-<run_attempt>`。`workflow_dispatch` 因 workflow 不在默认分支仅静态核对，不作为已实跑证据。
+
+## Sprint 4 Ubuntu Server E2E 平台验证入口（#99）
+
+#99 在同一 workflow 的独立 `ubuntu-server-e2e` job（`ubuntu-latest`）中运行 `python SpintTest/server-platform/Sprint-4/server_e2e.py --platform ubuntu --configuration Debug`（详见 `docs/agents/workflows/Bliss.ServerValidationWorkflow.md`）。它不传 process/zone/valid-map，运行 #32 的默认 Process 1 / zone 1 / valid map 5 契约，校验 NUnit 5/5、`environment.json`、runner 平台归属、生命周期与就绪日志，并记录 lsof/OS/glibc/.NET 等环境；summary 记录 `platform: ubuntu`、`issue: 98` 兼容 schema、`source_issue: 98`、`acceptance_issue: 99`。触发为 `workflow_dispatch`（platform=ubuntu）或 feature branch `test/99-ubuntu-server-e2e` 的临时 push；artifact 为 `sprint4-ubuntu-e2e-<run_id>-<run_attempt>`。`workflow_dispatch` 因 workflow 不在默认分支仅静态核对，不作为已实跑证据。

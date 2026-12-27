@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Focused self-tests for the #98 Windows Server E2E evidence wrapper."""
+"""Focused self-tests for the #98/#99 Server E2E evidence wrapper."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ def environment(**overrides):
     return value
 
 
-def captured():
+def captured(runner_os="Windows"):
     return {
         "captured_utc": "2026-12-27T00:00:00+00:00",
         "os": "Windows-10-10.0.26100-SP0",
@@ -59,8 +59,19 @@ def captured():
                    "GITHUB_RUN_ATTEMPT": "2", "GITHUB_EVENT_NAME": "push",
                    "run_url": "https://example.test/run"},
         "runner": {"ImageOS": "win25-vs2026", "ImageVersion": "20261213.340.1",
-                   "RUNNER_ARCH": "X64", "RUNNER_OS": "Windows", "RUNNER_NAME": "runner"},
+                   "RUNNER_ARCH": "X64", "RUNNER_OS": runner_os, "RUNNER_NAME": "runner"},
         "unity_mathematics": {"version": "1.3.3", "package_path": "C:\\x"},
+    }
+
+
+def e2e_result():
+    return {
+        "counts": {"total": 5, "passed": 5, "real": 3, "in_process": 2},
+        "test_names": sorted(E2E.EXPECTED_TESTS),
+        "real_process_test_names": [], "in_process_readiness_test_names": [],
+        "server_lifecycle_pid": 4242,
+        "server_resources": {"configuration_sha256": {"tbserverprocess.json": "abc"}},
+        "e2e_environment": {"build_configuration": "Debug"},
     }
 
 
@@ -79,6 +90,14 @@ def write_report(directory: Path) -> Path:
 class ServerE2EWrapperTests(unittest.TestCase):
     def test_environment_accepts_complete_passed_process_one(self):
         wrapper._validate_environment(environment(), "Debug")
+        wrapper._validate_environment(
+            environment(os="Linux-7.0.0-1021-aws-x86_64-with-glibc2.43",
+                        architecture="x86_64", dotnet_sdk="11.0.101"),
+            "Debug", "ubuntu")
+        with self.assertRaisesRegex(wrapper.RunnerError, "does not identify windows"):
+            wrapper._validate_environment(environment(os="Linux-7.0.0"), "Debug")
+        with self.assertRaisesRegex(wrapper.RunnerError, "does not identify ubuntu"):
+            wrapper._validate_environment(environment(), "Debug", "ubuntu")
 
     def test_environment_rejects_wrong_process_id(self):
         with self.assertRaisesRegex(wrapper.RunnerError, "server_process_id"):
@@ -141,14 +160,7 @@ class ServerE2EWrapperTests(unittest.TestCase):
             self_tests = directory / "self-tests"
             self_tests.mkdir()
             (self_tests / "sprint4-runner.log").write_text("Ran 25 tests\n\nOK\n", encoding="utf-8")
-            result = {
-                "counts": {"total": 5, "passed": 5, "real": 3, "in_process": 2},
-                "test_names": sorted(E2E.EXPECTED_TESTS),
-                "real_process_test_names": [], "in_process_readiness_test_names": [],
-                "server_lifecycle_pid": 4242,
-                "server_resources": {"configuration_sha256": {"tbserverprocess.json": "abc"}},
-                "e2e_environment": {"build_configuration": "Debug"},
-            }
+            result = e2e_result()
             with mock.patch.object(wrapper.SPRINT4, "prepare_unity_mathematics",
                                    return_value={"version": "1.3.3"}), \
                     mock.patch.object(wrapper.SPRINT4, "capture_environment",
@@ -175,6 +187,71 @@ class ServerE2EWrapperTests(unittest.TestCase):
                 wrapper._resolve_output_directory(directory / "outside")
             accepted = wrapper.DEFAULT_RESULTS_ROOT / "self-test-output"
             self.assertEqual(wrapper._resolve_output_directory(accepted), accepted.resolve())
+
+    def test_platform_argument_is_validated_and_forwarded(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "run"
+            with mock.patch.object(wrapper.SPRINT4, "_validate_platform_host") as validate, \
+                    mock.patch.object(wrapper, "_resolve_output_directory",
+                                     return_value=output), \
+                    mock.patch.object(wrapper, "run_server_e2e", return_value=0) as run:
+                self.assertEqual(wrapper.main(["--platform", "ubuntu"]), 0)
+                validate.assert_called_once_with("ubuntu")
+                run.assert_called_once_with("Debug", output, "ubuntu")
+                validate.reset_mock()
+                run.reset_mock()
+                self.assertEqual(wrapper.main([]), 0)
+                validate.assert_called_once_with("windows")
+                run.assert_called_once_with("Debug", output, "windows")
+
+    def test_ubuntu_summary_records_platform_acceptance_artifact_and_dependencies(self):
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            run_directory = directory / "run"
+            self_tests = directory / "self-tests"
+            self_tests.mkdir()
+            (self_tests / "sprint4-runner.log").write_text("Ran 35 tests\n\nOK\n",
+                                                           encoding="utf-8")
+            dependencies = {"lsof": {"path": "/usr/bin/lsof", "version": "4.99.3"}}
+            with mock.patch.object(wrapper.SPRINT4, "prepare_unity_mathematics",
+                                   return_value={"version": "1.3.3"}), \
+                    mock.patch.object(wrapper.SPRINT4, "capture_environment",
+                                      return_value=captured(runner_os="Linux")), \
+                    mock.patch.object(wrapper.SPRINT4, "run_command",
+                                      return_value={"exit_code": 0, "duration_ms": 1.0,
+                                                    "log": "e2e-console.log",
+                                                    "command": ["python", "run.py"]}), \
+                    mock.patch.object(wrapper, "validate_e2e_output",
+                                      return_value=e2e_result()), \
+                    mock.patch.object(wrapper, "_native_dependencies",
+                                      return_value=dependencies), \
+                    mock.patch.object(wrapper, "SELF_TEST_DIRECTORY", self_tests):
+                self.assertEqual(wrapper.run_server_e2e("Debug", run_directory, "ubuntu"), 0)
+            summary = json.loads((run_directory / "summary.json").read_text(encoding="utf-8"))
+            self.assertEqual(
+                (summary["issue"], summary["source_issue"], summary["acceptance_issue"],
+                 summary["platform"], summary["kind"]),
+                (98, 98, 99, "ubuntu", "ubuntu-server-e2e"))
+            self.assertEqual(summary["artifact"]["name"], "sprint4-ubuntu-e2e-12345-2")
+            self.assertEqual(summary["native_dependencies"], dependencies)
+            self.assertEqual(summary["result"]["counts"], e2e_result()["counts"])
+            markdown = (run_directory / "summary.md").read_text(encoding="utf-8")
+            for needle in ("# Sprint 4 Ubuntu Server E2E evidence (#99)",
+                           "Ubuntu Server platform only", "/usr/bin/lsof (4.99.3)",
+                           "sprint4-ubuntu-e2e-12345-2"):
+                self.assertIn(needle, markdown)
+
+    def test_native_dependencies_records_lsof_path_and_version(self):
+        result = mock.Mock(stdout="lsof version information:\n  revision: 4.99.3\n",
+                           stderr="", returncode=0)
+        with mock.patch.object(wrapper.shutil, "which", return_value="/usr/bin/lsof"), \
+                mock.patch.object(wrapper.subprocess, "run", return_value=result) as run:
+            self.assertEqual(wrapper._native_dependencies(),
+                             {"lsof": {"path": "/usr/bin/lsof", "version": "4.99.3"}})
+        run.assert_called_once()
+        with mock.patch.object(wrapper.shutil, "which", return_value=None):
+            self.assertEqual(wrapper._native_dependencies(),
+                             {"lsof": {"path": None, "version": None}})
 
 
 if __name__ == "__main__":

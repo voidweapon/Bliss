@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Windows evidence wrapper for the #32 real-process Server E2E (Process 1)."""
+"""Windows or Ubuntu evidence wrapper for the #32 real-process Server E2E (Process 1)."""
 
 from __future__ import annotations
 
@@ -9,6 +9,8 @@ import importlib.util
 import os
 from pathlib import Path
 import secrets
+import shutil
+import subprocess
 import sys
 import time
 
@@ -16,7 +18,10 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 RUNNER_PATH = HERE / "run.py"
 E2E_RUNNER = ROOT / "Bliss.UnitTest" / "Bliss.ServerE2ETest" / "run.py"
-ARTIFACT_PREFIX = "sprint4-windows-e2e"
+DEFAULT_PLATFORM = "windows"
+ARTIFACT_PREFIXES = {"windows": "sprint4-windows-e2e", "ubuntu": "sprint4-ubuntu-e2e"}
+SOURCE_ISSUE = 98
+UBUNTU_ACCEPTANCE_ISSUE = 99
 PROCESS_ID = 1
 ZONE_ID = 1
 VALID_MAP_ID = 5
@@ -60,9 +65,32 @@ def _resolve_output_directory(path):
     return SPRINT4._validate_output_override(path)
 
 
-def _validate_environment(environment, configuration: str) -> None:
+def _native_dependencies() -> dict:
+    """Record the lsof tool used by the #32 POSIX UDP endpoint preflight; never fail the run."""
+    path = shutil.which("lsof")
+    version = None
+    if path:
+        try:
+            result = subprocess.run([path, "-v"], capture_output=True, text=True,
+                                    check=False, timeout=15)
+            text = f"{result.stdout or ''}\n{result.stderr or ''}"
+            for line in text.splitlines():
+                if "revision" in line.lower():
+                    version = line.split(":", 1)[-1].strip()
+                    break
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return {"lsof": {"path": path, "version": version}}
+
+
+def _validate_environment(environment, configuration: str, platform: str = "windows") -> None:
     if not isinstance(environment, dict):
         raise RunnerError("Server E2E environment evidence must be a JSON object.")
+    expected_os = "Linux" if platform == "ubuntu" else "Windows"
+    os_description = environment.get("os")
+    if not isinstance(os_description, str) or not os_description.startswith(expected_os):
+        raise RunnerError(
+            f"Server E2E environment os={os_description!r} does not identify {platform}.")
     expected = {
         "server_process_id": PROCESS_ID,
         "run_status": "passed",
@@ -90,11 +118,12 @@ def _validate_report(report_path, test_started_ns: int):
     return expected, real, readiness
 
 
-def validate_e2e_output(output_directory, configuration: str, test_started_ns: int) -> dict:
+def validate_e2e_output(output_directory, configuration: str, test_started_ns: int,
+                        platform: str = "windows") -> dict:
     """Validate the #32 default Process 1 outputs with this run's fresh evidence."""
     output_directory = Path(output_directory)
     environment = SPRINT4._read_json(output_directory / "environment.json")
-    _validate_environment(environment, configuration)
+    _validate_environment(environment, configuration, platform)
     expected, real, readiness = _validate_report(output_directory / "results.xml", test_started_ns)
     _call_e2e_validator(E2E.validate_run_evidence, output_directory)
     lifecycle_pid = _call_e2e_validator(E2E.validate_server_lifecycle_events,
@@ -117,11 +146,11 @@ def validate_e2e_output(output_directory, configuration: str, test_started_ns: i
     }
 
 
-def _artifact_name(github: dict):
+def _artifact_name(github: dict, platform: str = "windows"):
     run_id = github.get("GITHUB_RUN_ID")
     attempt = github.get("GITHUB_RUN_ATTEMPT")
     if run_id and attempt:
-        return f"{ARTIFACT_PREFIX}-{run_id}-{attempt}"
+        return f"{ARTIFACT_PREFIXES[platform]}-{run_id}-{attempt}"
     return None
 
 
@@ -145,10 +174,17 @@ def _write_summary_markdown(path: Path, evidence: dict) -> None:
     result = evidence.get("result") or {}
     artifact = evidence.get("artifact") or {}
     counts = result.get("counts") or {}
+    platform = evidence.get("platform", "windows")
+    lsof = (evidence.get("native_dependencies") or {}).get("lsof") or {}
+    title = ("# Sprint 4 Ubuntu Server E2E evidence (#99)"
+             if platform == "ubuntu" else "# Sprint 4 Windows Server E2E evidence (#98)")
     lines = [
-        "# Sprint 4 Windows Server E2E evidence (#98)",
+        title,
         "",
-        f"- issue: {evidence.get('issue')}",
+        f"- issue (source schema): {evidence.get('issue')}",
+        f"- source issue: {evidence.get('source_issue')}",
+        f"- acceptance issue: {evidence.get('acceptance_issue')}",
+        f"- platform: {platform}",
         f"- status: {evidence.get('status')}",
         f"- configuration: {evidence.get('configuration')}",
         f"- commit: {evidence.get('commit')}",
@@ -168,42 +204,62 @@ def _write_summary_markdown(path: Path, evidence: dict) -> None:
         f"- architecture: {environment.get('architecture')}",
         f"- .NET SDK: {environment.get('dotnet_sdk')}",
         f"- runner: {runner}",
+        f"- lsof: {lsof.get('path')} ({lsof.get('version')})",
         "",
         "## Self-test logs (paths relative to the artifact root)",
         "",
     ]
     lines.extend(f"- {item}" for item in evidence.get("self_test_logs", []))
-    lines.extend([
-        "",
-        "## Limits",
-        "",
-        "- Windows Server only; Unity client validation is outside #27.",
+    dispatch_limit = (
         "- `workflow_dispatch` is retained but was not executed here: this workflow is not on the "
         "default branch, so the trigger was verified statically and the evidence run was a "
-        "feature-branch push.",
-        "- Two POSIX-only ServerE2E runner self-tests skip on Windows; the Windows "
-        "cleanup-branch tests execute on Windows.",
+        "feature-branch push.")
+    defaults_limit = (
         "- The wrapper passes no zone/valid-map overrides; 1 / 1 / 5 are the #32 runner defaults. "
         "Process id 1 is asserted from environment.json; zone and valid-map values are not "
-        "independently asserted beyond the five NUnit case names.",
-        "- Lifecycle evidence proves one Server start and readiness, not process exit. No real "
-        "Windows cancel/timeout is injected; the Windows taskkill branches are covered by the "
-        "three unit assertions executed on Windows.",
-    ])
+        "independently asserted beyond the five NUnit case names.")
+    if platform == "ubuntu":
+        limits = [
+            "- Ubuntu Server platform only; Unity client validation is outside #27.",
+            dispatch_limit,
+            "- The two POSIX-only ServerE2E runner self-tests execute on Linux (0 skip).",
+            defaults_limit,
+            "- Lifecycle evidence proves one Server start and readiness, not process exit. No real "
+            "cancel/timeout is injected; the POSIX signal cleanup branches are covered by the "
+            "ServerE2E runner self-tests.",
+        ]
+    else:
+        limits = [
+            "- Windows Server only; Unity client validation is outside #27.",
+            dispatch_limit,
+            "- Two POSIX-only ServerE2E runner self-tests skip on Windows; the Windows "
+            "cleanup-branch tests execute on Windows.",
+            defaults_limit,
+            "- Lifecycle evidence proves one Server start and readiness, not process exit. No real "
+            "Windows cancel/timeout is injected; the Windows taskkill branches are covered by the "
+            "three unit assertions executed on Windows.",
+        ]
+    lines.extend(["", "## Limits", "", *limits])
     if evidence.get("failure"):
         lines.extend(["", "## Failure", "", str(evidence["failure"])])
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def run_server_e2e(configuration: str, output_directory) -> int:
+def run_server_e2e(configuration: str, output_directory, platform: str = DEFAULT_PLATFORM) -> int:
+    if platform not in ARTIFACT_PREFIXES:
+        raise RunnerError(f"Unsupported Server E2E platform: {platform!r}")
     run_directory = Path(output_directory)
     run_directory.mkdir(parents=True, exist_ok=False)
     stage_directory = run_directory / "server-e2e"
     evidence = {
         "schema": 1,
-        "issue": 98,
-        "kind": "windows-server-e2e",
+        "issue": SOURCE_ISSUE,
+        "source_issue": SOURCE_ISSUE,
+        "acceptance_issue": (UBUNTU_ACCEPTANCE_ISSUE if platform == "ubuntu" else SOURCE_ISSUE),
+        "platform": platform,
+        "kind": f"{platform}-server-e2e",
         "status": "running",
+        "native_dependencies": _native_dependencies(),
         "configuration": configuration,
         "started_utc": SPRINT4.utc_now(),
         "command": [sys.executable, *sys.argv],
@@ -217,11 +273,16 @@ def run_server_e2e(configuration: str, output_directory) -> int:
     try:
         prepared = SPRINT4.prepare_unity_mathematics()
         environment = SPRINT4.capture_environment(prepared)
+        runner_os = (environment.get("runner") or {}).get("RUNNER_OS")
+        expected_runner_os = "Linux" if platform == "ubuntu" else "Windows"
+        if runner_os and runner_os != expected_runner_os:
+            raise RunnerError(
+                f"Runner OS {runner_os!r} cannot produce {platform} evidence.")
         github = environment.get("github", {})
         evidence.update({
             "commit": environment.get("git_head"),
             "github": github,
-            "artifact": {"name": _artifact_name(github)},
+            "artifact": {"name": _artifact_name(github, platform)},
             "environment": {key: environment.get(key) for key in (
                 "captured_utc", "os", "architecture", "processor_count", "cpu", "python",
                 "dotnet_sdk", "dotnet_sdks", "dotnet_runtimes", "dotnet_path", "git_head",
@@ -235,7 +296,8 @@ def run_server_e2e(configuration: str, output_directory) -> int:
         evidence["e2e"] = result
         if result["exit_code"]:
             raise RunnerError(f"Server E2E runner exited {result['exit_code']}; see {run_directory}")
-        evidence["result"] = validate_e2e_output(stage_directory, configuration, started_ns)
+        evidence["result"] = validate_e2e_output(
+            stage_directory, configuration, started_ns, platform)
         evidence["status"] = "passed"
         return 0
     except ERRORS as error:
@@ -253,11 +315,13 @@ def run_server_e2e(configuration: str, output_directory) -> int:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--configuration", choices=("Debug", "Release"), default="Debug")
+    parser.add_argument("--platform", choices=tuple(ARTIFACT_PREFIXES), default=DEFAULT_PLATFORM)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
-    if os.name != "nt":
-        print("Windows Server E2E evidence requires Windows; refusing to run on this host.",
-              file=sys.stderr)
+    try:
+        SPRINT4._validate_platform_host(args.platform)
+    except RunnerError as error:
+        print(str(error), file=sys.stderr)
         return 1
     try:
         output = _resolve_output_directory(args.output)
@@ -268,7 +332,7 @@ def main(argv=None) -> int:
         print(f"Output directory already exists: {output}", file=sys.stderr)
         return 1
     try:
-        return run_server_e2e(args.configuration, output)
+        return run_server_e2e(args.configuration, output, args.platform)
     except OSError as error:
         print(f"Server E2E evidence failed before summary: {error}", file=sys.stderr)
         return 1
