@@ -20,7 +20,6 @@ ARTIFACT_PREFIX = "sprint4-windows-e2e"
 PROCESS_ID = 1
 ZONE_ID = 1
 VALID_MAP_ID = 5
-E2E_TIMEOUT_SECONDS = 900
 
 
 def _load_module(name: str, path: Path):
@@ -41,7 +40,7 @@ SELF_TEST_DIRECTORY = DEFAULT_RESULTS_ROOT / "self-tests"
 ERRORS = (OSError, SPRINT4.RunnerError, E2E.RunnerError)
 
 
-def _e2e(function, *args, **kwargs):
+def _call_e2e_validator(function, *args, **kwargs):
     """Run one #32 validator, normalizing its RunnerError to this wrapper's type."""
     try:
         return function(*args, **kwargs)
@@ -80,7 +79,7 @@ def _validate_environment(environment, configuration: str) -> None:
 
 
 def _validate_report(report_path, test_started_ns: int):
-    _e2e(E2E.validate_nunit_report, report_path, E2E.EXPECTED_TESTS,
+    _call_e2e_validator(E2E.validate_nunit_report, report_path, E2E.EXPECTED_TESTS,
          test_started_ns=test_started_ns)
     expected = set(E2E.EXPECTED_TESTS)
     real = sorted(name for name in expected if name.startswith(SPRINT4.SERVER_E2E_REAL_TEST_PREFIX))
@@ -97,8 +96,8 @@ def validate_e2e_output(output_directory, configuration: str, test_started_ns: i
     environment = SPRINT4._read_json(output_directory / "environment.json")
     _validate_environment(environment, configuration)
     expected, real, readiness = _validate_report(output_directory / "results.xml", test_started_ns)
-    _e2e(E2E.validate_run_evidence, output_directory)
-    lifecycle_pid = _e2e(E2E.validate_server_lifecycle_events,
+    _call_e2e_validator(E2E.validate_run_evidence, output_directory)
+    lifecycle_pid = _call_e2e_validator(E2E.validate_server_lifecycle_events,
                          output_directory / "server-lifecycle.jsonl")
     server_log = (output_directory / "server.log").read_text(encoding="utf-8", errors="replace")
     if SPRINT4.READY_TEXT not in server_log:
@@ -156,7 +155,7 @@ def _write_summary_markdown(path: Path, evidence: dict) -> None:
         f"- run URL: {github.get('run_url')}",
         f"- event: {github.get('GITHUB_EVENT_NAME')}",
         f"- workflow artifact: {artifact.get('name')}",
-        f"- process/zone/valid map: {PROCESS_ID} / {ZONE_ID} / {VALID_MAP_ID}",
+        f"- process/zone/valid map (#32 runner defaults): {PROCESS_ID} / {ZONE_ID} / {VALID_MAP_ID}",
         f"- NUnit: {counts.get('passed', 0)}/{counts.get('total', 0)} passed "
         f"({counts.get('real', 0)} real-process + {counts.get('in_process', 0)} in-process readiness)",
         f"- server lifecycle OS PID: {result.get('server_lifecycle_pid')}",
@@ -170,7 +169,7 @@ def _write_summary_markdown(path: Path, evidence: dict) -> None:
         f"- .NET SDK: {environment.get('dotnet_sdk')}",
         f"- runner: {runner}",
         "",
-        "## Self-test logs (uploaded in the same artifact)",
+        "## Self-test logs (paths relative to the artifact root)",
         "",
     ]
     lines.extend(f"- {item}" for item in evidence.get("self_test_logs", []))
@@ -182,8 +181,11 @@ def _write_summary_markdown(path: Path, evidence: dict) -> None:
         "- `workflow_dispatch` is retained but was not executed here: this workflow is not on the "
         "default branch, so the trigger was verified statically and the evidence run was a "
         "feature-branch push.",
-        "- Two POSIX-only ServerE2E runner self-tests skip on Windows; three Windows "
+        "- Two POSIX-only ServerE2E runner self-tests skip on Windows; the Windows "
         "cleanup-branch tests execute on Windows.",
+        "- The wrapper passes no zone/valid-map overrides; 1 / 1 / 5 are the #32 runner defaults. "
+        "Process id 1 is asserted from environment.json; zone and valid-map values are not "
+        "independently asserted beyond the five NUnit case names.",
         "- Lifecycle evidence proves one Server start and readiness, not process exit. No real "
         "Windows cancel/timeout is injected; the Windows taskkill branches are covered by the "
         "three unit assertions executed on Windows.",
@@ -229,7 +231,7 @@ def run_server_e2e(configuration: str, output_directory) -> int:
                    "--output-directory", str(stage_directory)]
         started_ns = time.time_ns()
         result = SPRINT4.run_command(command, run_directory / "e2e-console.log",
-                                     timeout=E2E_TIMEOUT_SECONDS)
+                                     timeout=SPRINT4.E2E_TIMEOUT_SECONDS)
         evidence["e2e"] = result
         if result["exit_code"]:
             raise RunnerError(f"Server E2E runner exited {result['exit_code']}; see {run_directory}")
