@@ -432,6 +432,7 @@ def run_config_regeneration(run_directory: Path) -> dict:
         "configuration_sha256": configuration.configuration_sha256,
     }
     return {
+        "command": generator["command"], "normalizer_command": normalizer["command"],
         "generator_exit_code": generator["exit_code"], "normalizer_exit_code": normalizer["exit_code"],
         "changed_files": changed, "baseline": "reviewed newline-only change; all changes restored",
         "restored_files": restore_paths, "worktree_clean_after": True,
@@ -496,6 +497,7 @@ def _run_dotnet_tests(name: str, project: str, arguments: list[str], run_directo
         raise RunnerError(f"{name} exited {result['exit_code']}: {result['log']}")
     report = parse_trx_report(stage_directory / "results.trx")
     return {"exit_code": 0, "duration_ms": result["duration_ms"], "log": result["log"],
+            "command": result["command"],
             "trx": str(stage_directory / "results.trx"), "counts": {
                 "total": report["total"], "passed": report["passed"]}}
 
@@ -563,6 +565,7 @@ def run_e2e_stage(run_directory: Path, configuration: str = "Debug") -> dict:
     log_text = (stage_directory / "server.log").read_text(encoding="utf-8", errors="replace")
     ready_index = _validate_dedicated_text(log_text, dedicated)
     return {"exit_code": 0, "duration_ms": result["duration_ms"], "log": str(log),
+            "command": result["command"],
             "nunit": report["path"], "counts": {"total": report["total"], "passed": report["passed"]},
             "real_process_test_names": real, "in_process_readiness_test_names": readiness,
             "ready_log_line": ready_index, "output_directory": str(stage_directory)}
@@ -826,11 +829,13 @@ def run_benchmark_stage(run_directory: Path, mathematics_path: str) -> dict:
             "Worktree is dirty with non-build-output paths before benchmark: "
             + expected["worktree_status"][:2000])
     if host_mismatches:
-        return {"status": "N/A", "run_id": run_id, "host_mismatches": host_mismatches,
+        return {"status": "N/A", "run_id": run_id, "command": result["command"],
+                "build_command": build["command"], "host_mismatches": host_mismatches,
                 "reason": "Host context does not match the benchmark manifest: " + json.dumps(host_mismatches),
                 "manifest": str(copied / "manifest.json"), "console": str(stage_directory / "console.log"),
                 **worktree_evidence}
-    return {"status": "measured", "run_id": run_id, "manifest": str(copied / "manifest.json"),
+    return {"status": "measured", "run_id": run_id, "command": result["command"],
+            "build_command": build["command"], "manifest": str(copied / "manifest.json"),
             "console": str(stage_directory / "console.log"), "structural": structural,
             "mean_nanoseconds": structural["mean_nanoseconds"], **worktree_evidence}
 
@@ -881,8 +886,9 @@ def write_summary(run_directory: Path, evidence: dict, environment: dict) -> Non
     summary["evidence_paths"] = files
     write_json(run_directory / "summary.json", summary)
 
-    title = ("# #181 Ubuntu Server platform evidence (source contract #48)"
-             if platform == "ubuntu" else "# #48 Windows Server platform evidence")
+    title = (f"# #{UBUNTU_ACCEPTANCE_ISSUE} Ubuntu Server platform evidence "
+             f"(source contract #{SOURCE_ISSUE})"
+             if platform == "ubuntu" else f"# #{SOURCE_ISSUE} Windows Server platform evidence")
     lines = [title, "",
              f"- status: **{status}**",
              f"- commit: `{summary['commit']}`",
