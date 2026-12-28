@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "id": "issue-delivery",
+  "version": 1,
+  "managed_transition": {
+    "id": "gate-b-to-commit-push",
+    "from": "self-review-gate-b",
+    "to": "commit-push",
+    "commit_conditions": [
+      "binding-matches",
+      "gate-a-closed-pass",
+      "gate-b-closed-pass",
+      "plan-hash-current",
+      "base-approved",
+      "review-log-verified",
+      "no-open-valid-substantive",
+      "reviewed-content-identity",
+      "commit-staged-paths-subset"
+    ],
+    "push_conditions": [
+      "binding-matches",
+      "gate-a-closed-pass",
+      "gate-b-closed-pass",
+      "plan-hash-current",
+      "base-approved",
+      "review-log-verified",
+      "no-open-valid-substantive",
+      "reviewed-content-identity",
+      "push-final-content-equal"
+    ]
+  },
+  "conditions": {
+    "binding-matches": "绑定 issue、worktree、branch、base 与当前工作流定义摘要一致",
+    "gate-a-closed-pass": "Gate A state 为 closed + PASS",
+    "gate-b-closed-pass": "Gate B state 为 closed + PASS 且 blockingCount 为 0",
+    "plan-hash-current": "当前 plan.md 的 SHA-256 等于已批准 planHash",
+    "base-approved": "Gate B base 等于绑定 base；Gate A headAtApproval 不同时必须有用户确认的 base 引用",
+    "review-log-verified": "review_log.py verify 通过",
+    "no-open-valid-substantive": "review_log 不存在 open 的有效实质发现",
+    "reviewed-content-identity": "可从 Gate B 快照重建已评审内容身份",
+    "commit-staged-paths-subset": "pre-commit 暂存树相对绑定 base 的变更路径集合 ⊆ Gate B 审阅路径集合",
+    "push-final-content-equal": "pre-push 待推送最终树哈希等于已评审内容树"
+  },
+  "stages": [
+    {
+      "id": "prepare",
+      "title": "开工确认",
+      "reading_entries": [
+        "docs/agents/workflows/Bliss.AgentSessionStartup.md",
+        "docs/agents/workflows/Bliss.EnvironmentPreflight.md",
+        "docs/agents/issue-tracker.md#pre-work-acceptance-map",
+        "docs/templates/environment-preflight.md"
+      ]
+    },
+    {
+      "id": "plan-gate",
+      "title": "方案与 Gate A",
+      "reading_entries": [
+        "docs/agents/issue-tracker.md",
+        "docs/templates/worker-kickoff.md"
+      ]
+    },
+    {
+      "id": "implement-verify",
+      "title": "实施与本地验证",
+      "reading_entries": [
+        "CODING_STANDARDS.md",
+        "docs/agents/workflows/Bliss.ServerValidationWorkflow.md",
+        "docs/agents/workflows/Bliss.UnityClientWorkflow.md",
+        "docs/agents/workflows/Bliss.TestAndBenchmarkConventions.md"
+      ],
+      "manual_confirmation": true
+    },
+    {
+      "id": "self-review-gate-b",
+      "title": "自审与 Gate B",
+      "reading_entries": [
+        "docs/agents/workflows/Bliss.WorktreeCodeReviewWorkflow.md",
+        "docs/templates/review-entry-checkpoint.md",
+        "docs/templates/gate-b-brief.md"
+      ]
+    },
+    {
+      "id": "commit-push",
+      "title": "提交批准与 commit/push",
+      "reading_entries": [
+        "docs/agents/issue-tracker.md#completion-gate",
+        "docs/agents/workflows/Bliss.CommitProtocol.md",
+        "docs/templates/review-followup.md"
+      ],
+      "manual_confirmation": true
+    },
+    {
+      "id": "close",
+      "title": "收口",
+      "reading_entries": [
+        "docs/agents/issue-tracker.md#completion-gate",
+        "scripts/check-acceptance-checkboxes.sh"
+      ]
+    }
+  ]
+}

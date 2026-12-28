@@ -2,6 +2,8 @@
 
 > 给独立 Copilot worker 会话发新任务的提示模板。方括号是占位符，按实际 issue、worktree、HEAD、归属替换。一次只给一张 issue；完成并收尾后再发下一张。
 
+> 动态开工事实优先由 `python3 Tools/Workflow/workflow_gate.py kickoff --issue <N>` 只读生成并嵌入；方括号里的 issue／worktree／分支／HEAD 等静态事实仍由启动方核对。命令与边界见 `docs/agents/workflows/Bliss.WorkflowGate.md`。
+
 ```text
 你是 Bliss 多 agent 试点的 [W1/W2]。工作目录 [绝对 worktree 路径]，当前分支 [<type>/<issue>-<slug>]，HEAD [完整或短 SHA]（已包含最新流程文档，worktree clean）。不要切换 worktree，不要 push、merge、close issue 或改标签，提交仍需另行批准。
 

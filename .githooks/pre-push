@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+repo_root="$(git rev-parse --show-toplevel)"
+cd "$repo_root"
+if [[ ! -f Tools/Workflow/workflow_gate.py ]]; then
+    exit 0
+fi
+arguments=()
+while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
+    [[ -z "${local_ref:-}" ]] && continue
+    arguments+=(--push-ref "$local_ref" "$local_sha" "$remote_ref")
+done
+if [[ ${#arguments[@]} -eq 0 ]]; then
+    exit 0
+fi
+python3 Tools/Workflow/workflow_gate.py check --phase push "${arguments[@]}"

@@ -38,6 +38,12 @@ print(matches[0])
 PY
 )"
 
+printf '%s\n' 'Running Workflow tooling tests...'
+python3 -m unittest discover \
+    -s Tools/Workflow/tests \
+    -p 'test_*.py' \
+    -v
+
 printf '%s\n' 'Running CodeReview tooling tests...'
 python3 -m unittest discover \
     -s Tools/CodeReview/tests \

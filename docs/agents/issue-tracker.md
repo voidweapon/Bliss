@@ -81,6 +81,16 @@ Keep the issue's acceptance criteria as the source of truth. If a criterion is a
 
 A reviewer checklist derived from this gate (for issue/DoR or implementation-plan review) is in [Bliss.IssueDoRReview.md](workflows/Bliss.IssueDoRReview.md); it adds no acceptance criteria.
 
+## 开工与审批评论的标题约定
+
+开工流程游标与门禁入口按下列标题匹配 issue 评论，只报告存在性与链接，不校验正文、不作为硬门证据：
+
+- 环境预检：标题以 `## 环境预检` 开头；
+- 预算批准记录：标题以 `## 用户批准` 开头，正文同时包含 `模型请求上限`、`行数上限`；
+- 开工前验收映射：标题以 `## ` 开头且包含 `验收映射` 或 `acceptance map`。
+
+前缀／关键词约定由 [`Bliss.WorkflowGate.md`](workflows/Bliss.WorkflowGate.md) 的只读入口使用；实际预检与批准规则仍分别见[Bliss.EnvironmentPreflight.md](workflows/Bliss.EnvironmentPreflight.md) 与本文的 Task budget and checkpoints。模板同步保持 `## 环境预检` 标题。
+
 ## 文档与流程变更的影响面
 
 改动需求、设计／实现文档、模板、提示词／生成器或流程规则时，方案／变更清单或开工前 acceptance map 必须记录实际检查：

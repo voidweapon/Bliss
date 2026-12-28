@@ -36,6 +36,12 @@ class LocalCheckEntryTests(unittest.TestCase):
             self.temp_root / "Tools" / "ProjectChecks",
             ignore=shutil.ignore_patterns("__pycache__", "duplication-report"),
         )
+        shutil.copytree(
+            REPOSITORY_ROOT / "Tools" / "Workflow",
+            self.temp_root / "Tools" / "Workflow",
+            ignore=shutil.ignore_patterns("__pycache__"),
+        )
+        shutil.copytree(REPOSITORY_ROOT / ".githooks", self.temp_root / ".githooks")
         self.local_check = code_review / "check-local.sh"
 
         package_lock = self.temp_root / "Unity" / "Packages" / "packages-lock.json"

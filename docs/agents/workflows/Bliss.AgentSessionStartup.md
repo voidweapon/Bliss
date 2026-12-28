@@ -40,7 +40,7 @@ git status --short --branch
 
 使用根 `Bliss.sln` 作为 Rider 聚合入口前，先启动 Unity Editor 生成被忽略的 `Unity/Unity.sln`，再从仓库根运行 `python3 Tools/Dev/generate_solution.py`；用 `python3 Tools/Dev/generate_solution.py --check` 检查是否同步。`Bliss.sln` 的 solution folders 按领域组织：`Server` 下放服务端运行时、ThirdParty 和集成测试；`Client` 下放客户端运行时、Generated、ThirdParty、Tools 和按类型分类的测试；跨端生产依赖放 `Shared`，通用工具和基准分别放顶层 `Tools`、`Benchmarks`。工程必须在生成器分类表中有唯一归属；新增或重命名工程后，更新分类表与测试，否则生成会失败。当前集合要求 15 个已跟踪的非 Unity `.csproj` 与 `Unity/Unity.sln` 中的 30 个工程合计 45 个；验收记录中保存 `dotnet sln Bliss.sln list` 的完整输出并注明实际工程数。工程集合变化时，须同步更新生成器的预期计数、分类和相应用例。`Bliss.sln` 仅供 Rider 聚合使用且不会提交；`Server/Server.sln` 和 `Unity/Unity.sln` 保持各自原有工作流入口；避免在仓库根目录直接运行未指定项目的 `dotnet build` 或 `dotnet test`，以免默认发现聚合解决方案。
 
-本地可选：`git config core.hooksPath .githooks` 启用提交守卫（whitespace、`.meta` 配对、新增 public 成员的 XML 注释与公共 API 删除/签名检查；API 检查在本地只警告，CI 为权威）。破坏性 API 变更需在 `.github/api-breaking-allowlist.txt` 登记或给 PR 打 `api-breaking` 标签。
+本地可选：`git config core.hooksPath .githooks` 启用提交守卫（既有 ProjectChecks 的 whitespace、`.meta` 配对、新增 public 成员的 XML 注释与公共 API 删除/签名检查；API 检查在本地只警告，CI 为权威）。需要 WorkflowGate 时启用还会同时运行 `Gate B → commit/push` 门禁，见 [Bliss.WorkflowGate.md](Bliss.WorkflowGate.md)；本仓库已显式启用。破坏性 API 变更需在 `.github/api-breaking-allowlist.txt` 登记或给 PR 打 `api-breaking` 标签。
 
 ## 2. 加载任务上下文
 
@@ -66,6 +66,8 @@ git status --short --branch
 开始修改前，明确本次范围、已有修改以及需要运行的验证层级；issue 实施还须按 [开工前验收映射](../issue-tracker.md#pre-work-acceptance-map)准备预算与检查点，逐项确定本轮切片、验证命令/断言、环境/平台、预期证据及未完成项，并在首次代码修改前展示给用户。获得用户对切片和预算上限的确认后再开始实施。不要为新会话无差别启动全部构建、测试或服务器进程。
 
 开工前按 [环境预检](Bliss.EnvironmentPreflight.md) 核对这台机器 / 这个 worktree 的实际命令形状（模板：[environment-preflight.md](../../templates/environment-preflight.md)）；把结果作为 issue 评论，并让 acceptance map / 开工提示引用它。它是环境预检，不是新增验收范围。
+
+需要查看当前流程游标或开工上下文时，可运行只读的 `python3 Tools/Workflow/workflow_gate.py kickoff --issue <N>`；它不写 issue、评论或仓库。命令的固定输出、绑定与 Gate B → commit/push 准入规则见 [Bliss.WorkflowGate.md](Bliss.WorkflowGate.md)。动态开工事实由其输出嵌入 worker 开工提示，不再手工拼装。
 
 ## 3. 选择验证入口
 

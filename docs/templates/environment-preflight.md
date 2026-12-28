@@ -1,4 +1,4 @@
-# 环境预检 — #<issue> — <W1/W2>
+## 环境预检 — <日期时间> — #<issue> — <W1/W2>
 
 <!--
 这是开工前预检记录，不是新增验收范围。实际结果不进版本库；放在 issue 评论里，并从 acceptance map / worker 开工提示链接过来。
@@ -11,10 +11,12 @@
 - branch / HEAD：
 - Gate A headAtApproval / 用户同意的 Gate B base：
 - planHash：
+- Git hooks（`git config --get core.hooksPath`）：
 
 | 检查项 | 预期 / 命令形状 | 本机实际值与实测命令 | 结果 / 证据 |
 |---|---|---|---|
 | worktree / HEAD / base / planHash 一致 | 当前 worktree 与本题一致；base 用用户同意的值 |  |  |
+| Git hooks 启用状态 | `git config --get core.hooksPath`；需要 WorkflowGate 门禁时显式设为 `.githooks` |  |  |
 | .NET SDK + Server build / 单测命令 | `dotnet --version`；`dotnet build Server/Server.sln --configuration Debug`；`dotnet test Bliss.UnitTest/Bliss.UnitTest/Bliss.UnitTest.csproj` |  |  |
 | Unity 项目版本 | `Unity/ProjectSettings/ProjectVersion.txt` = 6000.3.6f1 |  |  |
 | Unity license | `unity license status` / `unity preflight --format json` |  |  |
