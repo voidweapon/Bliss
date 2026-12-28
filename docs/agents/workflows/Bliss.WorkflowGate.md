@@ -1,6 +1,6 @@
-# 工作流门禁：issue-delivery 第一切片
+# 工作流门禁：issue-delivery
 
-**状态**：第一切片已实现。只对显式绑定的 worktree 执行 `Gate B → commit / push` 的机械准入；其他阶段只提供阅读导航。不修改 `review-bridge`；不造通用 workflow DSL／引擎。
+**状态**：第一切片已实现，对显式绑定的 worktree 执行 `Gate B → commit / push` 的机械准入；第二切片（#195）实现 Gate B 结果的统一流程游标，并由 review-bridge 调用仓库渲染命令。`kickoff`/`check` 的受管状态语义保持不变；其他阶段仍只提供阅读导航。不造通用 workflow DSL／引擎。
 
 设计裁决见 [`docs/adr/0006-evidence-derived-workflow-admission.md`](../../adr/0006-evidence-derived-workflow-admission.md)，术语见根 [`GLOSSARY.md`](../../../GLOSSARY.md)。
 
@@ -15,7 +15,7 @@
 | 提交批准与 commit/push | `docs/agents/issue-tracker.md#completion-gate`、`docs/agents/workflows/Bliss.CommitProtocol.md`、`docs/templates/review-followup.md` |
 | 收口 | `docs/agents/issue-tracker.md#completion-gate`、`scripts/check-acceptance-checkboxes.sh` |
 
-本切片只把“Gate B → commit/push”标为受管转换。当前阶段只在受管切片内派生；其余阶段不声称已机械完成，阶段 2（实施与本地验证）和阶段 4（提交批准与 commit/push）中依赖人工确认的部分仍需人工确认（`issue-delivery.json` 标为 `manual_confirmation`，kickoff 的阶段列表标出）。
+当前受管转换仍只有“Gate B → commit/push”。`kickoff` 的受管切片状态只在该切片内派生；`result` 是 Gate B 结果触发的只读阶段视图，不是新的硬门，也不替代 `check`。阶段 2（实施与本地验证）和阶段 4（提交批准与 commit/push）中依赖人工确认的部分仍需人工确认（`issue-delivery.json` 标为 `manual_confirmation`，kickoff 的阶段列表标出）。
 
 工作流定义的 `conditions` 与 `managed_transition.commit_conditions`／`push_conditions` 以机器可读 ID 列出本切片的准入条件；`workflow_gate.py` 实现谓词，并在加载定义时校验条件集合与实现一致。
 
@@ -26,6 +26,7 @@
 ```bash
 python3 Tools/Workflow/workflow_gate.py bind --issue 170
 python3 Tools/Workflow/workflow_gate.py kickoff --issue 170
+python3 Tools/Workflow/workflow_gate.py result --issue 170 --gate B
 python3 Tools/Workflow/workflow_gate.py check --phase commit
 ```
 
@@ -44,6 +45,17 @@ python3 Tools/Workflow/workflow_gate.py check --phase commit
 - 正常渲染退出 0（包括绑定无效、Gate 证据缺失、`gh` 不可用等“不满足”状态）；只有不在 Git 仓库、定义或用法致命错误才非 0。
 - `next` 在无绑定时给 `bind` 命令；在 `blocked` 时指向缺失项对应的阶段入口；在 `gate-b-passed` 时给 `check --phase commit`。用户提交批准永远需要另行取得，不是本命令的机械判定项。
 - 评论标题匹配：只接受 H2（`## `）标题，取同时满足条件的最新一条：`## 环境预检`、`## 用户批准`（正文含 `模型请求上限`、`行数上限`）、标题含 `验收映射` 或 `acceptance map`。只报告“存在／未找到”和 URL；不校验正文、不作为硬门证据。三条开工记录缺失时 `missing` 会逐项列出，但按批准方案只作提示，不改变 Gate 证据的 `slice_status`（`gate-b-passed` 仍由绑定与 Gate 证据决定）。
+
+### `result --gate B`
+
+只读渲染 **Gate B 结果后的流程游标**，供 review-bridge 调用或人工核对；它不调用 `gh`、不写 issue／评论／仓库，不新增“当前阶段”持久化字段。正常渲染（含 blocked/not-managed 结果）退出 0；不支持的 Gate/结果状态、用法错误或内部错误退出非零。固定字段为 `workflow`、`gate_b_result`、`binding`、`current_stage`、`next_stage`、`slice_status`、`reading_entries`、`missing`、`next`、`notice`。
+
+本轮只支持两类结果：Gate B `closed` + PASS，以及 Gate B `reviewed` 且有 blocking（`verdict` 非 `INCOMPLETE`）。`reviewed` + `INCOMPLETE`（即使有 blocking）和终止态 + `lastRejection` 仍是 review-bridge 的协议提示，不调用本命令。
+
+- **closed + PASS**：只有绑定有效且 Gate A/planHash/review_log/Gate B/快照证据全部通过时，`slice_status=gate-b-passed`、`next_stage=commit-push`，`reading_entries` 取提交批准阶段；`next` 给出人工提交批准后的 `check --phase commit` 与推送前 `check --phase push` 命令，并明确 Gate B PASS 不等于提交批准。未绑定为 `not-managed`；绑定无效或证据有缺项为 `blocked`，当前阶段保持 `self-review-gate-b`，不得宣称推进。
+- **reviewed + blocking**：`slice_status=blocked`（未绑定为 `not-managed`），`current_stage=self-review-gate-b`、`next_stage=none`；`reading_entries` 取自审与 Gate B 阶段；`missing` 仍检查绑定、Gate A 和 planHash（blocking 本身由 `review.md` 给出，不列入 `missing`）；`next` 指向修复并重送 Gate B，不给 commit/push 指引。
+- `missing` 列出证据/绑定缺失、无效或不可验证项；`notice` 说明结果时视图、执行前重新核验和人工批准边界。结果可能随 Gate、计划、绑定或评审证据变化而过期；提交/推送前以 `check` 或重新运行 `kickoff` 的当前证据为准。
+- review-bridge 保留 verdict／score／reviewId 等评审事实并调用本命令；渲染命令缺失、失败或超时时的降级与 reload 说明见 review-bridge 自身的 USAGE。该方法不改变 Gate A 或其它 Gate 的提示。
 
 ### `check --phase commit|push`
 
@@ -75,5 +87,5 @@ python3 Tools/Workflow/workflow_gate.py check --phase commit
 - `review_log` 与 Gate B 快照的同源／新鲜度交叉校验不在本切片（Q16-A；ENV-2026-12-26-05 后续）。`review_log.verify` 只校验日志与归档工件自身一致。
 - 未绑定 worktree 不受管理；会忘记绑定的 agent 仍可能绕过（ADR 0002／0006 接受的残余风险）。未绑定检查要求结束时仍为未绑定；检查期间短暂出现又消失的绑定不可检测。
 - 定义内容变更必须提升 `version`；`bind --replace` 在旧绑定可读且定义摘要变化时拒绝未提升 version 的迁移。损坏绑定仍可用 `--replace` 恢复。
-- 其他阶段硬门、Gate B 结果游标渲染、review-bridge 改造、通用 workflow DSL／引擎、宿主常驻注入与远端 merge 强制不在本切片。
+- 其他阶段的机械硬门、Gate A 等其余 Gate 的结果文案迁移、通用 workflow DSL／引擎、宿主常驻注入与远端 merge 强制不在本轮；review-bridge 只按 #195 调用 Gate B 结果的仓库渲染器，不承担门禁规则。
 - 环境预检脚本化见 #191；ENV-2026-12-24-03 的 review-bridge 自动填充与 `base-invalid` 可见通知见 #192。

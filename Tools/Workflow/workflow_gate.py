@@ -242,6 +242,48 @@ def read_gate_state(repo: Path, issue: int, kind: str) -> dict:
     return state
 
 
+def read_gate_b_result_state(repo: Path, issue: int) -> dict:
+    path = repo / ".review-git" / ISSUE_DIR_PREFIX / f"#{issue}" / "implementation" / "state.json"
+    if not path.is_file():
+        raise GateError(
+            f"Gate B 状态缺失：{path}；预期已有一轮 Gate B 结果；"
+            "下一步：完成 Gate B 后重试 result"
+        )
+    try:
+        state = read_json(path, "Gate B 结果状态")
+    except GateError as error:
+        raise GateError(f"{error}；下一步：修复 Gate B state 后重试 result") from error
+    if not isinstance(state, dict):
+        raise GateError(f"Gate B 结果状态不是对象：{path}；下一步：修复 Gate B state 后重试 result")
+    if state.get("issue") != issue:
+        raise GateError(
+            f"Gate B state.issue={state.get('issue')!r}；预期 {issue}；"
+            "下一步：核对 Gate 记录与 issue"
+        )
+    return state
+
+
+def gate_b_result_kind(state: dict) -> str:
+    status = state.get("status")
+    verdict = state.get("verdict")
+    blocking = state.get("blockingCount")
+    blocking_is_int = isinstance(blocking, int) and not isinstance(blocking, bool)
+    if status == "closed" and verdict == "PASS" and blocking_is_int and blocking == 0:
+        return "closed/PASS"
+    if status == "reviewed":
+        if verdict == "INCOMPLETE":
+            raise GateError(
+                "Gate B reviewed + INCOMPLETE 由 review-bridge 的“未审完”协议提示保留，"
+                "不生成结果流程游标；下一步：按原提示先完成评审"
+            )
+        if blocking_is_int and blocking > 0:
+            return "reviewed/blocking"
+    raise GateError(
+        f"Gate B status={status!r}, verdict={verdict!r}, blockingCount={blocking!r} "
+        "不是本切片支持的 Gate B 结果；预期 closed/PASS 或 reviewed/blocking（INCOMPLETE 除外）"
+    )
+
+
 @contextlib.contextmanager
 def isolated_git(repo: Path):
     real_objects = git_absolute_path(repo, "objects")
@@ -406,26 +448,12 @@ def run_review_log_verify(repo: Path, errors: list[str], status: dict):
         status["review_log"] = "error"
 
 
-def evaluate_evidence(repo: Path, binding: dict):
+def evaluate_plan_evidence(repo: Path, issue: int, binding: dict | None, status: dict):
     errors: list[str] = []
-    status = {
-        "gate_a": "missing",
-        "gate_b": "missing",
-        "plan_hash": "missing",
-        "review_log": "not-checked",
-        "snapshot": "not-checked",
-    }
-    issue = binding["issue"]
     gate_a_state = None
-    gate_b_state = None
     try:
         gate_a_state = read_gate_state(repo, issue, "plan")
         status["gate_a"] = f"closed/PASS; headAtApproval={gate_a_state.get('headAtApproval')}"
-    except GateError as error:
-        errors.append(str(error))
-    try:
-        gate_b_state = read_gate_state(repo, issue, "implementation")
-        status["gate_b"] = f"closed/PASS; blockingCount=0; base={gate_b_state.get('base')}"
     except GateError as error:
         errors.append(str(error))
     plan_path = repo / ".review-git" / ISSUE_DIR_PREFIX / f"#{issue}" / "plan" / "plan.md"
@@ -448,27 +476,54 @@ def evaluate_evidence(repo: Path, binding: dict):
         head_at_approval = gate_a_state.get("headAtApproval")
         if not isinstance(head_at_approval, str) or not head_at_approval:
             errors.append("Gate A state 缺少 headAtApproval")
-        elif head_at_approval != binding["base"]:
+        elif binding is not None and head_at_approval != binding["base"]:
             if binding["baseSource"] != "user-approved" or not binding.get("baseRef"):
                 errors.append(
                     f"Gate A headAtApproval={head_at_approval} 与绑定 base={binding['base']} 不一致，"
                     "且绑定没有 baseSource=user-approved/baseRef；预期记录用户确认的 base 引用；"
                     "下一步：若用户已确认记录，bind --replace --base <base> --base-ref <issue 评论 URL>"
                 )
+    return errors, gate_a_state, plan_sha
+
+
+def gate_b_identity_errors(gate_b_state: dict, binding: dict | None, plan_sha: str | None) -> list[str]:
+    errors: list[str] = []
+    approved_hash = gate_b_state.get("planHash")
+    if not isinstance(approved_hash, str) or not approved_hash:
+        errors.append("Gate B state 缺少 planHash")
+    elif plan_sha is not None and approved_hash != plan_sha:
+        errors.append(
+            f"Gate B planHash={approved_hash} 与当前 plan.md SHA-256={plan_sha} 不一致；"
+            "预期两者相等；下一步：使 plan.md 与已批准计划一致或重新送审"
+        )
+    if binding is not None and gate_b_state.get("base") != binding["base"]:
+        errors.append(
+            f"Gate B state base={gate_b_state.get('base')!r}；预期绑定 base={binding['base']}；"
+            "下一步：以绑定 base 重新送 Gate B 或重新绑定"
+        )
+    return errors
+
+
+def evaluate_evidence(repo: Path, binding: dict):
+    errors: list[str] = []
+    status = {
+        "gate_a": "missing",
+        "gate_b": "missing",
+        "plan_hash": "missing",
+        "review_log": "not-checked",
+        "snapshot": "not-checked",
+    }
+    issue = binding["issue"]
+    plan_errors, gate_a_state, plan_sha = evaluate_plan_evidence(repo, issue, binding, status)
+    errors.extend(plan_errors)
+    gate_b_state = None
+    try:
+        gate_b_state = read_gate_state(repo, issue, "implementation")
+        status["gate_b"] = f"closed/PASS; blockingCount=0; base={gate_b_state.get('base')}"
+    except GateError as error:
+        errors.append(str(error))
     if gate_b_state is not None:
-        approved_hash = gate_b_state.get("planHash")
-        if not isinstance(approved_hash, str) or not approved_hash:
-            errors.append("Gate B state 缺少 planHash")
-        elif plan_sha is not None and approved_hash != plan_sha:
-            errors.append(
-                f"Gate B planHash={approved_hash} 与当前 plan.md SHA-256={plan_sha} 不一致；"
-                "预期两者相等；下一步：使 plan.md 与已批准计划一致或重新送审"
-            )
-        if gate_b_state.get("base") != binding["base"]:
-            errors.append(
-                f"Gate B state base={gate_b_state.get('base')!r}；预期绑定 base={binding['base']}；"
-                "下一步：以绑定 base 重新送 Gate B 或重新绑定"
-            )
+        errors.extend(gate_b_identity_errors(gate_b_state, binding, plan_sha))
     selected_paths: list[str] = []
     reviewed_tree = None
     if gate_b_state is not None:
@@ -640,6 +695,29 @@ def comment_url(comment) -> str:
     return str(comment.get("url") or comment.get("html_url") or "(no url)")
 
 
+def describe_binding(binding, binding_error, binding_errors, *, detailed: bool):
+    missing: list[str] = []
+    if binding_error:
+        binding_text = f"invalid ({binding_error})"
+        missing.append(f"实例绑定无效：{binding_error}")
+    elif binding is None:
+        binding_text = "absent"
+        missing.append("未绑定工作流实例")
+    else:
+        if detailed:
+            binding_text = (
+                f"present generation={binding['generation']} issue=#{binding['issue']} base={binding['base']} "
+                f"baseSource={binding['baseSource']} baseRef={binding.get('baseRef')} worktree={binding['worktree']} branch={binding['branch']}"
+            )
+        else:
+            binding_text = (
+                f"present generation={binding['generation']} issue=#{binding['issue']} "
+                f"base={binding['base']} branch={binding['branch']}"
+            )
+        missing.extend(binding_errors)
+    return binding_text, missing
+
+
 def render_kickoff(repo: Path, definition: dict, definition_sha: str, issue: int, binding, binding_error, binding_errors, evidence):
     try:
         branch = current_branch(repo)
@@ -652,16 +730,12 @@ def render_kickoff(repo: Path, definition: dict, definition_sha: str, issue: int
     status = git_run(repo, "status", "--porcelain", check=False)
     clean = "yes" if status.returncode == 0 and not status.stdout.strip() else "no"
 
-    missing = []
-    if binding is None:
-        if binding_error:
-            missing.append(f"实例绑定无效：{binding_error}")
-        else:
-            missing.append("未绑定工作流实例")
-    else:
-        missing.extend(binding_errors)
-        if evidence is not None:
-            missing.extend(evidence["errors"])
+    binding_text, gate_missing = describe_binding(
+        binding, binding_error, binding_errors, detailed=True
+    )
+    if binding is not None and evidence is not None:
+        gate_missing.extend(evidence["errors"])
+    missing = list(gate_missing)
 
     issue_data = read_issue_data(repo, issue)
     if issue_data is None:
@@ -685,18 +759,6 @@ def render_kickoff(repo: Path, definition: dict, definition_sha: str, issue: int
         ):
             if not sections.get(key):
                 missing.append(f"缺少开工评论记录：{label}（标题约定见 WorkflowGate）")
-
-    gate_missing = []
-    if binding is None:
-        if binding_error:
-            gate_missing.append(f"实例绑定无效：{binding_error}")
-        else:
-            gate_missing.append("未绑定工作流实例")
-    else:
-        gate_missing.extend(binding_errors)
-        if evidence is not None:
-            gate_missing.extend(evidence["errors"])
-    missing = list(gate_missing) + [item for item in missing if item not in gate_missing]
 
     if binding is None and not binding_error:
         slice_status = "not-managed"
@@ -726,13 +788,6 @@ def render_kickoff(repo: Path, definition: dict, definition_sha: str, issue: int
         f"# 流程游标 — #{issue}",
         f"workflow: {definition['id']} v{definition['version']} sha256={definition_sha}",
     ]
-    if binding is None:
-        binding_text = "invalid (" + str(binding_error) + ")" if binding_error else "absent"
-    else:
-        binding_text = (
-            f"present generation={binding['generation']} issue=#{binding['issue']} base={binding['base']} "
-            f"baseSource={binding['baseSource']} baseRef={binding.get('baseRef')} worktree={binding['worktree']} branch={binding['branch']}"
-        )
     lines += [
         f"binding: {binding_text}",
         f"worktree: {repo}",
@@ -771,6 +826,182 @@ def render_kickoff(repo: Path, definition: dict, definition_sha: str, issue: int
     if slice_status == "gate-b-passed":
         lines.append("note: 用户提交批准不是本检查的机械判定项")
     return "\n".join(lines) + "\n"
+
+
+def _bind_command(issue: int, base: str | None, replace: bool) -> str:
+    command = f"python3 Tools/Workflow/workflow_gate.py bind --issue {issue}"
+    if replace:
+        command += " --replace"
+    if base:
+        command += f" --base {base} --base-ref <用户确认该 base 的 issue 评论引用>"
+    return command
+
+
+def render_gate_b_result(
+    repo: Path,
+    definition: dict,
+    definition_sha: str,
+    issue: int,
+    binding,
+    binding_error,
+    binding_errors: list[str],
+    gate_b_state: dict,
+    result_kind: str,
+):
+    stages = {stage["id"]: stage for stage in definition["stages"]}
+    binding_text, missing = describe_binding(
+        binding, binding_error, binding_errors, detailed=False
+    )
+
+    binding_ready = binding is not None and not binding_error and not binding_errors
+    plan_errors: list[str] = []
+    if result_kind == "reviewed/blocking":
+        plan_binding = binding if binding_ready else None
+        status = {"gate_a": "missing", "plan_hash": "missing"}
+        plan_errors, _gate_a_state, plan_sha = evaluate_plan_evidence(
+            repo, issue, plan_binding, status
+        )
+        plan_errors.extend(gate_b_identity_errors(gate_b_state, plan_binding, plan_sha))
+        missing.extend(plan_errors)
+    elif binding_ready:
+        evidence = evaluate_evidence(repo, binding)
+        missing.extend(evidence["errors"])
+
+    clean = (
+        binding_ready and result_kind == "closed/PASS" and not missing
+    )
+    if clean:
+        slice_status = "gate-b-passed"
+        next_stage = "commit-push"
+    elif binding is None and not binding_error:
+        slice_status = "not-managed"
+        next_stage = "none"
+    else:
+        slice_status = "blocked"
+        next_stage = "none"
+
+    reading_stage = "commit-push" if next_stage == "commit-push" else "self-review-gate-b"
+    reading_entries = stages.get(reading_stage, {}).get("reading_entries", [])
+    base = gate_b_state.get("base")
+    if not isinstance(base, str) or not base:
+        base = None
+    bind_command = _bind_command(issue, base, replace=False)
+    replace_command = _bind_command(issue, base, replace=True)
+    binding_invalid = binding_error is not None or bool(binding_errors)
+
+    if clean:
+        next_step = (
+            "按 completion gate 与 CommitProtocol 核对验收并发起提交批准请求；"
+            "用户明确批准并暂存后运行 `python3 Tools/Workflow/workflow_gate.py check --phase commit`，"
+            "推送前运行 `python3 Tools/Workflow/workflow_gate.py check --phase push`"
+        )
+    elif result_kind == "reviewed/blocking":
+        binding_step = ""
+        if binding_invalid:
+            binding_step = replace_command
+        elif binding is None:
+            binding_step = bind_command
+        plan_step = "先按 missing 修复 Gate A/planHash/证据缺项" if plan_errors else ""
+        if binding_step and plan_step:
+            next_step = (
+                f"{binding_step}；{plan_step}，再按 review.md 的 blocking 修复并重送 Gate B；"
+                "不要 commit/push"
+            )
+        elif binding_step:
+            next_step = (
+                f"{binding_step}；按 review.md 的 blocking 修复并重送 Gate B；不要 commit/push"
+            )
+        elif plan_step:
+            next_step = (
+                f"{plan_step}，再按 review.md 的 blocking 修复并重送 Gate B；不要 commit/push"
+            )
+        else:
+            next_step = (
+                "按 review.md 的 blocking 修复，重跑自主双轴审查并重送 Gate B；不要 commit/push"
+            )
+    elif binding_error:
+        next_step = f"{replace_command}；然后重跑 result --gate B"
+    elif binding is None:
+        next_step = f"{bind_command}；然后重跑 result --gate B"
+    elif binding_errors:
+        next_step = f"{replace_command}；然后重跑 result --gate B"
+    else:
+        next_step = "按 missing 修复证据/绑定后重跑 result --gate B"
+
+    notice = (
+        "本输出是 Gate B 结果的流程游标（结果时视图），不是新的阶段真源；"
+        "执行 commit/push/重送前须重新运行 kickoff/check 核验当前证据。"
+    )
+    if clean:
+        notice += " Gate B PASS 不等于提交批准；仍须按 CommitProtocol 取得用户明确批准。"
+    elif result_kind == "reviewed/blocking":
+        notice += " Gate B 尚未 closed；blocking 由 review.md 给出，不列入 missing；不要 commit/push。"
+    else:
+        notice += " 当前缺失/无效项见 missing；修复前不得把本视图当作阶段推进或 commit/push 准入。"
+    if binding is None and not binding_error:
+        notice += " 当前 worktree 未绑定工作流实例，不受门禁管理。"
+    elif binding_invalid:
+        notice += " 当前实例绑定无效或不一致；修复前不得依赖受管门禁。"
+
+    lines = [
+        f"# Gate B 结果流程游标 — #{issue}",
+        f"workflow: {definition['id']} v{definition['version']} sha256={definition_sha}",
+        f"gate_b_result: {result_kind}",
+        f"binding: {binding_text}",
+        "current_stage: self-review-gate-b",
+        f"next_stage: {next_stage}",
+        f"slice_status: {slice_status}",
+        "reading_entries:",
+    ]
+    for entry in reading_entries:
+        lines.append(f"  - {entry}")
+    lines.append("missing:")
+    if missing:
+        for item in missing:
+            lines.append(f"  - {item}")
+    else:
+        lines.append("  - none")
+    lines.append(f"next: {next_step}")
+    lines.append(f"notice: {notice}")
+    return "\n".join(lines) + "\n"
+
+
+def load_binding_context(repo: Path, definition: dict, definition_sha: str, issue: int):
+    binding = None
+    binding_error = None
+    try:
+        binding = load_binding(repo)
+    except GateError as error:
+        binding_error = str(error)
+    binding_errors: list[str] = []
+    if binding is not None:
+        binding_errors = binding_consistency_errors(repo, binding, definition, definition_sha, issue)
+    return binding, binding_error, binding_errors
+
+
+def cmd_result(args) -> int:
+    repo = repository_root()
+    definition, definition_sha = load_definition(repo)
+    issue = args.issue
+    binding, binding_error, binding_errors = load_binding_context(
+        repo, definition, definition_sha, issue
+    )
+    gate_b_state = read_gate_b_result_state(repo, issue)
+    result_kind = gate_b_result_kind(gate_b_state)
+    text = render_gate_b_result(
+        repo,
+        definition,
+        definition_sha,
+        issue,
+        binding,
+        binding_error,
+        binding_errors,
+        gate_b_state,
+        result_kind,
+    )
+    sys.stdout.write(text)
+    return 0
+
 
 def cmd_bind(args) -> int:
     repo = repository_root()
@@ -894,16 +1125,11 @@ def cmd_check(args) -> int:
 def cmd_kickoff(args) -> int:
     repo = repository_root()
     definition, definition_sha = load_definition(repo)
-    binding = None
-    binding_error = None
-    try:
-        binding = load_binding(repo)
-    except GateError as error:
-        binding_error = str(error)
-    binding_errors = []
+    binding, binding_error, binding_errors = load_binding_context(
+        repo, definition, definition_sha, args.issue
+    )
     evidence = None
     if binding is not None:
-        binding_errors = binding_consistency_errors(repo, binding, definition, definition_sha, args.issue)
         try:
             evidence = evaluate_evidence(repo, binding)
         except GateError as error:
@@ -940,6 +1166,10 @@ def make_parser():
     kickoff_parser = commands.add_parser("kickoff", help="只读输出开工流程游标块")
     kickoff_parser.add_argument("--issue", type=positive_int, required=True)
     kickoff_parser.set_defaults(handler=cmd_kickoff)
+    result_parser = commands.add_parser("result", help="只读输出 Gate B 结果触发的流程游标")
+    result_parser.add_argument("--issue", type=positive_int, required=True)
+    result_parser.add_argument("--gate", choices=("B",), required=True)
+    result_parser.set_defaults(handler=cmd_result)
     check_parser = commands.add_parser("check", help="检查 Gate B → commit/push 准入")
     check_parser.add_argument("--phase", choices=("commit", "push"), required=True)
     check_parser.add_argument("--issue", type=positive_int)

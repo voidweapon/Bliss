@@ -54,6 +54,7 @@ class WorkflowGateTests(unittest.TestCase):
         self.fake_bin.mkdir()
         (self.fake_bin / "gh").write_text(
             '#!/bin/sh\n'
+            'if [ -n "${FAKE_GH_LOG:-}" ]; then printf "%s\\n" "$*" >> "$FAKE_GH_LOG"; fi\n'
             'if [ -n "${FAKE_GH_FAIL:-}" ]; then exit 1; fi\n'
             'cat "$FAKE_GH_ISSUE_JSON"\n',
             encoding="utf-8",
@@ -193,6 +194,27 @@ class WorkflowGateTests(unittest.TestCase):
             self.write_gate_b(snapshot=snapshot)
         self.write_review_log(findings)
         return snapshot
+
+    def write_reviewed_gate_b(self, verdict="CONDITIONAL", blocking=1):
+        state = {
+            "issue": ISSUE,
+            "kind": "implementation",
+            "status": "reviewed",
+            "verdict": verdict,
+            "blockingCount": blocking,
+            "planHash": self.plan_hash(),
+            "base": self.base,
+            "snapshot": "snapshots/round-1",
+        }
+        self.write_json(f".review-git/issues/#{ISSUE}/implementation/state.json", state)
+        return state
+
+    def snapshot_tree(self):
+        return {
+            str(path.relative_to(self.root)): hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in sorted(self.root.rglob("*"))
+            if path.is_file()
+        }
 
     def commit(self, message="change", env=None, expect=0):
         environment = self.environment({"SKIP_MECHANICAL": "1"})
@@ -897,6 +919,183 @@ class WorkflowGateTests(unittest.TestCase):
         self.assertEqual(failed.returncode, 0, failed.stderr)
         self.assertIn("issue 评论不可用", failed.stdout)
         self.assertIn("slice_status: gate-b-passed", failed.stdout)
+
+    def test_result_closed_pass_renders_commit_stage_and_commands(self):
+        self.prepare_review()
+        self.bind()
+
+        result = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"# Gate B 结果流程游标 — #{ISSUE}", result.stdout)
+        self.assertIn("workflow: issue-delivery v1 sha256=", result.stdout)
+        self.assertIn("gate_b_result: closed/PASS", result.stdout)
+        self.assertIn("binding: present generation=", result.stdout)
+        self.assertIn("current_stage: self-review-gate-b", result.stdout)
+        self.assertIn("next_stage: commit-push", result.stdout)
+        self.assertIn("slice_status: gate-b-passed", result.stdout)
+        self.assertIn("docs/agents/issue-tracker.md#completion-gate", result.stdout)
+        self.assertIn("docs/agents/workflows/Bliss.CommitProtocol.md", result.stdout)
+        self.assertIn("docs/templates/review-followup.md", result.stdout)
+        self.assertIn("missing:\n  - none", result.stdout)
+        self.assertIn("check --phase commit", result.stdout)
+        self.assertIn("check --phase push", result.stdout)
+        self.assertIn("Gate B PASS 不等于提交批准", result.stdout)
+
+    def test_result_reviewed_blocking_keeps_self_review_and_rejects_incomplete(self):
+        self.write_gate_a()
+        self.write_reviewed_gate_b()
+        self.bind()
+
+        result = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("gate_b_result: reviewed/blocking", result.stdout)
+        self.assertIn("current_stage: self-review-gate-b", result.stdout)
+        self.assertIn("next_stage: none", result.stdout)
+        self.assertIn("slice_status: blocked", result.stdout)
+        self.assertIn("docs/agents/workflows/Bliss.WorktreeCodeReviewWorkflow.md", result.stdout)
+        self.assertNotIn("Bliss.CommitProtocol.md", result.stdout)
+        self.assertIn("missing:\n  - none", result.stdout)
+        self.assertIn("按 review.md 的 blocking 修复", result.stdout)
+        self.assertIn("不要 commit/push", result.stdout)
+        self.assertNotIn("check --phase commit", result.stdout)
+
+        self.write_reviewed_gate_b(verdict="INCOMPLETE", blocking=2)
+        incomplete = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
+        self.assertNotEqual(incomplete.returncode, 0)
+        self.assertIn("INCOMPLETE", incomplete.stderr)
+        self.assertIn("协议提示", incomplete.stderr)
+
+    def test_result_unbound_and_invalid_binding_are_explicit(self):
+        self.prepare_review()
+        unbound = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
+        self.assertEqual(unbound.returncode, 0, unbound.stderr)
+        self.assertIn("binding: absent", unbound.stdout)
+        self.assertIn("next_stage: none", unbound.stdout)
+        self.assertIn("slice_status: not-managed", unbound.stdout)
+        self.assertIn("未绑定工作流实例", unbound.stdout)
+        self.assertIn(f"bind --issue {ISSUE} --base {self.base}", unbound.stdout)
+
+        self.bind()
+        self.binding_file().write_text("{broken", encoding="utf-8")
+        invalid = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
+        self.assertEqual(invalid.returncode, 0, invalid.stderr)
+        self.assertIn("binding: invalid", invalid.stdout)
+        self.assertIn("slice_status: blocked", invalid.stdout)
+        self.assertIn("实例绑定无效", invalid.stdout)
+        self.assertIn(" --replace --base ", invalid.stdout)
+
+    def test_result_bind_command_omits_base_ref_when_gate_b_state_has_no_base(self):
+        self.write_gate_a()
+        state = self.write_reviewed_gate_b()
+        state.pop("base", None)
+        self.write_json(f".review-git/issues/#{ISSUE}/implementation/state.json", state)
+
+        unbound = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
+        self.assertEqual(unbound.returncode, 0, unbound.stderr)
+        self.assertIn("binding: absent", unbound.stdout)
+        self.assertIn(f"bind --issue {ISSUE}；", unbound.stdout)
+        self.assertNotIn("--base", unbound.stdout)
+        self.assertNotIn("--base-ref", unbound.stdout)
+
+        self.bind()
+        self.binding_file().write_text("{broken", encoding="utf-8")
+        invalid = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
+        self.assertEqual(invalid.returncode, 0, invalid.stderr)
+        self.assertIn(f"bind --issue {ISSUE} --replace；", invalid.stdout)
+        self.assertNotIn("--base", invalid.stdout)
+        self.assertNotIn("--base-ref", invalid.stdout)
+
+    def test_result_closed_pass_with_changed_evidence_does_not_advance(self):
+        self.prepare_review()
+        self.bind()
+        self.write(f".review-git/issues/#{ISSUE}/plan/plan.md", "# changed plan\n")
+
+        result = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("slice_status: blocked", result.stdout)
+        self.assertIn("next_stage: none", result.stdout)
+        self.assertIn("planHash", result.stdout)
+        self.assertIn("按 missing 修复", result.stdout)
+        self.assertNotIn("slice_status: gate-b-passed", result.stdout)
+        self.assertNotIn("check --phase commit", result.stdout)
+
+    def test_result_reviewed_blocking_reports_stale_gate_a_or_plan(self):
+        self.write_gate_a()
+        self.write_reviewed_gate_b()
+        self.bind()
+        self.write(f".review-git/issues/#{ISSUE}/plan/plan.md", "# changed plan\n")
+
+        result = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("gate_b_result: reviewed/blocking", result.stdout)
+        self.assertIn("slice_status: blocked", result.stdout)
+        self.assertIn("next_stage: none", result.stdout)
+        self.assertIn("planHash", result.stdout)
+        self.assertIn("先按 missing 修复 Gate A/planHash", result.stdout)
+        self.assertNotIn("check --phase commit", result.stdout)
+
+    def test_result_reviewed_blocking_checks_plan_evidence_without_valid_binding(self):
+        self.write_gate_a()
+        self.write_reviewed_gate_b()
+        (self.root / f".review-git/issues/#{ISSUE}/plan/state.json").unlink()
+        (self.root / f".review-git/issues/#{ISSUE}/plan/plan.md").unlink()
+        gh_log = self.root / "gh.log"
+
+        unbound = self.cli(
+            "result", "--issue", str(ISSUE), "--gate", "B",
+            extra_env={"FAKE_GH_LOG": str(gh_log)},
+        )
+
+        self.assertEqual(unbound.returncode, 0, unbound.stderr)
+        self.assertFalse(gh_log.exists())
+        self.assertIn("binding: absent", unbound.stdout)
+        self.assertIn("gate_b_result: reviewed/blocking", unbound.stdout)
+        self.assertIn("Gate plan 状态缺失", unbound.stdout)
+        self.assertIn("批准计划 plan.md 无法读取", unbound.stdout)
+        self.assertIn("bind --issue", unbound.stdout)
+        self.assertIn("先按 missing 修复 Gate A/planHash", unbound.stdout)
+        self.assertNotIn("check --phase commit", unbound.stdout)
+
+        self.write_gate_a()
+        self.write_reviewed_gate_b()
+        self.write(f".review-git/issues/#{ISSUE}/plan/plan.md", "# changed plan\n")
+        self.bind()
+        self.binding_file().write_text("{broken", encoding="utf-8")
+
+        invalid = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
+
+        self.assertEqual(invalid.returncode, 0, invalid.stderr)
+        self.assertIn("binding: invalid", invalid.stdout)
+        self.assertIn("planHash", invalid.stdout)
+        self.assertIn(" --replace --base ", invalid.stdout)
+        self.assertIn("先按 missing 修复 Gate A/planHash", invalid.stdout)
+        self.assertNotIn("check --phase commit", invalid.stdout)
+
+    def test_result_is_read_only_for_worktree_git_review_and_local_artifacts(self):
+        self.prepare_review()
+        self.bind()
+        before = self.snapshot_tree()
+
+        result = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.snapshot_tree(), before)
+
+    def test_result_rejects_unsupported_gate_and_state(self):
+        invalid_gate = self.cli("result", "--issue", str(ISSUE), "--gate", "A")
+        self.assertNotEqual(invalid_gate.returncode, 0)
+        self.assertIn("invalid choice", invalid_gate.stderr)
+
+        self.write_gate_a()
+        self.write_reviewed_gate_b(verdict="CONDITIONAL", blocking=0)
+        self.bind()
+        unsupported = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
+        self.assertNotEqual(unsupported.returncode, 0)
+        self.assertIn("不是本切片支持", unsupported.stderr)
 
 
 if __name__ == "__main__":
