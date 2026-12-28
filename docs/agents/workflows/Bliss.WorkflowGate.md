@@ -88,4 +88,4 @@ python3 Tools/Workflow/workflow_gate.py check --phase commit
 - 未绑定 worktree 不受管理；会忘记绑定的 agent 仍可能绕过（ADR 0002／0006 接受的残余风险）。未绑定检查要求结束时仍为未绑定；检查期间短暂出现又消失的绑定不可检测。
 - 定义内容变更必须提升 `version`；`bind --replace` 在旧绑定可读且定义摘要变化时拒绝未提升 version 的迁移。损坏绑定仍可用 `--replace` 恢复。
 - 其他阶段的机械硬门、Gate A 等其余 Gate 的结果文案迁移、通用 workflow DSL／引擎、宿主常驻注入与远端 merge 强制不在本轮；review-bridge 只按 #195 调用 Gate B 结果的仓库渲染器，不承担门禁规则。
-- 环境预检脚本化见 #191；ENV-2026-12-24-03 的 review-bridge 自动填充与 `base-invalid` 可见通知见 #192。
+- 环境预检的可选只读辅助入口见 `Tools/Environment/collect_preflight.py` 与 [环境预检流程](Bliss.EnvironmentPreflight.md)；它只生成草稿，不判定门禁。ENV-2026-12-24-03 的 review-bridge 自动填充与 `base-invalid` 可见通知见 #192。
