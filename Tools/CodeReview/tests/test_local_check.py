@@ -41,6 +41,11 @@ class LocalCheckEntryTests(unittest.TestCase):
             self.temp_root / "Tools" / "Workflow",
             ignore=shutil.ignore_patterns("__pycache__"),
         )
+        shutil.copytree(
+            REPOSITORY_ROOT / "Tools" / "Environment",
+            self.temp_root / "Tools" / "Environment",
+            ignore=shutil.ignore_patterns("__pycache__"),
+        )
         shutil.copytree(REPOSITORY_ROOT / ".githooks", self.temp_root / ".githooks")
         self.local_check = code_review / "check-local.sh"
 
@@ -104,8 +109,14 @@ class LocalCheckEntryTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Running ProjectChecks tooling tests...", result.stdout)
+        self.assertIn("Running Environment tooling tests...", result.stdout)
+        self.assertLess(
+            result.stdout.index("Running Environment tooling tests..."),
+            result.stdout.index("Running Workflow tooling tests..."),
+        )
+        self.assertIn("test_collector_is_read_only", result.stderr)
         test_summaries = re.findall(r"Ran ([0-9]+) tests?", result.stderr)
-        self.assertGreaterEqual(len(test_summaries), 2, result.stderr)
+        self.assertGreaterEqual(len(test_summaries), 4, result.stderr)
         self.assertGreater(int(test_summaries[-1]), 0, result.stderr)
         commands = self.dotnet_log.read_text(encoding="utf-8").splitlines()
         self.assertEqual(len(commands), 6)

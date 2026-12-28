@@ -42,3 +42,19 @@ WorkflowGate 任务需要本地门禁生效；首次 Setup 的 Git hooks 配置�
 - 任何一项不可用：停止并报告 **未验证 / blocked**，写清缺什么。**不要**自动改用其他 Editor、安装或登记版本；确需修正重试时先取得用户明确批准，并记录这次重试及其结果。
 
 使用 [`docs/templates/environment-preflight.md`](../../templates/environment-preflight.md) 记录每项的实际命令、结果和证据；只写“存在/版本号”不算预检完成。
+
+## 可选：只读采集草稿
+
+`Tools/Environment/collect_preflight.py` 是可选的只读辅助入口，不替代上面的流程、任务特定验证或人工核对；它不调用 GitHub 写入，不写仓库文件，不修改 Git 状态、hooks 或 Editor，只调用本机工具的版本/状态查询命令。
+
+```bash
+python3 Tools/Environment/collect_preflight.py --issue <N> \
+  --expect-worktree "$(git rev-parse --show-toplevel)" \
+  --expect-branch <branch> --expect-head <sha> \
+  [--probe-dotnet] [--probe-unity]
+```
+
+- 输出到 stdout，标题为 `## 环境预检 — <日期时间> — #<issue>`；需要 W1/W2 标识时由调用方在粘贴时补上。草稿包含模板字段、基础工具版本和实际执行命令/结果。
+- 默认只做基础采集；`--probe-dotnet`／`--probe-unity` 显式选择可选事实，未选择的不计入通过或失败。`--probe-unity` 只查询版本、已安装 Editor、license 状态和 `Unity/Library/PackageCache` 存在性，不启动 Editor，不运行构建或 restore。
+- 期望 worktree/branch/HEAD 不一致、基础工具不可用或选中的探测失败时，报告 `BLOCKED` 并以 1 退出；`READY` 只表示本脚本已选探测通过。未提供的期望值在报告中明确标为未比较。
+- 输出只是草稿：调用方仍需核对事实、填写任务特定验证与缺口，并以 issue 评论发布。Gate A `headAtApproval`、`planHash` 和实例绑定仍以开工流程游标为准，本脚本不判定，也不作为第二份流程真源。
