@@ -82,6 +82,61 @@ internal static class IntegrationRootTestHelper
             ?? throw new InvalidOperationException("RootOwnerMailbox._inbox.Count was not found.")).GetValue(inbox)!;
     }
 
+    /// <summary>Closes the message manager's stopping boundary for a shutdown disposition test.</summary>
+    internal static void stopAcceptingMessages(ProcessMessageManager manager)
+    {
+        (typeof(ProcessMessageManager).GetMethod("StopAcceptingMessages",
+                BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("ProcessMessageManager.StopAcceptingMessages was not found."))
+            .Invoke(manager, null);
+    }
+
+    /// <summary>Drains one accepted message through the private shutdown disposition seam.</summary>
+    internal static void discardUndeliveredForStopping(ProcessMessageManager manager, RootAddress target,
+        ProcessMessageInfo message, string reason)
+    {
+        (typeof(ProcessMessageManager).GetMethod("discardUndeliveredForStopping",
+                BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("ProcessMessageManager.discardUndeliveredForStopping was not found."))
+            .Invoke(manager, new object[] { target, message, reason });
+    }
+
+    /// <summary>Moves a test Root to its failed initialization state through the private production seam.</summary>
+    internal static void failRootInitialization(Root root)
+    {
+        (typeof(Root).GetMethod("FailInitialization", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("Root.FailInitialization was not found."))
+            .Invoke(root, null);
+    }
+
+    /// <summary>Removes a test Root's child collection so the owner cleanup throw path can be exercised.</summary>
+    internal static void breakRootChildrenForTest(Root root)
+    {
+        (typeof(Root).GetField("_children", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("Root._children was not found."))
+            .SetValue(root, null);
+    }
+
+    /// <summary>Gets a Root's owner synchronization context for a scheduler-dispatch test.</summary>
+    internal static SynchronizationContext getRootOwnerContext(Root root)
+    {
+        PropertyInfo property = typeof(Root).GetProperty("RootContext",
+            BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("Root.RootContext was not found.");
+        return (SynchronizationContext)(property.GetValue(root)
+            ?? throw new InvalidOperationException("Root.RootContext was null."));
+    }
+
+    /// <summary>Gets the manager-owner synchronization context used by a direct lifecycle pump test.</summary>
+    internal static SynchronizationContext getManagerSynchronizationContext(RootManager manager)
+    {
+        FieldInfo field = typeof(RootManager).GetField("_synchronizationContext",
+            BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("RootManager._synchronizationContext was not found.");
+        return (SynchronizationContext)(field.GetValue(manager)
+            ?? throw new InvalidOperationException("RootManager._synchronizationContext was null."));
+    }
+
     /// <summary>Reads the in-flight RequestRemove claim count for the claim-lifecycle regression.</summary>
     internal static int getActiveRemovalClaimCount(RootManager rootManager)
     {

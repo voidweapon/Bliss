@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Bliss.Core;
 using Bliss.Pool;
 using Bliss.Timer;
@@ -20,7 +21,11 @@ namespace Bliss
         private static void Destroy(this ProcessInnerMessageProxy self)
         {
             var root = self.LogicScene.Root;
-            ProcessMessageManager.Instance.Unregister(root);
+            ProcessMessageManager.Instance.Unregister(root, response => self.HandleResponse(response));
+            if (RootManager.Instance?.IsStopping == true)
+            {
+                self.abortPendingRequestsForStopping();
+            }
         }
         private static void Update(this ProcessInnerMessageProxy self)
         {
@@ -28,14 +33,43 @@ namespace Bliss
             var root = self.LogicScene.Root;
             ProcessMessageManager.Instance.Fetch(root.Id, self.Messages, 1000);
 
-            foreach (var message in self.Messages)
+            for (int i = 0; i < self.Messages.Count; i++)
             {
-                if (RootManager.Instance?.IsStopping == true)
+                ProcessMessageInfo message = self.Messages[i];
+                if (RootManager.Instance?.IsStopping == true && message.MessageObject is not IResponse)
                 {
-                    break;
+                    ProcessMessageManager.Instance.discardUndeliveredForStopping(
+                        root.RootAddress, message, "stopping-after-fetch");
+                    continue;
                 }
 
                 self.DistributeMessage(in message);
+            }
+        }
+
+        private static void abortPendingRequestsForStopping(this ProcessInnerMessageProxy self)
+        {
+            List<KeyValuePair<int, ProcessInnerPrcInfo>> pending =
+                new List<KeyValuePair<int, ProcessInnerPrcInfo>>(self.RpcInfos);
+            foreach (KeyValuePair<int, ProcessInnerPrcInfo> entry in pending)
+            {
+                if (!self.RpcInfos.Remove(entry.Key, out ProcessInnerPrcInfo rpcInfo))
+                {
+                    continue;
+                }
+
+                if (rpcInfo.NeedException)
+                {
+                    rpcInfo.RpcInfo.SetException(
+                        new TaskAbortedException("Internal RPC was aborted because the Root owner is stopping."));
+                    continue;
+                }
+
+                IResponse response = (IResponse)ObjectPool.Instance.Fetch(
+                    MessageOpcodeManager.Instance.GetResponseTypeBy(rpcInfo.RequestType));
+                response.Error = ErrorCode.ERR_TASK_ABORTED;
+                response.RpcId = entry.Key;
+                rpcInfo.RpcInfo.SetResult(response);
             }
         }
     
@@ -273,6 +307,13 @@ namespace Bliss
         {
             if (!self.RpcInfos.Remove(response.RpcId, out var rpcInfo))
             {
+                return;
+            }
+
+            if (rpcInfo.NeedException && response.Error == ErrorCode.ERR_TASK_ABORTED)
+            {
+                rpcInfo.RpcInfo.SetException(
+                    new TaskAbortedException("Internal RPC was aborted because the Server is stopping."));
                 return;
             }
 

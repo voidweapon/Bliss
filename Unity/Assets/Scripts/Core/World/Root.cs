@@ -130,11 +130,14 @@ namespace Bliss
         /// <summary>Runtime managed thread identifier, when dedicated scheduling assigns an OS worker.</summary>
         public int ActualOwnerThreadId => OwnerThreadId;
 
+        private RootFrameSnapshot frameSnapshot;
+        private int mergedPulseCount;
+
         /// <summary>Latest frame snapshot published to this Root.</summary>
-        public RootFrameSnapshot FrameSnapshot { get; private set; }
+        public RootFrameSnapshot FrameSnapshot => Volatile.Read(ref frameSnapshot);
 
         /// <summary>Number of frame pulses merged while this Root had one already pending.</summary>
-        public int MergedPulseCount { get; private set; }
+        public int MergedPulseCount => Volatile.Read(ref mergedPulseCount);
 
         private bool _schedulingAssigned;
         private bool _ownerContextAssigned;
@@ -163,12 +166,13 @@ namespace Bliss
 
         internal void PublishFrameSnapshot(RootFrameSnapshot snapshot)
         {
-            FrameSnapshot = snapshot;
+            assertOwnerThread();
+            Volatile.Write(ref frameSnapshot, snapshot);
         }
 
         internal void RecordMergedPulse()
         {
-            MergedPulseCount++;
+            Interlocked.Increment(ref mergedPulseCount);
         }
         
 
@@ -335,6 +339,7 @@ namespace Bliss
         
         private void UpdateTiming(Action<Root> updateAction)
         {
+            RootFrameSnapshot snapshot = FrameSnapshot;
             int count = _updateQueue.Count;
             for (int i = 0; i < count; i++)
             {
@@ -349,6 +354,11 @@ namespace Bliss
                 if (item.IsDisposed)
                 {
                     continue;
+                }
+
+                if (snapshot != null)
+                {
+                    item.PublishFrameSnapshot(snapshot);
                 }
                 
                 try
@@ -383,6 +393,22 @@ namespace Bliss
         public void Dispose()
         {
             assertOwnerThread();
+            disposeCore();
+        }
+
+        /// <summary>Disposes a Root that failed before a scheduler could assign an owner thread.</summary>
+        internal void DisposeUnassigned()
+        {
+            if (OwnerThreadId != 0)
+            {
+                throw new InvalidOperationException($"Root {Id} already has an owner and must be disposed on that owner.");
+            }
+
+            disposeCore();
+        }
+
+        private void disposeCore()
+        {
             if (IsDisposed)
             {
                 return;
@@ -390,14 +416,15 @@ namespace Bliss
             
             IsDisposed = true;
             ProcessMessageManager.Instance?.untrackRoot(this);
-            
-            Scene.Dispose();
 
+            // A parent's resources can own references used by its descendants; release children first.
             foreach (var child in _children.Values)
             {
                 child.Dispose();
             }
             _children.Clear();
+
+            Scene.Dispose();
         }
     }
 }

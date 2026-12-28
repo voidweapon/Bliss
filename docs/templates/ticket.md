@@ -10,7 +10,7 @@
 - Sprint: <2026-W51 | backlog>
 - Part of: #<epic>
 - Blocked by: <#n | none>
-- Design: <docs/epics/.../design-<主题>.md | none>
+- Design: <docs/epics/<编号>-<slug>/designs/DES-<TOPIC>.md | none>
 - Slice: tracer-bullet | thicken | fix
 - Write scope: <src/Health/**>
 - Acceptance: `<一条可执行命令>` → <期望结果>
@@ -46,3 +46,4 @@
 - [ ] 无静默 TODO（延期项写 `TODO(slice-N): ...`）
 - [ ] `bash scripts/check-ticket.sh <n>` 通过
 - [ ] 按 `docs/agents/issue-tracker.md` 的 completion gate 核对证据
+- [ ] 完成时已按 completion gate 回写原 issue 的 `Acceptance criteria` 复选框（仅 verified 项打勾）

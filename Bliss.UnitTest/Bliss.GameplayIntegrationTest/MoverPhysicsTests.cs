@@ -804,6 +804,8 @@ public sealed class MoverPhysicsTests : MoverIntegrationTestBase
             World.Instance.EarlyUpdate();
             long firstTickTime = TimeInfo.Instance.ServerFrameTime() + GameplayWorldLogicUpdate.STEP_MILLISECONDS;
             setServerTime(firstTickTime);
+            // Root phases share the cycle snapshot, so publish the new server time with a fresh pulse.
+            World.Instance.EarlyUpdate();
             Exception exception = Assert.Catch(World.Instance.Update)!;
             Assert.That(exception.ToString(), Does.Contain("The physical scene has no native PhysX scene."));
             Assert.That(failedWorld.IsFaulted, Is.True);

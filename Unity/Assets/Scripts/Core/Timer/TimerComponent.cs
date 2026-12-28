@@ -57,6 +57,7 @@ namespace Bliss.Timer
         
         private static void Update(this TimerComponent self)
         {
+            self.Root().assertOwnerThread();
             if (self.TimeBucket.Count == 0)
             {
                 return;
@@ -115,6 +116,7 @@ namespace Bliss.Timer
 
         private static void LateUpdateTImer(this TimerComponent self)
         {
+            self.Root().assertOwnerThread();
             int thisTickCount = self.LateTimerIds.Count;
             for (int i = 0; i < thisTickCount; i++)
             {
@@ -134,8 +136,11 @@ namespace Bliss.Timer
         /// <param name="timerHandleType"></param>
         /// <param name="userData"></param>
         /// <returns></returns>
+        /// <remarks>Must be called on the owning Root's owner thread.</remarks>
+        /// <exception cref="InvalidOperationException">The caller is not the owning Root's owner thread.</exception>
         public static long NewRepeatedTimer(this TimerComponent self, long intervalMS, int timerHandleType, object userData)
         {
+            self.Root().assertOwnerThread();
             self.EnsureInterval(intervalMS);
             
             long timeNow = self.GetNow();
@@ -154,8 +159,11 @@ namespace Bliss.Timer
         /// <param name="timerHandleType"></param>
         /// <param name="userData"></param>
         /// <returns>Timer Id</returns>
+        /// <remarks>Must be called on the owning Root's owner thread.</remarks>
+        /// <exception cref="InvalidOperationException">The caller is not the owning Root's owner thread.</exception>
         public static long NewOnceTimerUntil(this TimerComponent self, long expireAtMS, int timerHandleType, object userData)
         {
+            self.Root().assertOwnerThread();
             long timeNow = self.GetNow();
 
             long intervalMS = expireAtMS - timeNow;
@@ -176,8 +184,11 @@ namespace Bliss.Timer
         /// <param name="timerHandleType"></param>
         /// <param name="userData"></param>
         /// <returns>Timer Id</returns>
+        /// <remarks>Must be called on the owning Root's owner thread.</remarks>
+        /// <exception cref="InvalidOperationException">The caller is not the owning Root's owner thread.</exception>
         public static long NewOnceTimer(this TimerComponent self, long durationMS, int timerHandleType, object userData)
         {
+            self.Root().assertOwnerThread();
             self.EnsureInterval(durationMS);
             long timeNow = self.GetNow();
             long timerId = self.GetId();
@@ -194,9 +205,12 @@ namespace Bliss.Timer
         /// <param name="expireAtMS">过期时间戳</param>
         /// <param name="cancellationToken"></param>
         /// <returns>True: Timer Execute;  False: Timer Canceled</returns>
+        /// <remarks>Must be called on the owning Root's owner thread. Cancelling the token from another thread posts the cancellation to that owner and completes the wait there asynchronously.</remarks>
+        /// <exception cref="InvalidOperationException">The caller is not the owning Root's owner thread.</exception>
         public static async ETTask<bool> WaitUntilAsync(this TimerComponent self, long expireAtMS,
             ETCancellationToken cancellationToken = null)
         {
+            self.Root().assertOwnerThread();
             long timeNow = self.GetNow();
             if (timeNow >= expireAtMS)
             {
@@ -213,10 +227,7 @@ namespace Bliss.Timer
 
             void CancelAction()
             {
-                if (self.Remove(timerId))
-                {
-                    tcs.SetResult(false);
-                }
+                self.CancelWaitTimer(timerId, tcs);
             }
 
             try
@@ -237,9 +248,12 @@ namespace Bliss.Timer
         /// <param name="durationMS">持续时间</param>
         /// <param name="cancellationToken"></param>
         /// <returns>True: Timer Execute;  False: Timer Canceled</returns>
+        /// <remarks>Must be called on the owning Root's owner thread. Cancelling the token from another thread posts the cancellation to that owner and completes the wait there asynchronously.</remarks>
+        /// <exception cref="InvalidOperationException">The caller is not the owning Root's owner thread.</exception>
         public static async ETTask<bool> WaitDurationAsync(this TimerComponent self, long durationMS,
             ETCancellationToken cancellationToken = null)
         {
+            self.Root().assertOwnerThread();
             long timeNow = self.GetNow();
             if (durationMS <= 0)
             {
@@ -255,10 +269,7 @@ namespace Bliss.Timer
 
             void CancelAction()
             {
-                if (self.Remove(timerId))
-                {
-                    tcs.SetResult(false);
-                }
+                self.CancelWaitTimer(timerId, tcs);
             }
 
             try
@@ -272,9 +283,16 @@ namespace Bliss.Timer
             }
         }
         
+        /// <summary>Waits for the Timer's next-frame list to reach its next boundary on the owning Root.</summary>
+        /// <param name="self">The Timer owned by the current Root.</param>
+        /// <param name="cancellationToken">Optional owner-visible cancellation token for the wait.</param>
+        /// <returns>True when the frame boundary fires; false when the wait is cancelled.</returns>
+        /// <remarks>Must be called on the owning Root's owner thread. Cancelling the token from another thread posts the cancellation to that owner and completes the wait there asynchronously.</remarks>
+        /// <exception cref="InvalidOperationException">The caller is not the owning Root's owner thread.</exception>
         public static async ETTask<bool> WaitNextFrameAsync(this TimerComponent self,
             ETCancellationToken cancellationToken = null)
         {
+            self.Root().assertOwnerThread();
             long timeNow = self.GetNow();
             
             var tcs = ETTask<bool>.Create(true);
@@ -285,10 +303,7 @@ namespace Bliss.Timer
             
             void CancelAction()
             {
-                if (self.LateTimerActionMap.Remove(timerId))
-                {
-                    tcs.SetResult(false);
-                }
+                self.CancelNextFrameWait(timerId, tcs);
             }
 
             try
@@ -302,14 +317,59 @@ namespace Bliss.Timer
             }
         }
 
+        /// <summary>Cancels a Timer by id on its owning Root.</summary>
+        /// <param name="self">The Timer owned by the current Root.</param>
+        /// <param name="timerId">The Timer id; it is cleared only after the owner check succeeds.</param>
+        /// <returns>True when a Timer was removed; false when it no longer existed.</returns>
+        /// <remarks>Must be called on the owning Root's owner thread. A non-owner call throws before changing the id.</remarks>
+        /// <exception cref="InvalidOperationException">The caller is not the owning Root's owner thread.</exception>
         public static bool CancelTimer(this TimerComponent self, ref long timerId)
         {
+            self.Root().assertOwnerThread();
             long id = timerId;
             timerId = 0;
 
             return self.Remove(id);
         }
         
+        // A cancellation token callback may run on the cancelling thread. Post the Timer mutation
+        // and ETTask completion to its owning Root instead of touching owner state from that thread.
+        private static void CancelWaitTimer(this TimerComponent self, long timerId, ETTask<bool> tcs)
+        {
+            if (Environment.CurrentManagedThreadId != self.Root().OwnerThreadId)
+            {
+                self.Root().RootContext.Post(_ => self.CancelWaitTimerOnOwner(timerId, tcs), null);
+                return;
+            }
+            self.CancelWaitTimerOnOwner(timerId, tcs);
+        }
+
+        private static void CancelWaitTimerOnOwner(this TimerComponent self, long timerId, ETTask<bool> tcs)
+        {
+            if (self.Remove(timerId))
+            {
+                tcs.SetResult(false);
+            }
+        }
+
+        private static void CancelNextFrameWait(this TimerComponent self, long timerId, ETTask<bool> tcs)
+        {
+            if (Environment.CurrentManagedThreadId != self.Root().OwnerThreadId)
+            {
+                self.Root().RootContext.Post(_ => self.CancelNextFrameWaitOnOwner(timerId, tcs), null);
+                return;
+            }
+            self.CancelNextFrameWaitOnOwner(timerId, tcs);
+        }
+
+        private static void CancelNextFrameWaitOnOwner(this TimerComponent self, long timerId, ETTask<bool> tcs)
+        {
+            if (self.LateTimerActionMap.Remove(timerId))
+            {
+                tcs.SetResult(false);
+            }
+        }
+
         private static void Run(this TimerComponent self, long timerId, ref TimerAction timerAction)
         {
             switch (timerAction.TimerType)

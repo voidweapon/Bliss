@@ -9,6 +9,7 @@
 - 用户只说“批准提交”时，只授权创建 commit。要一并授权 push / issue 评论 / 关闭，必须把它们列在「本次授权」并取得用户对该范围的明确确认。
 - 如果只批准到某一步，写「到此暂停」，并把后续动作逐项写为未批准。
 - Gate B PASS 后的 non-blocking 按 issue-tracker 的规则：同一次评审汇总成**一条**后续 triage issue，不要逐条拆票。
+- 授权「关闭 #<issue>」也包含 completion gate 要求的原 issue `Acceptance criteria` 复选框回写（只对 verified 项打勾）和最终评论；worker 在 `gh issue close` 前运行 `bash scripts/check-acceptance-checkboxes.sh <issue>`，未过不得关闭完整票。
 - Worker 执行后按 `docs/templates/checkpoint.md` 报告；有新决定时用「需要你决定」结尾。
 - `Worker` 是**可选**字段，只填本次评审 `request.json` 里 `worker` 字段的原值（提交评审时传入的 worker 标识；可为 W1、W2 或其它标识）。它不是 `plan.md` / 评审正文里的字段；不要从 issue 评论正文、assignee 或 comment 里猜，未传就省略这一行。
 

@@ -4,7 +4,7 @@ namespace Bliss.GameplayIntegrationTest;
 
 /// <summary>Exercises Root initialization, readiness, failure and cleanup lifecycles.</summary>
 [NonParallelizable]
-public sealed class RootLifecycleTests : MoverIntegrationTestBase
+public sealed partial class RootLifecycleTests : MoverIntegrationTestBase
 {
     /// <summary>Callers can distinguish cooperative cancellation from a timeout.</summary>
     [Test]

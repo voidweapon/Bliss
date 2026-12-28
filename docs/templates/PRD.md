@@ -1,6 +1,7 @@
 # PRD: <大任务标题>
 
-> 使用方式：复制到 `docs/epics/<编号>-<slug>/PRD.md`，同时作为 GitHub Epic issue 的正文。
+> 使用方式：复制到 `docs/epics/<编号>-<slug>/PRD.md`，作为项目需求总览和导航；Epic issue 正文只保留摘要、范围、状态与本文链接，不再整份复制 PRD。
+> 需求拆分：每条可独立变更、独立验收的需求使用 `docs/templates/requirement.md`，保存到 `requirements/REQ-<TOPIC>.md`；技术方案保存到 `designs/DES-<TOPIC>.md`，使用 `docs/templates/design.md`。若 PRD 本身就是一条独立需求，可在本文件起始加入与 requirement 模板相同的 `graph` 块（`kind: requirement`）把它登记为节点，不再复制同 ID 的 REQ 文件；否则不登记 PRD，各独立需求以 `requirements/REQ-<TOPIC>.md` 为权威。
 > 适用门槛：grill 之后判定为大任务（跨 >1 个 Sprint、预计 >5 张 ticket、跨仓库/跨端，或单张 ticket 装不进一个上下文窗口）。
 
 ## Meta
@@ -85,6 +86,8 @@
 
 ## Links
 
+- Requirements: `requirements/REQ-<TOPIC>.md`
+- Designs: `designs/DES-<TOPIC>.md`
 - Tickets: #<n>, #<n>
 - ADR: <链接>
 - 相关 PR: #<n>

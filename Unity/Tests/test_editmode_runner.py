@@ -104,6 +104,45 @@ class EditModeRunnerTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "did not create"):
                 runner.main()
 
+    def test_explicit_results_directory_does_not_use_shared_location(self):
+        explicit = Path(self.directory.name) / "local" / "private-results"
+        version = subprocess.CompletedProcess([], 0, stdout="6000.3.6f1\n")
+        def run(command, **kwargs):
+            if "-version" in command:
+                return version
+            report = explicit / "results.xml"
+            cases = "".join(f'<test-case fullname="{name}" result="Passed" />'
+                            for name in runner.REQUIRED_TESTS)
+            suites = "".join(f'<test-suite name="{name}" />' for name in runner.REQUIRED_FIXTURES)
+            report.write_text(
+                '<test-run result="Passed" testcasecount="6" total="6" passed="6" '
+                'failed="0" skipped="0" inconclusive="0">' + cases + suites + '</test-run>',
+                encoding="utf-8")
+            (explicit / "editor.log").touch()
+            return subprocess.CompletedProcess(command, 0)
+        with mock.patch.object(runner, "LOCAL_ARTIFACTS", Path(self.directory.name) / "local"), \
+                mock.patch("sys.argv", ["runner", "--editor", str(self.editor), "--timeout", "1",
+                                        "--results-dir", str(explicit)]), \
+                mock.patch.object(runner.subprocess, "run", side_effect=run):
+            runner.main()
+        self.assertTrue((explicit / "results.xml").is_file())
+        self.assertTrue((explicit / "editor.log").is_file())
+
+    def test_results_directory_cannot_escape_allowed_roots(self):
+        with self.assertRaisesRegex(ValueError, "must be inside"):
+            runner.validate_results_directory(Path(self.directory.name) / "outside")
+
+    def test_explicit_results_directory_still_uses_project_wide_lock(self):
+        self.results.mkdir()
+        explicit = Path(self.directory.name) / "local" / "private-results"
+        with runner.exclusive_run():
+            with mock.patch.object(runner, "LOCAL_ARTIFACTS", Path(self.directory.name) / "local"), \
+                    mock.patch("sys.argv", ["runner", "--editor", str(self.editor), "--timeout", "1",
+                                            "--results-dir", str(explicit)]), \
+                    self.assertRaises(OSError):
+                runner.main()
+        self.assertFalse((explicit / "run.lock").exists())
+
     def test_concurrent_runner_cannot_acquire_lock(self):
         self.results.mkdir()
         with runner.exclusive_run():

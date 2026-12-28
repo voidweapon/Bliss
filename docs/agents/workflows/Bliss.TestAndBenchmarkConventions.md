@@ -32,6 +32,8 @@ Unity PlayMode 验收优先使用批处理入口；批处理结果与 Unity Edit
 | `Unity/Tests/` | EditMode/PlayMode 测试运行脚本（`.sh`/`.py`/`.bat`） | C# 测试类 |
 | `SpintTest/real-server-login/Sprint-1/` | 真实 Server 登录联调编排及其测试 | 生产逻辑、运行日志 |
 | `SpintTest/real-server-login/Sprint-2/` | 生产 Init 与真实 Server PlayMode 联调编排及其测试 | 生产逻辑、运行日志 |
+| `SpintTest/root-scheduling/Sprint-3/` | Dedicated-only Process 9999 真实 Server、Unity/EditMode、fatal/stop 与 benchmark 编排及其 runner 自测 | 生产逻辑、运行日志；证据写新输出目录 |
+| `SpintTest/server-platform/Sprint-4/` | Windows/Ubuntu Server 平台证据编排、TRX/配置基线/生命周期验证及其 runner 自测 | 生产逻辑、运行日志；证据写新输出目录 |
 
 `RealServerInjectionTests` 和 `RealServerLoginTests` 依赖独立 Editor 进程与生产 Init，真实登录还需要 Server。需要让生产 `TypeManager` 发现探针程序集时，测试应在启动前订阅 `CodeLoader.AdditionalAssembliesProvider`，并在清理时退订；不要在 `BootProcesser` 中增加测试专用注入状态。Sprint-1 用自身入口运行其过滤器；Sprint-2 入口串行运行协议组与真实 Server 组，并与协议入口共享 `Unity/TestResults/ProtocolPlayMode/run.lock`。
 
@@ -69,6 +71,9 @@ Unity 测试目录同样适用以上规则：共享夹具放对应测试目录�
 
 禁止在测试或基准方法内直接 `new Root(...)`，或用 `GetConstructor` / `GetMethod("AssignScheduling")` 绕过入口；`Support/` 目录与上表 helper 是唯一例外。
 
+双调度跨 Root 业务流以 `Bliss.GameplayIntegrationTest.DualSchedulingBusinessTests` 为入口：Sender 的 `MessageSender.Call`/`Send` 经 `getRootOwnerContext(sender).Post(...)`，target 状态也在 owner context 读取；Gate target 必须走真实 `RootInit_Server_Gate_Invoke`/生产 `MessageHandler_R2G_LoginTokenRequest`，可临时在内存 `TbServerScene` 登记测试 Root ID 与 fresh loopback UDP port，但 finally 必须移除且不写配置文件。测试专用 Gate `PingMessage` handler 只作 owner 线程证据，不替代生产业务流。基准中等待 `RootManager.Create` 用 `RootSchedulingModeBenchmark.waitForCreation` 的 World 帧有界等待，不在未完成的 ETTask 上调用 `GetResult()`。
+
+
 ## 等待、超时与确定性
 
 - 有界等待使用 `pumpUntil` / `completeRootCreation`；不在 `[Test]` / `[UnityTest]` 方法内 `Thread.Sleep` 或裸 `SpinWait.SpinUntil`。
@@ -84,6 +89,7 @@ Unity 测试目录同样适用以上规则：共享夹具放对应测试目录�
 - `[Benchmark]` 方法只执行被测工作，不构造或释放 Root、World、网络对象。
 - 准备阶段的行为变更（例如绑定 owner、安装日志器）不进入计时，但必须在 `BlissBenchMark/README.md` 记录。
 - 正式对比按 [性能敏感组件开发流程](Bliss.PerformanceSensitiveWorkflow.md) 执行；不可比时明确写「未验证」，不生成性能结论。
+- 平台验收 benchmark 的主机上下文须与 manifest 一致（SDK、架构、处理器数量、CPU 描述）；Linux 的 CPU 描述由 `BenchmarkEnvironmentCapture` 取 `/proc/cpuinfo` 首个 `model name`/`Hardware` 值。宿主字段不匹配且 manifest 结构合法时只记 `N/A`，不比较不可比数值。
 
 ## 测试节奏
 

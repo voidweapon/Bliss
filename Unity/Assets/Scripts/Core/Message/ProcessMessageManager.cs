@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Threading;
@@ -28,6 +29,37 @@ namespace Bliss
 
     public class ProcessMessageManager : Singleton<ProcessMessageManager>
     {
+        /// <summary>Whether a message is one-way for shutdown disposition reporting.</summary>
+        /// <param name="message">The internal message to classify.</param>
+        /// <returns>True for a one-way message, false for a request or response carried on an RPC route.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="message"/> is null.</exception>
+        public static bool IsOneWayMessage(MessageObject message)
+        {
+            if (message == null)
+            {
+                throw new ArgumentNullException(nameof(message));
+            }
+            return message is not IResponse && (message is not IRequest || message is ILocationMessage);
+        }
+
+        /// <summary>Records a one-way message rejected or discarded at the shutdown boundary.</summary>
+        /// <param name="root">The target Root whose shutdown discarded the message.</param>
+        /// <param name="message">The discarded internal message.</param>
+        /// <param name="reason">The stable shutdown disposition reason.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="message"/> is null.</exception>
+        public static void RecordDiscardedOneWayMessage(RootAddress root, MessageObject message, string reason)
+        {
+            if (message == null)
+            {
+                throw new ArgumentNullException(nameof(message));
+            }
+            if (!IsOneWayMessage(message) || Log.Logger == null)
+            {
+                return;
+            }
+            Log.Warning($"Root {root} discarded one-way message {message.GetType().FullName} reason={reason}.");
+        }
+
         // Root ID to the queue responsible for dispatching messages to that Root.
         private readonly ConcurrentDictionary<int, RootMessageQueue> _messageQueues = new();
         // Root ID to the live Root, including the interval before its message route is registered.
@@ -82,12 +114,22 @@ namespace Bliss
         {
             if (Volatile.Read(ref _isStopping) != 0)
             {
+                if (message is IResponse)
+                {
+                    return enqueueResponseWhileStopping(fromAddress, targetAddress, message);
+                }
+                RecordDiscardedOneWayMessage(targetAddress.RootAddress, message, "stopping-enqueue");
                 return EProcessMessageEnqueueResult.RejectedWhileStopping;
             }
 
             if (RootManager.Instance?.IsStopping == true)
             {
                 StopAcceptingMessages();
+                if (message is IResponse)
+                {
+                    return enqueueResponseWhileStopping(fromAddress, targetAddress, message);
+                }
+                RecordDiscardedOneWayMessage(targetAddress.RootAddress, message, "stopping-enqueue");
                 return EProcessMessageEnqueueResult.RejectedWhileStopping;
             }
 
@@ -142,7 +184,11 @@ namespace Bliss
                     {
                         if (_isStopping != 0 || RootManager.Instance?.IsStopping == true)
                         {
-                            return EProcessMessageEnqueueResult.RejectedWhileStopping;
+                            if (message is not IResponse)
+                            {
+                                RecordDiscardedOneWayMessage(targetAddress.RootAddress, message, "stopping-enqueue");
+                                return EProcessMessageEnqueueResult.RejectedWhileStopping;
+                            }
                         }
 
                         queue.Messages.Enqueue(new ProcessMessageInfo()
@@ -158,6 +204,55 @@ namespace Bliss
 
             rejectMessage(targetAddress.RootAddress, fromAddress, message, ErrorCode.ERR_ROOT_NOT_READY);
             return EProcessMessageEnqueueResult.RejectedRootNotReady;
+        }
+
+        private EProcessMessageEnqueueResult enqueueResponseWhileStopping(
+            RootAddress fromAddress, ActorAddress targetAddress, MessageObject response)
+        {
+            if (!_messageQueues.TryGetValue(targetAddress.Root, out RootMessageQueue queue))
+            {
+                return EProcessMessageEnqueueResult.TargetRootNotFound;
+            }
+
+            lock (queue)
+            {
+                if (!queue.IsRegistered)
+                {
+                    return EProcessMessageEnqueueResult.TargetRouteUnavailable;
+                }
+                queue.Messages.Enqueue(new ProcessMessageInfo()
+                {
+                    TargetAddress = new ActorAddress(fromAddress, targetAddress.InstanceId),
+                    MessageObject = response,
+                    InitializationSnapshot = queue.Root.InitializationSnapshot,
+                });
+            }
+            return EProcessMessageEnqueueResult.Enqueued;
+        }
+
+        internal void discardUndeliveredForStopping(RootAddress target, ProcessMessageInfo info, string reason)
+        {
+            MessageObject message = info.MessageObject;
+            if (message is IResponse)
+            {
+                return;
+            }
+
+            if (message is IRequest request && message is not ILocationMessage)
+            {
+                MessageObject response = (MessageObject)MessageOpcodeManager.Instance.CreateResponseBy(
+                    request.GetType(), request.RpcId, ErrorCode.ERR_TASK_ABORTED);
+                EProcessMessageEnqueueResult result = Enqueue(target, info.TargetAddress, response);
+                if (result != EProcessMessageEnqueueResult.Enqueued)
+                {
+                    Log.Warning(
+                        $"Root {target} could not deliver shutdown failure for message {message.GetType().FullName} " +
+                        $"from {info.TargetAddress.RootAddress} reason={reason} result={result}.");
+                }
+                return;
+            }
+
+            RecordDiscardedOneWayMessage(target, message, reason);
         }
 
         internal void StopAcceptingMessages()
@@ -267,6 +362,16 @@ namespace Bliss
         /// <exception cref="System.ArgumentNullException"><paramref name="root"/> is null.</exception>
         public void Unregister(Root root)
         {
+            unregister(root, null);
+        }
+
+        internal void Unregister(Root root, Action<IResponse> responseHandler)
+        {
+            unregister(root, responseHandler);
+        }
+
+        private void unregister(Root root, Action<IResponse> responseHandler)
+        {
             if (root == null)
             {
                 throw new System.ArgumentNullException(nameof(root));
@@ -287,8 +392,20 @@ namespace Bliss
                 }
             }
 
+            bool stopping = RootManager.Instance?.IsStopping == true;
             foreach (ProcessMessageInfo message in pending)
             {
+                if (stopping)
+                {
+                    if (message.MessageObject is IResponse response && responseHandler != null)
+                    {
+                        responseHandler(response);
+                        continue;
+                    }
+                    discardUndeliveredForStopping(root.RootAddress, message, "stopping-unregister");
+                    continue;
+                }
+
                 rejectMessage(root.RootAddress, message.TargetAddress.RootAddress, message.MessageObject,
                     ErrorCode.ERR_ACTOR_NOT_FOUND);
             }

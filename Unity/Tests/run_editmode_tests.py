@@ -12,6 +12,7 @@ import xml.etree.ElementTree as ET
 
 PROJECT = Path(__file__).resolve().parent.parent
 RESULTS = PROJECT / "TestResults" / "EditMode"
+LOCAL_ARTIFACTS = PROJECT.parent / "LocalArtifacts"
 DEFAULT_TIMEOUT_SECONDS = 300
 EDITOR_VERSION_TIMEOUT_SECONDS = 30
 LOCK_BYTE = b"0"
@@ -29,6 +30,14 @@ REQUIRED_FIXTURES = {
     "PhysicalSceneClientTests",
     "ReferenceCollectorDataComparerTests",
 }
+
+
+def validate_results_directory(path):
+    resolved = Path(path).expanduser().resolve()
+    if not (resolved.is_relative_to(RESULTS.resolve())
+            or resolved.is_relative_to(LOCAL_ARTIFACTS.resolve())):
+        raise ValueError(f"EditMode results directory must be inside {RESULTS} or {LOCAL_ARTIFACTS}: {resolved}")
+    return resolved
 
 
 @contextlib.contextmanager
@@ -100,12 +109,22 @@ def main():
         default=DEFAULT_TIMEOUT_SECONDS,
         help=f"Test timeout in seconds (default: {DEFAULT_TIMEOUT_SECONDS})",
     )
+    parser.add_argument(
+        "--results-dir",
+        type=Path,
+        help="Per-run result directory (default: Unity/TestResults/EditMode)",
+    )
     if "-h" in sys.argv[1:] or "--help" in sys.argv[1:]:
         parser.parse_args()
+    probe = argparse.ArgumentParser(add_help=False)
+    probe.add_argument("--results-dir", type=Path)
+    preliminary, _ = probe.parse_known_args(sys.argv[1:])
+    results = validate_results_directory(preliminary.results_dir) if preliminary.results_dir else RESULTS
     RESULTS.mkdir(parents=True, exist_ok=True)
+    results.mkdir(parents=True, exist_ok=True)
     with exclusive_run():
-        report = RESULTS / "results.xml"
-        log = RESULTS / "editor.log"
+        report = results / "results.xml"
+        log = results / "editor.log"
         report.unlink(missing_ok=True)
         log.unlink(missing_ok=True)
         args = parser.parse_args()

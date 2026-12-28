@@ -3,12 +3,14 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using Bliss.Base.Collections;
 
 namespace Bliss.Core.Network
 {
     public class UdpNetDriver : IpNetDriver
     {
+        private const int SIO_UDP_CONNRESET = -1744830452;
         private Socket _socket;
         private byte[] _receiveBuffer =  new byte[2048];
         private EndPoint _receiveEndPoint = new IPEndPoint(IPAddress.Any, 0);
@@ -49,6 +51,12 @@ namespace Bliss.Core.Network
         private void Init(AddressFamily  addressFamily)
         {
             _socket = new Socket(addressFamily, SocketType.Dgram, ProtocolType.Udp);
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            {
+                // Windows reports an ICMP port-unreachable after the peer closed as
+                // WSAECONNRESET (10054) on the next ReceiveFrom. macOS/Linux do not.
+                _socket.IOControl((IOControlCode)SIO_UDP_CONNRESET, new byte[] { 0, 0, 0, 0 }, null);
+            }
         }
 
         public override void Update()
@@ -158,7 +166,15 @@ namespace Bliss.Core.Network
 
             while (_socket != null && _socket.Available > 0)
             {
-                int messageLength =  _socket.ReceiveFrom(_receiveBuffer, ref _receiveEndPoint);
+                int messageLength;
+                try
+                {
+                    messageLength = _socket.ReceiveFrom(_receiveBuffer, ref _receiveEndPoint);
+                }
+                catch (SocketException e) when (e.SocketErrorCode == SocketError.ConnectionReset)
+                {
+                    continue;
+                }
                 
                 try
                 {

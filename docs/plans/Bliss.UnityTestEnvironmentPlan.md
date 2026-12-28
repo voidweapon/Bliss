@@ -1,5 +1,7 @@
 # Unity 客户端自动化测试环境构建计划
 
+> **2026-12-27 范围更新**：用户确认 Unity 客户端跨平台验证移出 #27。原 #98 的 Windows PlayMode/真实登录与 #48 的 Unity Editor/EditMode 要求由 #182 跟踪；本文中“Windows 归 #98”等表述为原始记录，不再属于 #27 当前验收。Linux 不是 Unity 客户端目标系统。
+
 ## 状态与目标
 
 本计划记录已确认的第一阶段方案。目标是在 `Unity/` 客户端建立可离线、无需启动服务器的自动化测试环境，先覆盖客户端独有的纯逻辑。
@@ -35,7 +37,7 @@
 
 ## 后续阶段：客户端 PlayMode 与 Server 联调
 
-本阶段方案已通过讨论确认。#34 的实现范围为 macOS Apple Silicon 的生产启动与真实 Server 联调；Windows 归 #98，当前不配置 CI。客户端协议模拟组和真实联调组可分别运行，也可由统一入口按顺序组合；这不改变共享代码由 `Bliss.UnitTest/` 覆盖的边界。
+本阶段方案已通过讨论确认。#34 的实现范围为 macOS Apple Silicon 的生产启动与真实 Server 联调；Windows Unity 验证已于 2026-12-27 移出 #27（#182），当前不配置 CI。客户端协议模拟组和真实联调组可分别运行，也可由统一入口按顺序组合；这不改变共享代码由 `Bliss.UnitTest/` 覆盖的边界。
 
 Server 进程内业务集成测试和 .NET 驱动的服务端端到端测试（Server E2E）另见 [Server 测试环境计划](Bliss.ServerTestEnvironmentPlan.md)；两类测试与 Unity 客户端联调互为补充，不相互替代。
 
@@ -111,7 +113,7 @@ Unity\Tests\run_editmode_tests.bat --editor "C:\Program Files\Unity\Hub\Editor\6
 
 ### 本地运行与进程生命周期
 
-- #34 提供 macOS Apple Silicon 本地入口，使用显式指定的 Unity Editor 路径和项目指定版本；支持单独运行任一组，也支持按顺序运行完整测试。真实联调入口自动构建当前工作区的 .NET 8 Server；Windows 留给 #98。
+- #34 提供 macOS Apple Silicon 本地入口，使用显式指定的 Unity Editor 路径和项目指定版本；支持单独运行任一组，也支持按顺序运行完整测试。真实联调入口自动构建当前工作区的 .NET 8 Server；Windows Unity 验证已于 2026-12-27 移出 #27（#182）。
 - 生产客户端启动所需资源包由开发者预先准备；运行前检查所需资源存在并记录版本或标识，能验证兼容性时进行校验，不能验证时明确提示由开发者确认，不声称已验证资源与当前代码一致。
 - 完整入口先在没有实际 Server 监听时运行 fake 协议端点测试；再启动配置中的 Server process 1，等待 `Server Init Success` 初始化信号，并运行真实联调测试。Server 就绪语义见 [Server 测试计划](Bliss.ServerTestEnvironmentPlan.md)。
 - 真实联调等待客户端框架、登录所需 Root 和网络组件的可靠就绪条件后才调用登录；若现有启动链缺少可靠信号，实施时增加或暴露该信号。初始化失败或有界等待超时须明确失败并保留 Editor 日志，不以固定延时代替就绪检查。
@@ -134,7 +136,7 @@ Unity\Tests\run_editmode_tests.bat --editor "C:\Program Files\Unity\Hub\Editor\6
 
 ### 后续演进
 
-- **GitHub Actions**：本 Epic 的 #34 macOS 功能验收与 #98 Windows 平台验收均保持显式手动运行，不新增 CI；Windows runner 可用不代表 Unity 许可证、席位、测试资源和结果归档已准备。若后续确需自动化，另行规划这些边界后再接入工作流。
+- **GitHub Actions**：本 Epic 的 #34 macOS 功能验收保持显式手动运行，不新增 CI；Windows Unity 验证已于 2026-12-27 移出 #27（#182），Windows runner 可用不代表 Unity 许可证、席位、测试资源和结果归档已准备。若后续确需自动化，另行规划这些边界后再接入工作流。
 - **可并行运行**：为客户端 Realm 地址和 Server 端口增加可配置能力后，再设计动态端口、并发隔离和并行测试。
 - **优雅关闭**：为 Server 增加受控关闭方式后，评估替换运行器对子进程的强制清理兜底。
 - **认证及更多业务流程**：正式登录认证实现后更新测试账号和失败场景；再按需要扩展至进入地图、场景切换及 UI 自动化。

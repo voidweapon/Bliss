@@ -68,3 +68,30 @@ python3 Tools/DocumentGraph/document_graph.py impact --help
 ```text
 python3 -m unittest discover -s Tools/DocumentGraph/tests -p 'test_*.py' -v
 ```
+
+## 登记辅助（#161，`graph_register.py`）
+
+[graph_register.py](graph_register.py) 是 [graph-register skill](../../.agents/skills/graph-register/SKILL.md)
+使用的确定性 helper：skill 负责向人提问并取得确认，helper 负责候选、建议、plan 校验、
+逐字段差异、受控写入和写入后的核心校验。辅助工具不会从正文/代码/普通链接推断语义。
+
+```text
+python3 Tools/DocumentGraph/graph_register.py candidates [--path PATH ...] --json
+python3 Tools/DocumentGraph/graph_register.py suggest --kind KIND --path PATH [--title TEXT] --json
+python3 Tools/DocumentGraph/graph_register.py preview --plan PLAN --json
+python3 Tools/DocumentGraph/graph_register.py apply --plan PLAN --preview-digest DIGEST --json
+```
+
+所有子命令接受 `--root PATH`（默认当前目录）；退出码 `0` 成功（允许 warning）、`1` plan／冲突／校验／stale、`2` 调用或仓库／Git 不可读。任何命令发现当前图已有 error 时都会原样列为 `errors` 并以 `1` 退出，不继续。`candidates` 没有 `--path` 时要求 root 是 Git worktree 顶层且有已提交 `HEAD`（否则 `2`）。显式 `--path` 文件在无 Git／无 `HEAD` 时仍可列出，`changed: false` 并带 `git_unavailable` warning；目录在无 `HEAD` 的 Git worktree 中仍用 `git ls-files` 按 ignore 过滤，非 Git 根目录拒绝并报 `candidate_invalid`。`suggest`、`preview`、`apply` 不要求 Git。
+
+`candidates --json` 返回按 path 排序的 `candidates`（`path`、`exists`、`changed`、`registered` 节点列表）、`errors`、`warnings`。显式 `--path` **替代**默认的工作区变更集合；文件直接成为候选，目录枚举其下所有未被忽略现有文件，重复路径取并集。未给 `--path` 时，列相对 `HEAD` 的已暂存、未暂存和未跟踪未忽略文件。只读不写。
+
+`suggest --json` 返回 `suggestion: {id, title, idAvailable}`。ID 使用 kind 固定前缀和从文件名 ASCII 规范化得到的 slug（文件名无 ASCII 时回退已确认标题）；标题取 `--title`、Markdown 首个 H1 或文件 stem。冲突只报告 `idAvailable: false`，不加数字后缀；无法派生合法 ID 时返回 `suggestion_unavailable`；路径越出 root 时报 `candidate_invalid`。
+
+### plan 与 preview／apply
+
+plan 是 `{"version": 1, "nodes": [...]}` JSON；每个节点必须有 `id`、`kind`、`title`、`relations`，并恰好有 `document`（一个 `docs` 可达的 `.md` 路径，写 `graph` front matter）或 `sources`（非空路径列表，写 `docs/graph/nodes/<ID>.yaml`）之一。`relations` 必填；其中某个关系名可省略或值为空列表，等同无该关系目标。plan 是完整目标状态：未列出的节点不变，已有节点可改 title、sources、relations，不可改 `id`、`kind` 或声明载体；已有文档节点的 `document` 路径也不可改；`document` 的中间目录必须逐级字面匹配（拒绝目录 symlink 或大小写别名），最终 `.md` 文件本身可以是 symlink。已有节点目标相同是 no-op；路径归属按真实文件身份比较（同 inode 的不同路径别名也冲突）；任意 document/source 路径已被其他节点拥有、同 plan 多个节点使用同一路径、ID/kind/载体冲突或字段不会被静默覆盖时返回 `plan_conflict`。sidecar 声明路径若经符号链接越出 root 也拒绝。首版不支持经 plan 删除节点。
+
+`preview` 只读，返回 `previewDigest`、`changes`（每项含 `nodeId`、`path`、`action`、`fields` before/after、`diff`）、`nodes`（仅 plan 节点的目标态、反链）、`impacts`（每个 plan 节点的受影响闭包）、`summary`、`errors`、`warnings`。它使用核心校验器验证“应用后的假想图”；存在任一 error 时不产生 digest 且 apply 不会写。warning 展示但允许继续。`previewDigest` 绑定规范化后的目标状态、preview 前全图快照、目标态全图快照（含 plan 外节点、回链和诊断）以及相关声明／来源文件字节；仅重排 plan 节点或关系列表不会改变 digest。preview 后声明正文、front matter、图或 plan 再改动都会使旧 digest 失效（`stale_preview`）。
+
+`apply` 必带 preview 给出的 `--preview-digest`，重算后只在状态完全一致、无 error 时写。写入先完成全部暂存与预检，再替换目标；任何写入失败会恢复本次已改文件（含原权限）并返回 `write_failed`，成功后会重新运行核心校验并返回 `applied`、`changedPaths`、plan 中所有节点（含 noop）的反链与影响面。对已满足的同一目标再次 apply 返回成功 no-op（`applied: false`、`alreadySatisfied: true`），不会产生重复声明。helper 不 commit、不 push，也不修改核心 schema 或节点语义。

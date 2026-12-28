@@ -26,16 +26,18 @@ public abstract partial class MoverIntegrationTestBase
 
     }
 
-    protected static ServerScene createServerScene(int id, int schedulingMode)
+    protected static ServerScene createServerScene(int id, int schedulingMode,
+        string sceneType = nameof(ELogicSceneType.None),
+        string name = SERVER_SCENE_SCHEDULING_TEST_SCENE_NAME, int outerPort = 0)
     {
         using JsonDocument document = JsonDocument.Parse(JsonSerializer.Serialize(new
         {
             id,
             Process = ROOT_ZONE,
             Zone = ROOT_ZONE,
-            SceneType = nameof(ELogicSceneType.None),
-            Name = SERVER_SCENE_SCHEDULING_TEST_SCENE_NAME,
-            OuterPort = 0,
+            SceneType = sceneType,
+            Name = name,
+            OuterPort = outerPort,
             RootSchedulingMode = schedulingMode,
             IsTest = true,
         }));
@@ -424,6 +426,9 @@ public abstract partial class MoverIntegrationTestBase
 
         /// <summary>Thread that ran the Destroy callback.</summary>
         public int DestroyThreadId;
+
+        /// <summary>Optional observation invoked on the Root owner while destroying this probe.</summary>
+        public Action? OnDestroy;
     }
 
     /// <summary>Records Root probe initialization.</summary>
@@ -448,6 +453,7 @@ public abstract partial class MoverIntegrationTestBase
         {
             entity.DestroyThreadId = Environment.CurrentManagedThreadId;
             System.Threading.Volatile.Write(ref entity.DestroyCount, entity.DestroyCount + 1);
+            entity.OnDestroy?.Invoke();
         }
     }
 
@@ -487,8 +493,14 @@ public abstract partial class MoverIntegrationTestBase
         /// <summary>Whether the next update mounts a Root initialization gate.</summary>
         public bool MountGateOnUpdate;
 
+        /// <summary>Optional callback invoked on the owner thread during EarlyUpdate.</summary>
+        public Action? OnEarly;
+
         /// <summary>Optional callback invoked on the owner thread during Update, after the probe's failure hooks.</summary>
         public Action? OnUpdate;
+
+        /// <summary>Optional callback invoked on the owner thread during LateUpdate.</summary>
+        public Action? OnLate;
     }
 
     /// <summary>Records early Root updates.</summary>
@@ -500,6 +512,7 @@ public abstract partial class MoverIntegrationTestBase
         {
             entity.EarlyCount++;
             System.Threading.Volatile.Write(ref entity.EarlyThreadId, Environment.CurrentManagedThreadId);
+            entity.OnEarly?.Invoke();
         }
     }
 
@@ -555,6 +568,7 @@ public abstract partial class MoverIntegrationTestBase
         {
             entity.LateCount++;
             System.Threading.Volatile.Write(ref entity.LateThreadId, Environment.CurrentManagedThreadId);
+            entity.OnLate?.Invoke();
         }
     }
 

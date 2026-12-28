@@ -1,6 +1,6 @@
 # Issue tracker: GitHub
 
-Issues and specs for this repository live in GitHub Issues. Use the `gh` CLI for issue operations; infer the repository from `git remote -v`.
+GitHub Issues 承载 issue、任务讨论、状态与验收记录。有长期文档的项目，其需求正文以仓库中的 `PRD.md` 和 `requirements/REQ-*.md` 为权威，Epic issue 正文只保留摘要、范围、状态与文档链接；普通单票 issue 正文仍可直接作为需求权威。Use the `gh` CLI for issue operations; infer the repository from `git remote -v`.
 
 ## 普通 issue 与大任务 ticket
 
@@ -68,7 +68,26 @@ For every outcome, record:
 
 Keep the issue's acceptance criteria as the source of truth. If a criterion is ambiguous, a dependency changes the slice, or a proposed slice would change the agreed scope, resolve that with the user before coding; record agreed scope changes in the issue before relying on them. An unavailable verification environment must be identified up front, with the affected criterion and evidence gap explicit. It may proceed only as an explicitly partial slice; later report that criterion as unverified or blocked, not complete.
 
+**并发／生命周期切片先写「事件时序矩阵」**：本轮若涉及并发、生命周期或所有权、消息／请求准入、取消或退休、回调或异步结果的延迟到达，或同一标识对象的移除与重建，必须在写实现前把一页事件时序矩阵放进 acceptance map；这也就是复盘中的「登记身份 × 时序」矩阵。用 [事件时序矩阵模板](../templates/event-timing-matrix.md) 展开，不另建跟踪文档，不新增验收范围。
+
+先写清身份不变量：每条请求、回调或异步结果绑定的是哪一次登记或实例（registration token、generation 或等价身份）；哪个动作至多生效一次；移除或替换后哪些对象不得再被触碰。然后至少写清四部分：
+
+- **状态 × 事件**：当前身份状态或对象阶段对每个事件／动作的必须结果（接受、拒绝及错误码、状态转换、排队或无操作）。同一标识的创建中、就绪、退休中、已移除、同标识已重建等阶段按其契约覆盖；同一对象上的前序动作未结算也算一个时序状态。
+- **竞态、迟到与重复到达**：可能交错的事件或结果对、线性化点或仲裁规则、谁至多生效一次、旧结果是否会触碰替代对象。
+- **时间与取消**：停止／取消／超时从何时生效、排空上限及超时后的终态或退出码、迟到回调／重试／租约的处理。
+- **未覆盖与假设**：没有验证的组合及原因、规格中的约定、仍需确认的规则。
+
+只列该契约下可能发生的组合，不穷举无关状态。每个适用的格子或事件对都必须写预期结果和验证定位（或“不适用”理由）；验证应能控制到达顺序或调用时机，只在固定延时后观察一次不足以证明交错时序。结果随实现填回原 acceptance map，供 [Spec 审查](workflows/Bliss.WorktreeCodeReviewWorkflow.md#并发与生命周期切片的-spec-审查) 核对，不另建状态源。
+
 A reviewer checklist derived from this gate (for issue/DoR or implementation-plan review) is in [Bliss.IssueDoRReview.md](workflows/Bliss.IssueDoRReview.md); it adds no acceptance criteria.
+
+## 文档与流程变更的影响面
+
+改动需求、设计／实现文档、模板、提示词／生成器或流程规则时，方案／变更清单或开工前 acceptance map 必须记录实际检查：
+
+- 运行 `python3 Tools/DocumentGraph/document_graph.py validate --root . --json`，引用退出码和摘要；有错误时按诊断修正。
+- 对变更涉及的节点或文件运行 `python3 Tools/DocumentGraph/document_graph.py impact --node <ID> --json` 或 `python3 Tools/DocumentGraph/document_graph.py impact --path <repo-relative-path> --json`，列出搜索的节点／路径、受影响节点与 `why` 路径。路径未登记时保留 `unregistered_path` warning，并说明它不在显式图中。
+- 写清实际搜索了什么与结论，不能只写“检查过了”。DocumentGraph 只校验显式声明的引用，不替代正文语义评审；没有 `graph` 声明的普通文档仍按原流程人工评审。
 
 ## Task budget and checkpoints
 
@@ -107,13 +126,14 @@ When the executing environment provides the `spend-guard` skill (for example a C
 
 ## Completion gate
 
-Apply this gate before an issue-related handoff, commit approval request, or completion claim:
+Apply this gate before an issue-related handoff, commit approval request, completion claim, or closure:
 
 1. Re-read the current issue acceptance criteria, required dependencies, and any explicitly agreed scope changes. If a criterion is ambiguous, obtain clarification before treating it as satisfied.
 2. Update the pre-work acceptance map as the delivery checklist, accounting for every criterion and its planned coverage. For each item, cite the implementation location and actual verification evidence, including the command or test, result, and platform where applicable; retain explicit remaining work for items not included or blocked.
 3. Use one status per item: **verified** (implemented and required verification passed), **implemented, unverified**, **not implemented**, or **blocked** (state the blocker). A code inspection may be evidence for a structural requirement; it does not prove runtime behavior. Required negative, concurrency, timeout, failure, and platform cases need their own applicable evidence.
 4. Check the final patch against the required review findings and verification results. Resolve findings that contradict acceptance criteria, or record them as remaining gaps. Evidence must apply to the delivered code; after a relevant change, repeat the affected verification and review.
-5. Claim the issue complete only when every current criterion is verified and no acceptance-blocking finding remains. Otherwise report **partial delivery** and list the remaining work, blockers, and required verification.
+5. When presenting or claiming completion, sync the original issue body's `## Acceptance criteria` list to the gate result: change only the checkboxes — `- [x]` for **verified**, `- [ ]` for every other status — and do not rewrite or remove criterion text. Leave unverified criteria unchecked and list their gaps. Before a complete closure, run `bash scripts/check-acceptance-checkboxes.sh <issue>`; it must exit 0 and report every criterion checked. The checkbox state mirrors the gate evidence; it never replaces it and does not prove verification by itself.
+6. Claim the issue complete only when every current criterion is verified and no acceptance-blocking finding remains. Otherwise report **partial delivery** and list the remaining work, blockers, and required verification.
 
 `suggestion` findings and purely defensive hardening without a triggerable failure path are not acceptance-blocking. Only behavior, correctness, spec, or delivery-blocking defects that contradict acceptance criteria block completion. A risk the user explicitly accepts and records is not open.
 
@@ -129,7 +149,7 @@ Build success, an unrelated green suite, a running process, or historical test r
 
 After creating a partial-delivery commit, record it on the corresponding issue with `gh issue comment <issue> --body ...`. Include the full commit SHA, commit subject, delivered scope and verification, and the remaining acceptance criteria or blockers. Confirm the comment was created before reporting the partial delivery; if the issue comment fails, report that failure explicitly and do not claim the issue has been updated. Repeat this for every partial-delivery commit. Keep the issue open unless closure is explicitly requested.
 
-Completion and closure are separate decisions. Even when the gate passes, close the issue only when explicitly requested, using the existing issue-comment convention above. An explicit request to cancel or close incomplete work must be recorded as such, not described as verified completion.
+Completion and closure are separate decisions. Even when the gate passes, close the issue only when explicitly requested, using the existing issue-comment convention above. Before an explicitly authorized complete closure, sync the checkboxes as required by step 5 and include the helper result in the final comment; do not close while a verified criterion still shows `- [ ]`. An explicit request to cancel or close incomplete work must be recorded as such, not described as verified completion; keep its unverified criteria unchecked.
 
 评审后的后续提示（包括提交批准后的下一步）按 [review-followup 模板](../templates/review-followup.md) 写：逐项列出「本次授权」的动作，没列出的不授权；用户只说“批准提交”时只授权 commit。
 

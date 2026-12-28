@@ -137,6 +137,13 @@ namespace Bliss
             return true;
         }
 
+        /// <summary>The main-thread scheduler owns no joinable worker Roots; RootManager reports those roots itself.</summary>
+        /// <returns>An empty array; live MainThread roots are included from RootManager's live-root snapshot.</returns>
+        public int[] GetLiveOwnerRootIds()
+        {
+            return Array.Empty<int>();
+        }
+
         public void AddRoot(int rootId)
         {
             lock (_addQueue)
@@ -168,7 +175,7 @@ namespace Bliss
             {
                 return _workers.TryGetValue(rootId, out MainThreadRootWorker worker)
                     ? worker
-                    : throw new InvalidOperationException($"Dedicated Root {rootId} has no worker.");
+                    : throw new InvalidOperationException($"Main-thread Root {rootId} has no worker.");
             }
         }
         
@@ -229,26 +236,29 @@ namespace Bliss
                 {
                     return;
                 }
-            
-                if(phase == ERootUpdatePhase.EarlyUpdate)
+
+                using (TimeInfo.Instance.UseFrameSnapshot(snapshot.FrameTime, snapshot.RealTimeSecondSinceStartup, snapshot.ServerFrameTime))
                 {
-                    _root.RootContext.Drain();
-                }
-                
-                switch (phase)
-                {
-                    case ERootUpdatePhase.EarlyUpdate:
+                    if (phase == ERootUpdatePhase.EarlyUpdate)
+                    {
                         _root.PublishFrameSnapshot(snapshot);
-                        _root.EarlyUpdate();
-                        break;
-                    case ERootUpdatePhase.Update:
-                        _root.Update();
-                        break;
-                    case ERootUpdatePhase.LateUpdate:
-                        _root.LateUpdate();
-                        break;
-                    default:
-                        throw new ArgumentOutOfRangeException(nameof(phase), phase, "Unknown Root update phase.");
+                        _root.RootContext.Drain();
+                    }
+
+                    switch (phase)
+                    {
+                        case ERootUpdatePhase.EarlyUpdate:
+                            _root.EarlyUpdate();
+                            break;
+                        case ERootUpdatePhase.Update:
+                            _root.Update();
+                            break;
+                        case ERootUpdatePhase.LateUpdate:
+                            _root.LateUpdate();
+                            break;
+                        default:
+                            throw new ArgumentOutOfRangeException(nameof(phase), phase, "Unknown Root update phase.");
+                    }
                 }
             }
             finally

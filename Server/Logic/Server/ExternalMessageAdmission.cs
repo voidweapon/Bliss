@@ -14,6 +14,22 @@ public static class ExternalMessageAdmission
     {
         if (RootManager.Instance?.IsStopping == true)
         {
+            if (message is IResponse)
+            {
+                // A response completes work accepted before the close boundary; it starts no new work.
+                return false;
+            }
+            if (message is IRequest stoppingRequest && message is not ILocationMessage)
+            {
+                using MessageObject rejection = (MessageObject)MessageOpcodeManager.Instance.CreateResponseBy(
+                    stoppingRequest.GetType(), stoppingRequest.RpcId, ErrorCode.ERR_TASK_ABORTED);
+                session.Send(rejection);
+            }
+            else if (message is MessageObject messageObject)
+            {
+                ProcessMessageManager.RecordDiscardedOneWayMessage(
+                    session.Root().RootAddress, messageObject, "stopping-ingress");
+            }
             return true;
         }
 

@@ -12,12 +12,23 @@ namespace Bliss
     {
         public override void Handle(Invoke_OnReceiveMessage args)
         {
-            if (RootManager.Instance?.IsStopping == true)
+            Session session = args.Session;
+            if (RootManager.Instance?.IsStopping == true && args.Message is not IResponse)
             {
+                if (args.Message is IRequest stoppingRequest && args.Message is not ILocationMessage)
+                {
+                    using MessageObject rejection = (MessageObject)MessageOpcodeManager.Instance.CreateResponseBy(
+                        stoppingRequest.GetType(), stoppingRequest.RpcId, ErrorCode.ERR_TASK_ABORTED);
+                    session.Send(args.TargetAddress, rejection);
+                }
+                else if (args.Message is MessageObject messageObject)
+                {
+                    ProcessMessageManager.RecordDiscardedOneWayMessage(
+                        args.TargetAddress.RootAddress, messageObject, "stopping-ingress");
+                }
                 return;
             }
 
-            Session session = args.Session;
             ActorAddress  actorAddress = args.TargetAddress;
             
             int fromProcess = actorAddress.Process;

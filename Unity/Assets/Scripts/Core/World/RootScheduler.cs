@@ -70,6 +70,8 @@ namespace Bliss
         bool Join(int rootId, int timeoutMilliseconds);
         void StopAll();
         bool JoinAll(int timeoutMilliseconds);
+        /// <summary>Returns the Root ids of owners the scheduler still holds, for timeout diagnostics.</summary>
+        int[] GetLiveOwnerRootIds();
         void AddRoot(int rootId);
         void Start(int rootId, SendOrPostCallback initialize, object state);
         void Retire(int rootId);

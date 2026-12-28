@@ -137,3 +137,11 @@ Environment: macOS Darwin 25.6.0, Apple M1 Pro (10 processors), .NET SDK 8.0.413
 | CreateAndDispose, 1000 characters | 28,070,806 ns (22,028,244–34,113,368) | 27,609,231 ns (21,215,480–34,002,982) | -1.64% |
 
 Every 99.9% confidence interval overlaps between the two runs. The setup-boundary refactor shows no measurable timing change; the lower candidate means are inside the observed noise and must not be reported as an improvement. This comparison covers `CharacterSchedulingBenchmark` only; the other benchmarks were reviewed for code movement and were not formally compared.
+
+## RootSchedulingMode benchmark for #169
+
+`RootSchedulingModeBenchmark.CompleteFrame` compares `MainThread` and `DedicatedThread` over the same completed-frame workload: 1, 10, or 100 top-level Roots, each with one child Root and two active GameplayWorlds. Both modes use `RootManager.Create(..., useInitializationGate:true)`. The benchmark performs World Early/Update/Late and waits until every participant's update count advances; setup and cleanup (including the root initializer callback that adds the child and worlds on the owner) are outside the measured method.
+
+The final Formal run ID, environment, descriptive means and evidence paths are recorded in the #169 completion-gate issue comment and the run's `manifest.json` under `BlissBenchMark/artifacts/<run-id>/` (raw JSON alongside). Configuration: BDN 0.15.2, .NET 8.0.19, macOS 26.6.2 arm64 / Apple M1 Pro, 3 launches, 5 warmups, 10 iterations, MemoryDiagnoser. The runner validates commit/worktree fingerprint and host environment, requires both modes for all three counts, and rejects incomplete or malformed manifests as invalid reports (not N/A).
+
+The Dedicated values include dispatch/poll/completion wait for a frame and are not a throughput improvement claim. This is descriptive evidence only: no threshold, automatic scheduling switch, or cross-machine claim. See `docs/plans/Bliss.ServerTestEnvironmentPlan.md` #169 S3 for the method and limits.

@@ -134,6 +134,16 @@ namespace Bliss
             }
         }
 
+        /// <summary>Returns the Root ids of Dedicated owners the scheduler still holds.</summary>
+        /// <returns>A snapshot of live worker Root ids; callers must not mutate the array as state.</returns>
+        public int[] GetLiveOwnerRootIds()
+        {
+            lock (_workers)
+            {
+                return new List<int>(_workers.Keys).ToArray();
+            }
+        }
+
         public bool JoinAll(int timeoutMilliseconds)
         {
             Stopwatch stopwatch = Stopwatch.StartNew();
@@ -220,6 +230,8 @@ namespace Bliss
         private readonly RootOwnerMailbox _ownerMailbox = new RootOwnerMailbox(0);
         // Test seam: optional gate invoked on a Dedicated owner thread before its first mailbox pump.
         private static Action _ownerThreadStartHook;
+        // Test seam: optional replacement for Thread.Start used to inject a deterministic start failure.
+        private static Action<Thread> _ownerThreadStartOverride;
         private readonly ConcurrentQueue<ETCancellationToken> _initializationCancellations =
             new ConcurrentQueue<ETCancellationToken>();
         private RootFrameSnapshot _pendingFrame;
@@ -250,12 +262,24 @@ namespace Bliss
         public void Start(SendOrPostCallback initialize, object state)
         {
             _root.RootContext.Post(initialize, state);
-            _thread.Start();
+            startOwnerThread();
         }
 
         internal void startRootCreation(RootCreationRequestMessage request)
         {
             _ownerMailbox.TryPost(request);
+            startOwnerThread();
+        }
+
+        private void startOwnerThread()
+        {
+            Action<Thread> startOverride = _ownerThreadStartOverride;
+            if (startOverride != null)
+            {
+                startOverride(_thread);
+                return;
+            }
+
             _thread.Start();
         }
 
@@ -299,7 +323,15 @@ namespace Bliss
 
         public bool Join(int timeoutMilliseconds)
         {
-            return _thread.Join(timeoutMilliseconds);
+            try
+            {
+                return _thread.Join(timeoutMilliseconds);
+            }
+            catch (ThreadStateException)
+            {
+                // A thread that never started owns no running work and is already joined.
+                return true;
+            }
         }
 
         private void run()
@@ -334,14 +366,16 @@ namespace Bliss
                         continue;
                     }
                     
-                    _root.RootContext.Drain();
-
                     try
                     {
-                        root.PublishFrameSnapshot(snapshot);
-                        root.EarlyUpdate();
-                        root.Update();
-                        root.LateUpdate();
+                        using (TimeInfo.Instance.UseFrameSnapshot(snapshot.FrameTime, snapshot.RealTimeSecondSinceStartup, snapshot.ServerFrameTime))
+                        {
+                            root.PublishFrameSnapshot(snapshot);
+                            _root.RootContext.Drain();
+                            root.EarlyUpdate();
+                            root.Update();
+                            root.LateUpdate();
+                        }
                     }
                     catch (Exception exception)
                     {

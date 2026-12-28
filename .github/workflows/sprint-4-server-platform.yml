@@ -1,0 +1,281 @@
+name: Sprint 4 Server Platform
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Server platform to validate
+        required: true
+        default: windows
+        type: choice
+        options:
+          - windows
+          - ubuntu
+  push:
+    branches:
+      - test/48-windows-dedicated-root
+      - test/98-windows-server-e2e
+      - test/181-ubuntu-dedicated-root
+      - test/99-ubuntu-server-e2e
+
+permissions:
+  contents: read
+
+jobs:
+  windows-server:
+    name: Windows Server platform evidence (#48)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/test/48-windows-dedicated-root'
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Set up .NET SDK (install 8.0.x)
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Run Sprint 4 runner self-tests
+        shell: pwsh
+        run: python -m unittest discover -s SpintTest/server-platform/Sprint-4 -p "test_*.py"
+
+      - name: Run Server E2E runner self-tests
+        shell: pwsh
+        run: python -m unittest discover -s Bliss.UnitTest/Bliss.ServerE2ETest -p "test_*.py"
+
+      - name: Run Sprint 4 Windows Server evidence
+        shell: pwsh
+        env:
+          SPRINT4_PLATFORM: ${{ inputs.platform || 'windows' }}
+        run: python SpintTest/server-platform/Sprint-4/run.py --platform $env:SPRINT4_PLATFORM --configuration Debug
+
+      - name: Append evidence summary
+        if: always()
+        shell: pwsh
+        run: |
+          $summaries = @(Get-ChildItem -Path 'LocalArtifacts/server-platform-sprint4' -Filter 'summary.md' -Recurse -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)
+          if ($summaries.Count -gt 0) {
+            Get-Content -Path $summaries[0].FullName -Raw | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8
+          }
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sprint4-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          path: LocalArtifacts/server-platform-sprint4/**
+          if-no-files-found: error
+          retention-days: 90
+
+  windows-server-e2e:
+    name: Windows Server E2E evidence (#98)
+    if: (github.event_name == 'workflow_dispatch' && inputs.platform == 'windows') || (github.event_name == 'push' && github.ref == 'refs/heads/test/98-windows-server-e2e')
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Set up .NET SDK (install 8.0.x)
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Run Sprint 4 runner self-tests
+        shell: pwsh
+        run: |
+          $log = 'LocalArtifacts/server-platform-sprint4/self-tests/sprint4-runner.log'
+          New-Item -ItemType Directory -Force -Path (Split-Path $log) | Out-Null
+          python -m unittest discover -s SpintTest/server-platform/Sprint-4 -p "test_*.py" > $log 2>&1
+          $code = $LASTEXITCODE
+          Get-Content $log
+          if ($code -ne 0) { exit $code }
+
+      - name: Run Server E2E runner self-tests
+        shell: pwsh
+        run: |
+          $log = 'LocalArtifacts/server-platform-sprint4/self-tests/server-e2e-runner.log'
+          New-Item -ItemType Directory -Force -Path (Split-Path $log) | Out-Null
+          python -m unittest discover -s Bliss.UnitTest/Bliss.ServerE2ETest -p "test_*.py" > $log 2>&1
+          $code = $LASTEXITCODE
+          Get-Content $log
+          if ($code -ne 0) { exit $code }
+
+      - name: Run Windows Server E2E
+        shell: pwsh
+        run: python SpintTest/server-platform/Sprint-4/server_e2e.py --configuration Debug
+
+      - name: Append evidence summary
+        if: always()
+        shell: pwsh
+        run: |
+          $summaries = @(Get-ChildItem -Path 'LocalArtifacts/server-platform-sprint4' -Filter 'summary.md' -Recurse -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)
+          if ($summaries.Count -gt 0) {
+            Get-Content -Path $summaries[0].FullName -Raw | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8
+          }
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sprint4-windows-e2e-${{ github.run_id }}-${{ github.run_attempt }}
+          path: LocalArtifacts/server-platform-sprint4/**
+          if-no-files-found: error
+          retention-days: 90
+
+  ubuntu-server:
+    name: Ubuntu Server platform evidence (#181)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/test/181-ubuntu-dedicated-root'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Set up .NET SDK (install 8.0.x)
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Ensure lsof
+        shell: bash
+        run: |
+          if ! command -v lsof >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y lsof
+          fi
+
+      - name: Run Sprint 4 runner self-tests
+        shell: bash
+        run: |
+          log='LocalArtifacts/server-platform-sprint4/self-tests/sprint4-runner.log'
+          mkdir -p "$(dirname "$log")"
+          set +e
+          python -m unittest discover -s SpintTest/server-platform/Sprint-4 -p "test_*.py" > "$log" 2>&1
+          code=$?
+          cat "$log"
+          exit "$code"
+
+      - name: Run Server E2E runner self-tests
+        shell: bash
+        run: |
+          log='LocalArtifacts/server-platform-sprint4/self-tests/server-e2e-runner.log'
+          mkdir -p "$(dirname "$log")"
+          set +e
+          python -m unittest discover -s Bliss.UnitTest/Bliss.ServerE2ETest -p "test_*.py" > "$log" 2>&1
+          code=$?
+          cat "$log"
+          exit "$code"
+
+      - name: Run Sprint 4 Ubuntu Server evidence
+        shell: bash
+        run: python SpintTest/server-platform/Sprint-4/run.py --platform ubuntu --configuration Debug
+
+      - name: Append evidence summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -d LocalArtifacts/server-platform-sprint4 ]; then
+            summary=$(find LocalArtifacts/server-platform-sprint4 -name summary.md -type f -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -n 1 | cut -d' ' -f2-)
+            if [ -n "$summary" ]; then
+              cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sprint4-ubuntu-${{ github.run_id }}-${{ github.run_attempt }}
+          path: LocalArtifacts/server-platform-sprint4/**
+          if-no-files-found: error
+          retention-days: 90
+
+  ubuntu-server-e2e:
+    name: Ubuntu Server E2E evidence (#99)
+    if: (github.event_name == 'workflow_dispatch' && inputs.platform == 'ubuntu') || (github.event_name == 'push' && github.ref == 'refs/heads/test/99-ubuntu-server-e2e')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Set up .NET SDK (install 8.0.x)
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Ensure lsof
+        shell: bash
+        run: |
+          if ! command -v lsof >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y lsof
+          fi
+
+      - name: Run Sprint 4 runner self-tests
+        shell: bash
+        run: |
+          log='LocalArtifacts/server-platform-sprint4/self-tests/sprint4-runner.log'
+          mkdir -p "$(dirname "$log")"
+          set +e
+          python -m unittest discover -s SpintTest/server-platform/Sprint-4 -p "test_*.py" > "$log" 2>&1
+          code=$?
+          cat "$log"
+          exit "$code"
+
+      - name: Run Server E2E runner self-tests
+        shell: bash
+        run: |
+          log='LocalArtifacts/server-platform-sprint4/self-tests/server-e2e-runner.log'
+          mkdir -p "$(dirname "$log")"
+          set +e
+          python -m unittest discover -s Bliss.UnitTest/Bliss.ServerE2ETest -p "test_*.py" > "$log" 2>&1
+          code=$?
+          cat "$log"
+          exit "$code"
+
+      - name: Run Ubuntu Server E2E
+        shell: bash
+        run: python SpintTest/server-platform/Sprint-4/server_e2e.py --platform ubuntu --configuration Debug
+
+      - name: Append evidence summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -d LocalArtifacts/server-platform-sprint4 ]; then
+            summary=$(find LocalArtifacts/server-platform-sprint4 -name summary.md -type f -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -n 1 | cut -d' ' -f2-)
+            if [ -n "$summary" ]; then
+              cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sprint4-ubuntu-e2e-${{ github.run_id }}-${{ github.run_attempt }}
+          path: LocalArtifacts/server-platform-sprint4/**
+          if-no-files-found: error
+          retention-days: 90

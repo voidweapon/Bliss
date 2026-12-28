@@ -51,6 +51,9 @@ namespace Bliss
         private Action<Exception> _fatalFailureHandler;
         private Action _fatalCleanupHandler;
         private Exception _fatalException;
+        private RootShutdownResult _shutdownResult;
+        private readonly List<Action> _sharedDependencyReleaseCallbacks = new List<Action>();
+        private readonly HashSet<long> _claimedLifecycleRequests = new HashSet<long>();
         private readonly object _fatalStateLock = new object();
         private int _isStopping;
         private int _fatalCancellationRequested;
@@ -162,6 +165,27 @@ namespace Bliss
             _fatalCleanupHandler = fatalCleanupHandler;
         }
 
+        /// <summary>Registers a callback that releases a shared dependency after every Root owner has exited.</summary>
+        /// <param name="release">The callback that releases the dependency; called at most once on a successful shutdown.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="release"/> is null.</exception>
+        /// <exception cref="InvalidOperationException">Shutdown has already begun.</exception>
+        public void RegisterSharedDependencyRelease(Action release)
+        {
+            if (release == null)
+            {
+                throw new ArgumentNullException(nameof(release));
+            }
+            lock (_fatalStateLock)
+            {
+                if (IsStopping)
+                {
+                    throw new InvalidOperationException(
+                        "Shared dependency releases must be registered before Root shutdown begins.");
+                }
+                _sharedDependencyReleaseCallbacks.Add(release);
+            }
+        }
+
         /// <summary>Requests irreversible fatal stopping while preserving the first failure.</summary>
         /// <param name="exception">The fatal cause.</param>
         /// <exception cref="ArgumentNullException"><paramref name="exception"/> is null.</exception>
@@ -173,6 +197,11 @@ namespace Bliss
             }
             lock (_fatalStateLock)
             {
+                if (_shutdownResult != null && _shutdownResult.Succeeded)
+                {
+                    Log.Error($"Late fatal report after successful Root shutdown: {exception}");
+                    return;
+                }
                 if (FatalException != null)
                 {
                     return;
@@ -184,6 +213,329 @@ namespace Bliss
             }
 
             _fatalFailureHandler?.Invoke(exception);
+        }
+
+        /// <summary>Stops all Roots on the manager owner against one shared five-second deadline.</summary>
+        /// <returns>The terminal shutdown result; the same result is returned by repeated calls.</returns>
+        /// <exception cref="InvalidOperationException">Called from another thread.</exception>
+        public RootShutdownResult Shutdown()
+        {
+            AssertOwnerThread();
+            lock (_fatalStateLock)
+            {
+                if (_shutdownResult != null)
+                {
+                    return _shutdownResult;
+                }
+                if (FatalException != null)
+                {
+                    _shutdownResult = RootShutdownResult.failed(FatalException);
+                    return _shutdownResult;
+                }
+
+                Volatile.Write(ref _isStopping, 1);
+                ProcessMessageManager.Instance?.StopAcceptingMessages();
+            }
+
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            try
+            {
+                // Keep pumping the manager owner so already claimed lifecycle work can settle.
+                while (true)
+                {
+                    pumpShutdownOwner();
+                    if (FatalException != null)
+                    {
+                        return failShutdown(FatalException);
+                    }
+                    if (stopwatch.ElapsedMilliseconds >= FATAL_CLEANUP_DEADLINE_MILLISECONDS)
+                    {
+                        return failShutdownTimeout();
+                    }
+                    if (!hasInFlightLifecycleWork())
+                    {
+                        break;
+                    }
+                    Thread.Sleep(1);
+                }
+
+                List<IRootScheduler> schedulers;
+                lock (_schedulingLock)
+                {
+                    schedulers = new List<IRootScheduler>(_rootSchedulers.Values);
+                }
+                foreach (IRootScheduler scheduler in schedulers)
+                {
+                    scheduler.StopAll();
+                }
+
+                // Join is polled at zero timeout; no blocking JoinAll may stall the manager mailbox.
+                while (true)
+                {
+                    pumpShutdownOwner();
+                    if (FatalException != null)
+                    {
+                        return failShutdown(FatalException);
+                    }
+
+                    bool allJoined = true;
+                    foreach (IRootScheduler scheduler in schedulers)
+                    {
+                        if (!scheduler.JoinAll(0))
+                        {
+                            allJoined = false;
+                        }
+                    }
+                    if (stopwatch.ElapsedMilliseconds >= FATAL_CLEANUP_DEADLINE_MILLISECONDS)
+                    {
+                        return failShutdownTimeout();
+                    }
+                    if (allJoined)
+                    {
+                        break;
+                    }
+                    Thread.Sleep(1);
+                }
+
+                pumpShutdownOwner();
+                if (FatalException != null)
+                {
+                    return failShutdown(FatalException);
+                }
+
+                List<Exception> cleanupFailures = new List<Exception>();
+                foreach (Root root in getRootsSnapshot())
+                {
+                    if (root.IsDisposed)
+                    {
+                        continue;
+                    }
+                    if (root.SchedulingMode == ERootSchedulingMode.DedicatedThread)
+                    {
+                        cleanupFailures.Add(new InvalidOperationException(
+                            $"{describeRoot(root)} was not disposed on its owner before shutdown join completed."));
+                        continue;
+                    }
+
+                    try
+                    {
+                        root.Dispose();
+                    }
+                    catch (Exception cleanupException)
+                    {
+                        cleanupFailures.Add(cleanupException);
+                    }
+                }
+
+                if (FatalException != null)
+                {
+                    return failShutdown(combineShutdownFailures(FatalException, cleanupFailures));
+                }
+
+                try
+                {
+                    lock (_children)
+                    {
+                        _children.Clear();
+                        _retiredRootIds.Clear();
+                    }
+                    _updateQueue.Clear();
+                    lock (_addQueue)
+                    {
+                        _addQueue.Clear();
+                    }
+                }
+                catch (Exception cleanupException)
+                {
+                    cleanupFailures.Add(cleanupException);
+                }
+
+                Exception sharedDependencyFailure = releaseSharedDependencies();
+                if (sharedDependencyFailure != null)
+                {
+                    cleanupFailures.Add(sharedDependencyFailure);
+                }
+
+                lock (_fatalStateLock)
+                {
+                    if (_shutdownResult != null)
+                    {
+                        return _shutdownResult;
+                    }
+                    if (FatalException != null)
+                    {
+                        _shutdownResult = RootShutdownResult.failed(
+                            combineShutdownFailures(FatalException, cleanupFailures));
+                    }
+                    else if (cleanupFailures.Count != 0)
+                    {
+                        _shutdownResult = RootShutdownResult.failed(new AggregateException(
+                            "One or more Root shutdown cleanup steps failed.", cleanupFailures));
+                    }
+                    else
+                    {
+                        _managerMailbox.close(new TaskAbortedException("The RootManager has shut down."));
+                        _shutdownResult = RootShutdownResult.success();
+                    }
+                    return _shutdownResult;
+                }
+            }
+            catch (Exception exception)
+            {
+                lock (_fatalStateLock)
+                {
+                    if (_shutdownResult != null)
+                    {
+                        return _shutdownResult;
+                    }
+                    List<Exception> extraFailures = new List<Exception> { exception };
+                    _shutdownResult = FatalException != null
+                        ? RootShutdownResult.failed(combineShutdownFailures(FatalException, extraFailures))
+                        : RootShutdownResult.failed(exception);
+                    return _shutdownResult;
+                }
+            }
+        }
+
+        private void pumpShutdownOwner()
+        {
+            _synchronizationContext.Drain();
+            pumpManagerMailbox();
+            if (FatalException != null)
+            {
+                return;
+            }
+
+            // In-progress Timer/RPC work needs a frame tick, not only a context drain. Continue
+            // owner updates until StopAll so already admitted work can finish within the deadline.
+            TimeInfo.Instance.Update();
+            _currentFrameSnapshot = createFrameSnapshot();
+            UpdateTiming(ERootUpdatePhase.EarlyUpdate);
+            UpdateTiming(ERootUpdatePhase.Update);
+            UpdateTiming(ERootUpdatePhase.LateUpdate);
+        }
+
+        private bool hasInFlightLifecycleWork()
+        {
+            return _claimedLifecycleRequests.Count != 0
+                || _pendingRootCreations.Count != 0
+                || _removalRequests.Count != 0;
+        }
+
+        private RootShutdownResult failShutdown(Exception failure)
+        {
+            lock (_fatalStateLock)
+            {
+                if (_shutdownResult != null)
+                {
+                    return _shutdownResult;
+                }
+                _shutdownResult = RootShutdownResult.failed(failure);
+                return _shutdownResult;
+            }
+        }
+
+        private RootShutdownResult failShutdownTimeout()
+        {
+            RootShutdownLiveOwner[] liveOwners = getLiveShutdownOwners();
+            foreach (RootShutdownLiveOwner owner in liveOwners)
+            {
+                Log.Error($"Root shutdown timeout left a live owner: {owner.Description}, thread {owner.OwnerThreadId}.");
+            }
+
+            TimeoutException timeout = new TimeoutException(
+                $"Root shutdown did not complete within {FATAL_CLEANUP_DEADLINE_MILLISECONDS} ms; " +
+                $"{liveOwners.Length} owner(s) still live.");
+            lock (_fatalStateLock)
+            {
+                if (_shutdownResult != null)
+                {
+                    return _shutdownResult;
+                }
+                if (FatalException != null)
+                {
+                    _shutdownResult = RootShutdownResult.failed(
+                        combineShutdownFailures(FatalException, new[] { timeout }), true, liveOwners);
+                }
+                else
+                {
+                    _shutdownResult = RootShutdownResult.failed(timeout, true, liveOwners);
+                }
+                return _shutdownResult;
+            }
+        }
+
+        private RootShutdownLiveOwner[] getLiveShutdownOwners()
+        {
+            Dictionary<int, RootShutdownLiveOwner> liveOwners = new Dictionary<int, RootShutdownLiveOwner>();
+            foreach (Root root in getRootsSnapshot())
+            {
+                if (root.IsDisposed)
+                {
+                    continue;
+                }
+                liveOwners[root.Id] = new RootShutdownLiveOwner(root.Id, root.OwnerThreadId, describeRoot(root));
+            }
+
+            lock (_schedulingLock)
+            {
+                foreach (IRootScheduler scheduler in _rootSchedulers.Values)
+                {
+                    foreach (int rootId in scheduler.GetLiveOwnerRootIds())
+                    {
+                        if (liveOwners.ContainsKey(rootId))
+                        {
+                            continue;
+                        }
+                        Root root = Get(rootId);
+                        liveOwners[rootId] = new RootShutdownLiveOwner(rootId, root?.OwnerThreadId ?? 0,
+                            root == null ? $"Root {rootId}" : describeRoot(root));
+                    }
+                }
+            }
+            return new List<RootShutdownLiveOwner>(liveOwners.Values).ToArray();
+        }
+
+        private static Exception combineShutdownFailures(Exception primary, IList<Exception> additionalFailures)
+        {
+            if (additionalFailures == null || additionalFailures.Count == 0)
+            {
+                return primary;
+            }
+            List<Exception> failures = new List<Exception> { primary };
+            failures.AddRange(additionalFailures);
+            return new AggregateException("Root shutdown encountered multiple failures.", failures);
+        }
+
+        private Exception releaseSharedDependencies()
+        {
+            Action[] callbacks;
+            lock (_fatalStateLock)
+            {
+                callbacks = _sharedDependencyReleaseCallbacks.ToArray();
+                _sharedDependencyReleaseCallbacks.Clear();
+            }
+
+            List<Exception> failures = null;
+            foreach (Action callback in callbacks)
+            {
+                try
+                {
+                    callback();
+                }
+                catch (Exception exception)
+                {
+                    failures ??= new List<Exception>();
+                    failures.Add(exception);
+                }
+            }
+            if (failures == null)
+            {
+                return null;
+            }
+            return failures.Count == 1
+                ? failures[0]
+                : new AggregateException("One or more shared dependency releases failed.", failures);
         }
 
         protected  override void Destroy()
@@ -346,7 +698,7 @@ namespace Bliss
 
         private bool completeFatalCleanupIfStopping()
         {
-            if (!IsStopping)
+            if (!IsStopping || FatalException == null)
             {
                 return false;
             }
@@ -373,6 +725,7 @@ namespace Bliss
             AssertOwnerThread();
             IRootScheduler rootScheduler = getRootScheduler(schedulingMode);
             assertDedicatedRootIsGated(schedulingMode, useInitializationGate);
+            throwIfStoppingForCreation();
             int id = Interlocked.Increment(ref idGenerator);
             return await CreateRoot(id, zone, sceneType, name, rootScheduler, useInitializationGate);
         }
@@ -396,6 +749,7 @@ namespace Bliss
             AssertOwnerThread();
             IRootScheduler rootScheduler = getRootScheduler(schedulingMode);
             assertDedicatedRootIsGated(schedulingMode, useInitializationGate);
+            throwIfStoppingForCreation();
             return await CreateRoot(id, zone, sceneType, name, rootScheduler, useInitializationGate);
         }
 
@@ -475,7 +829,7 @@ namespace Bliss
             assertDedicatedRootIsGated(schedulingMode, useInitializationGate);
             if (IsStopping)
             {
-                return faultedCreateTask(new TaskAbortedException("Root creation was rejected because the Server is stopping."));
+                return faultedCreateTask(createStoppingException());
             }
 
             long requestId = Interlocked.Increment(ref _nextLifecycleRequestId);
@@ -515,6 +869,19 @@ namespace Bliss
             }
         }
 
+        private void throwIfStoppingForCreation()
+        {
+            if (IsStopping)
+            {
+                throw createStoppingException();
+            }
+        }
+
+        private static TaskAbortedException createStoppingException()
+        {
+            return new TaskAbortedException("Root creation was rejected because the Server is stopping.");
+        }
+
         private IRootScheduler getRootScheduler(ERootSchedulingMode schedulingMode)
         {
             lock (_schedulingLock)
@@ -536,47 +903,61 @@ namespace Bliss
         private async ETTask<int> CreateRoot(int id, int zone, ELogicSceneType sceneType, string name,
             IRootScheduler rootScheduler, bool useInitializationGate)
         {
+            throwIfStoppingForCreation();
             var root = new Root(id, zone, sceneType, name);
             Log.Info($"======================== Start root[{root.Scene.Name}] with ID {id} ==========================");
 
-            
-            lock (_children)
-            {
-                if (_retiredRootIds.Contains(id) || !_children.TryAdd(id, root))
-                {
-                    throw new InvalidOperationException($"Root {id} is already registered, initializing, or retiring.");
-                }
-                _rootRegistrationTokens[id] = Interlocked.Increment(ref _nextRootRegistrationToken);
-            }
-            
-            rootScheduler.AddRoot(id);
-            
             RootInitializationOperation initialization = null;
-            if (useInitializationGate)
-            {
-                initialization = new RootInitializationOperation(this, root);
-                lock (_activeInitializations)
-                {
-                    _activeInitializations.Add(root, initialization);
-                }
-            }
-            
             long requestId = ++_nextRootCreationRequestId;
             ETTask completion = ETTask.Create();
-            _pendingRootCreations.Add(requestId, completion);
-            RootCreationRequestMessage creation = new RootCreationRequestMessage(root, sceneType,
-                initialization?.CancellationToken, useInitializationGate, requestId, _managerMailbox);
+            bool admitted = false;
+            bool creatingRootAdded = false;
+            bool fatalClassificationStarted = false;
             try
             {
-                _creatingRoots.Add(id);
-                LogThreadInfo($"Step1:  Creating root[{root.Scene.Name}] with ID {id}");
-                if (rootScheduler is DedicatedThreadScheduler dedicatedScheduler)
+                // Admission, registration, and start share _fatalStateLock with ReportFatal;
+                // this synchronous closure captures only this call's locals and is not stored.
+                bool accepted = TryRunIfNotStopping(() =>
                 {
-                    dedicatedScheduler.startRootCreation(id, creation);
-                }
-                else
+                    lock (_children)
+                    {
+                        if (_retiredRootIds.Contains(id) || !_children.TryAdd(id, root))
+                        {
+                            throw new InvalidOperationException($"Root {id} is already registered, initializing, or retiring.");
+                        }
+                        _rootRegistrationTokens[id] = Interlocked.Increment(ref _nextRootRegistrationToken);
+                    }
+                    admitted = true;
+                    rootScheduler.AddRoot(id);
+
+                    if (useInitializationGate)
+                    {
+                        initialization = new RootInitializationOperation(this, root);
+                        lock (_activeInitializations)
+                        {
+                            _activeInitializations.Add(root, initialization);
+                        }
+                    }
+
+                    _pendingRootCreations.Add(requestId, completion);
+                    RootCreationRequestMessage creation = new RootCreationRequestMessage(root, sceneType,
+                        initialization?.CancellationToken, useInitializationGate, requestId, _managerMailbox);
+                    _creatingRoots.Add(id);
+                    creatingRootAdded = true;
+                    fatalClassificationStarted = true;
+                    LogThreadInfo($"Step1:  Creating root[{root.Scene.Name}] with ID {id}");
+                    if (rootScheduler is DedicatedThreadScheduler dedicatedScheduler)
+                    {
+                        dedicatedScheduler.startRootCreation(id, creation);
+                    }
+                    else
+                    {
+                        rootScheduler.Start(id, async _ => await initializeCreatedRoot(creation), null);
+                    }
+                });
+                if (!accepted)
                 {
-                    rootScheduler.Start(id, async _ => await initializeCreatedRoot(creation), null);
+                    throw createStoppingException();
                 }
 
                 LogThreadInfo($"Step2:  Awaiting initialization for root[{root.Scene.Name}] with ID {id}");
@@ -592,16 +973,27 @@ namespace Bliss
             }
             catch (Exception e)
             {
-                if (useInitializationGate)
+                if (useInitializationGate && fatalClassificationStarted)
                 {
                     ReportFatal(e);
+                    if (admitted && root.OwnerThreadId == 0)
+                    {
+                        Log.Error(new InvalidOperationException(
+                            $"{describeRoot(root)} failed before an owner thread was assigned while handling " +
+                            $"{e.GetType().FullName}: {e.Message}.",
+                            e));
+                        abortUnstartedRootRegistration(id, root, rootScheduler);
+                    }
                 }
 
                 throw;
             }
             finally
             {
-                _creatingRoots.Remove(id);
+                if (creatingRootAdded)
+                {
+                    _creatingRoots.Remove(id);
+                }
                 _pendingRootCreations.Remove(requestId);
                 if (initialization != null)
                 {
@@ -616,6 +1008,35 @@ namespace Bliss
 
             Log.Info($"======================== End root[{root.Scene.Name}] with ID {id} ==========================");
             return id;
+        }
+
+        private void abortUnstartedRootRegistration(int id, Root root, IRootScheduler rootScheduler)
+        {
+            try
+            {
+                rootScheduler.Stop(id);
+                if (!rootScheduler.Join(id, FATAL_CLEANUP_DEADLINE_MILLISECONDS))
+                {
+                    Log.Error($"{describeRoot(root)} did not exit after its failed start.");
+                    return;
+                }
+
+                lock (_children)
+                {
+                    if (_children.TryGetValue(id, out Root current) && ReferenceEquals(current, root))
+                    {
+                        _children.TryRemove(id, out _);
+                        _rootRegistrationTokens.TryRemove(id, out _);
+                    }
+                }
+                root.DisposeUnassigned();
+            }
+            catch (Exception cleanupException)
+            {
+                // exception-rule: R2 — this is an already-fatal rollback; continue aborting the
+                // unstarted registration, record the secondary failure, and preserve the primary.
+                recordFatalCleanupFailure(root, cleanupException);
+            }
         }
 
         internal static async ETTask initializeCreatedRoot(RootCreationRequestMessage request)
@@ -697,9 +1118,10 @@ namespace Bliss
 
         private void onTopLevelLifecycleRequest(RootLifecycleRequestRecord request)
         {
-            // A stopped manager must not cancel a caller-owned pending request; manager-owner close disposition is #53.
             if (IsStopping)
             {
+                postLifecycleResult(request, 0,
+                    new TaskAbortedException("Root lifecycle request was rejected because the Server is stopping."));
                 return;
             }
 
@@ -709,6 +1131,7 @@ namespace Bliss
                 releaseRemovalClaim(request);
                 return;
             }
+            _claimedLifecycleRequests.Add(request.RequestId);
 
             try
             {
@@ -875,6 +1298,7 @@ namespace Bliss
 
         private void postLifecycleResult(RootLifecycleRequestRecord request, int value, Exception failure)
         {
+            _claimedLifecycleRequests.Remove(request.RequestId);
             if (request.Kind == ERootLifecycleRequestKind.Remove)
             {
                 releaseRemovalClaim(request);
@@ -933,7 +1357,7 @@ namespace Bliss
                     foreach (RootInitializationOperation initialization in activeInitializations)
                     {
                         Log.Warning(
-                            $"Root {initialization.Root.RootAddress} did not stop within the fatal cancellation grace period; resources remain live until process termination.");
+                            $"{describeRoot(initialization.Root)} did not stop within the fatal cancellation grace period; resources remain live until process termination.");
                     }
                 }
 
@@ -958,10 +1382,7 @@ namespace Bliss
                 }
                 catch (Exception cleanupException)
                 {
-                    Log.Error(new InvalidOperationException(
-                        $"Fatal cleanup for Root {root.RootAddress} failed while handling " +
-                        $"{FatalException.GetType().FullName}: {FatalException.Message}.",
-                        cleanupException));
+                    recordFatalCleanupFailure(root, cleanupException);
                 }
             }
 
@@ -974,6 +1395,19 @@ namespace Bliss
             
             Log.Info($"[FatalCleanup]: Cleanup completed.");
             _fatalCleanupHandler?.Invoke();
+        }
+
+        private static string describeRoot(Root root)
+        {
+            return $"Root {root.Id} (type {root.Scene.SceneType}, name {root.Scene.Name})";
+        }
+
+        private void recordFatalCleanupFailure(Root root, Exception cleanupException)
+        {
+            Log.Error(new InvalidOperationException(
+                $"Fatal cleanup for {describeRoot(root)} (scheduling {root.SchedulingMode}) failed while handling " +
+                $"{FatalException.GetType().FullName}: {FatalException.Message}.",
+                cleanupException));
         }
         
         /// <summary>Stops and removes a Root; its identifier remains reserved until scheduler cleanup.</summary>
@@ -993,7 +1427,8 @@ namespace Bliss
                 scheduler.Stop(id);
                 if (!scheduler.Join(id, FATAL_CLEANUP_DEADLINE_MILLISECONDS))
                 {
-                    Log.Error($"Dedicated Root {id} did not exit before shutdown join timeout.");
+                    Log.Error(
+                        $"{describeRoot(root)} did not exit before the shutdown join timeout.");
                     return;
                 }
 

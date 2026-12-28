@@ -59,7 +59,7 @@ Unity 与 Server 的新增、修改及审查代码统一遵循仓库根目录 `C
 
 完成代码修改后，向用户展示变更及拟创建 commit 的 Summary 和 Description，并征求审查与提交批准。只有获得用户明确同意后才创建 commit，否则保持修改未提交。若用户指定了 issue，拟定提交信息和创建 commit 前都要检查是否正确引用该 issue。
 
-涉及 issue 的交付、提交批准请求或完成声明，先按 `docs/agents/issue-tracker.md#completion-gate` 逐项核对验收与证据；部分交付须列明缺口，提交批准不等于 issue 验收或关闭批准。
+涉及 issue 的交付、提交批准请求或完成声明，先按 `docs/agents/issue-tracker.md#completion-gate` 逐项核对验收与证据，并把原 issue 的 `## Acceptance criteria` 复选框按 verified 结果回写（只勾已验证项，未验证保持为空）；部分交付须列明缺口，提交批准不等于 issue 验收或关闭批准。
 
 跨代理的 issue 标题/正文模板、commit message 与提交批准格式见 `docs/agents/workflows/Bliss.CommitProtocol.md`。
 
@@ -95,3 +95,5 @@ Use the single-context layout: root `GLOSSARY.md` and `docs/adr/`（索引见 `d
 ## 大任务工作流（模板 + 切片 + 门禁）
 
 grill 后判断任务规模，以及规划、拆票或实施大任务时，按 [大任务工作流](docs/agents/large-task-workflow.md)执行模板、切片、Sprint 和门禁要求。
+
+并发／生命周期类切片开工前，须按 [issue-tracker](docs/agents/issue-tracker.md#pre-work-acceptance-map) 在 acceptance map 中写 [事件时序矩阵](docs/templates/event-timing-matrix.md)；未写不得进入实现或通过 DoR。
