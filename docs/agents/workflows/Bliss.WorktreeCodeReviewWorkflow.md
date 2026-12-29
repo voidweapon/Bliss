@@ -39,6 +39,14 @@ bash Tools/CodeReview/check-local.sh
 
 每项审查任务只维护一个 `review-log.json`，由 `Tools/CodeReview/review_log.py` 写入当前 worktree 的 `LocalArtifacts/code-review/`；同目录的 `review-summary.md` 是自动生成的统计和阅读视图，不手工编辑。原始审查报告复制到当前审查目录下的 `raw-reports/`（默认即 `LocalArtifacts/code-review/raw-reports/`）并记录 SHA-256。快照只记录各自的补丁和状态，多个快照共享同一个任务日志，避免重复模板和手动复制旧状态。`review_log.py` 的 `--directory` 默认也是 `LocalArtifacts/code-review`。
 
+**共享 worktree 的每票归属（v2 绑定）**：
+
+- ticket epoch 为 `(issue, boundAt)`；活动日志仅在绑定有效且 `created_at >= boundAt` 时归属当前票，时间按带时区 datetime 比较。缺失、不可读或不归属时 `kickoff` 的 `stop_gate=unknown`，`check` 与证据校验失败关闭，不自动 `init`。
+- 同票 `bind --replace` 保留 `boundAt`、日志、停止门禁和确认历史；`review_log.py init` 在日志已存在时仍拒绝。新票绑定要求活动日志不存在；`bind` 不归档、删除、重置或初始化日志。
+- 换票生命周期：当前票完成且停止门禁 clear 后，人工把活动 review log、summary、自主审查 snapshots 和 raw reports 移入 `LocalArtifacts/code-review/` 的归档目录；建立新票绑定后，再执行 `review_log.py init`。`.review-git` 的 Gate B 快照不归档，归档不是门禁输入。绑定不可读时无法证明门禁已 clear，归档前须先向用户确认。
+- 停止门禁 active 时，同票 rebind 保留它；`start-round` 无用户决定仍拒绝，只有既有 `--stop-gate-user-decision` 流程可以记录继续。T0 不提供自动归档／重置或清除路径；手动删除日志是已知绕过，不属于防护模型。
+- v1 绑定保留旧的单日志行为。`review_log.py stop-gate-status` 只读导出供 workflow gate 使用，不改变轮次、停止门禁判定或日志格式。
+
 ```bash
 # 每项任务初始化一次；--directory 默认即 LocalArtifacts/code-review
 python3 Tools/CodeReview/review_log.py init

@@ -8,6 +8,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -15,7 +16,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-DEFINITION_RELATIVE = Path("Tools/Workflow/issue-delivery.json")
+DEFINITION_DIR = Path("Tools/Workflow/definitions/issue-delivery")
 BINDING_FILE_NAME = "bliss-workflow-instance.json"
 BINDING_VERSION = 1
 SNAPSHOT_MANIFEST_VERSION = 1
@@ -33,6 +34,13 @@ REVIEW_LOG_DIR = Path("LocalArtifacts/code-review")
 REVIEW_LOG_TOOL = Path("Tools/CodeReview/review_log.py")
 WORKFLOW_ID = "issue-delivery"
 ISSUE_DIR_PREFIX = "issues"
+BACK_EDGE_WHENS = frozenset({
+    "plan-hash-not-current",
+    "stop-gate-active",
+    "stop-gate-acknowledged",
+    "gate-b-rejected",
+})
+CURSOR_VIEWS = frozenset({"stop-gate-cursor", "gate-b-result"})
 
 
 class GateError(Exception):
@@ -89,8 +97,49 @@ def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def load_definition(repo: Path):
-    path = repo / DEFINITION_RELATIVE
+def parse_timestamp(value, label: str):
+    if not isinstance(value, str) or not value.strip():
+        raise GateError(f"{label} 缺失或不是字符串；预期带时区的 ISO-8601 时间")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as error:
+        raise GateError(f"{label} 不是有效时间：{value!r}；预期带时区的 ISO-8601") from error
+    if parsed.tzinfo is None:
+        raise GateError(f"{label} 缺少时区：{value!r}；预期带时区的 ISO-8601")
+    return parsed
+
+
+def _definition_candidates(repo: Path):
+    directory = repo / DEFINITION_DIR
+    if not directory.is_dir():
+        return []
+    candidates = []
+    for path in directory.iterdir():
+        match = re.fullmatch(r"v(\d+)\.json", path.name)
+        if match:
+            candidates.append((int(match.group(1)), path))
+    return sorted(candidates)
+
+
+def load_definition(repo: Path, version: int | None = None):
+    candidates = _definition_candidates(repo)
+    by_version = {number: path for number, path in candidates}
+    if version is None:
+        if not candidates:
+            raise GateError(
+                f"工作流定义缺失：{repo / DEFINITION_DIR} 下没有 v<N>.json；"
+                "下一步：恢复版本化定义文件"
+            )
+        version, path = candidates[-1]
+    else:
+        if not isinstance(version, int) or isinstance(version, bool) or version <= 0:
+            raise GateError(f"工作流定义版本无效：{version!r}；预期正整数")
+        path = by_version.get(version)
+        if path is None:
+            raise GateError(
+                f"工作流定义版本 v{version} 不存在：{repo / DEFINITION_DIR}；"
+                "下一步：恢复该版本或显式迁移到现有版本"
+            )
     try:
         raw = path.read_bytes()
     except OSError as error:
@@ -101,8 +150,14 @@ def load_definition(repo: Path):
         raise GateError(f"工作流定义无法解析为 JSON：{error}；预期 UTF-8 JSON；下一步：修复定义文件后重试") from error
     if not isinstance(definition, dict) or definition.get("id") != WORKFLOW_ID:
         raise GateError("工作流定义的 id 不是 issue-delivery")
-    if not isinstance(definition.get("version"), int) or isinstance(definition.get("version"), bool):
+    if not isinstance(definition.get("version"), int) or isinstance(
+        definition.get("version"), bool
+    ):
         raise GateError("工作流定义缺少整数 version")
+    if definition["version"] != version:
+        raise GateError(
+            f"工作流定义 {path.name} 的内部 version={definition['version']} 与文件名版本 v{version} 不一致"
+        )
     stages = definition.get("stages")
     if not isinstance(stages, list) or not stages or not all(
         isinstance(stage, dict)
@@ -112,9 +167,14 @@ def load_definition(repo: Path):
         for stage in stages
     ):
         raise GateError("工作流定义 stages 格式无效")
+    stage_ids = [stage["id"] for stage in stages]
+    if len(stage_ids) != len(set(stage_ids)):
+        raise GateError("工作流定义包含重复阶段 ID")
     transition = definition.get("managed_transition")
     if not isinstance(transition, dict) or not isinstance(transition.get("id"), str):
         raise GateError("工作流定义缺少 managed_transition.id")
+    if transition.get("from") not in stage_ids or transition.get("to") not in stage_ids:
+        raise GateError("工作流定义 managed_transition 的 from/to 不是有效阶段 ID")
     conditions = definition.get("conditions")
     if not isinstance(conditions, dict) or set(conditions) != (COMMIT_CONDITIONS | PUSH_CONDITIONS):
         raise GateError("工作流定义的 conditions 与已实现的准入条件集合不一致")
@@ -122,6 +182,56 @@ def load_definition(repo: Path):
         values = transition.get(name)
         if not isinstance(values, list) or len(values) != len(set(values)) or set(values) != expected:
             raise GateError(f"工作流定义 managed_transition.{name} 与已实现的准入条件不一致")
+    back_edges = definition.get("back_edges")
+    if version >= 2 and back_edges is None:
+        raise GateError(f"工作流定义 v{version} 缺少 back_edges")
+    if back_edges is not None:
+        if not isinstance(back_edges, list) or not back_edges:
+            raise GateError("工作流定义 back_edges 必须是非空列表")
+        provided_pairs = set()
+        for index, edge in enumerate(back_edges):
+            if not isinstance(edge, dict):
+                raise GateError(f"工作流定义 back_edges[{index}] 不是对象")
+            when = edge.get("when")
+            if when not in BACK_EDGE_WHENS:
+                raise GateError(
+                    f"工作流定义 back_edges[{index}].when={when!r} 不在本实现支持的条件码中"
+                )
+            source = edge.get("from")
+            target = edge.get("to")
+            if source != "*" and source not in stage_ids:
+                raise GateError(f"工作流定义 back_edges[{index}].from={source!r} 不是有效阶段 ID")
+            if source == "*" and when != "plan-hash-not-current":
+                raise GateError(
+                    f"工作流定义 back_edges[{index}] 只有 plan-hash-not-current 允许 from='*'"
+                )
+            if target not in stage_ids:
+                raise GateError(f"工作流定义 back_edges[{index}].to={target!r} 不是有效阶段 ID")
+            applies_to = edge.get("applies_to")
+            if (
+                not isinstance(applies_to, list)
+                or not applies_to
+                or not all(isinstance(view, str) and view in CURSOR_VIEWS for view in applies_to)
+            ):
+                raise GateError(
+                    f"工作流定义 back_edges[{index}].applies_to 必须是 {sorted(CURSOR_VIEWS)} 的非空子集"
+                )
+            for view in applies_to:
+                provided_pairs.add((when, view))
+        if version >= 2:
+            required_pairs = {
+                ("plan-hash-not-current", "stop-gate-cursor"),
+                ("plan-hash-not-current", "gate-b-result"),
+                ("stop-gate-active", "stop-gate-cursor"),
+                ("stop-gate-acknowledged", "stop-gate-cursor"),
+                ("gate-b-rejected", "gate-b-result"),
+            }
+            missing_pairs = sorted(required_pairs - provided_pairs)
+            if missing_pairs:
+                raise GateError(
+                    "工作流定义 back_edges 缺少本实现需要的条件/视图："
+                    + ", ".join(f"{when}/{view}" for when, view in missing_pairs)
+                )
     return definition, sha256_bytes(raw)
 
 
@@ -145,6 +255,12 @@ def load_binding(repo: Path):
         raise GateError(f"实例绑定 issue 无效：{path}")
     if not isinstance(data.get("workflowVersion"), int) or isinstance(data["workflowVersion"], bool):
         raise GateError(f"实例绑定 workflowVersion 无效：{path}")
+    if data["workflowVersion"] >= 2 and (
+        not isinstance(data.get("boundAt"), str) or not data["boundAt"]
+    ):
+        raise GateError(
+            f"实例绑定 v{data['workflowVersion']} 缺少必要字符串字段：boundAt；{path}"
+        )
     if data.get("baseSource") not in {"head", "user-approved"}:
         raise GateError(f"实例绑定 baseSource 无效：{path}")
     if data["baseSource"] == "user-approved" and (
@@ -193,6 +309,11 @@ def binding_consistency_errors(repo: Path, binding: dict, definition: dict, defi
         resolve_commit(repo, binding["base"])
     except GateError as error:
         errors.append(str(error))
+    if definition.get("version", 1) >= 2:
+        try:
+            parse_timestamp(binding.get("boundAt"), "实例绑定 boundAt")
+        except GateError as error:
+            errors.append(str(error))
     return errors
 
 
@@ -380,7 +501,81 @@ def snapshot_info(repo: Path, issue: int, binding: dict, gate_b_state: dict):
     return {"selected_paths": selected, "reviewed_tree": reviewed_tree}
 
 
-def run_review_log_verify(repo: Path, errors: list[str], status: dict):
+def review_log_file(repo: Path) -> Path:
+    return repo / REVIEW_LOG_DIR / "review-log.json"
+
+
+def review_log_ownership(repo: Path, binding: dict):
+    """Return (owned|missing|unowned, explanation) for a v2 ticket epoch."""
+    if binding is None:
+        return "unowned", "实例绑定缺失"
+    try:
+        bound_at = parse_timestamp(binding.get("boundAt"), "实例绑定 boundAt")
+    except GateError as error:
+        return "unowned", str(error)
+    path = review_log_file(repo)
+    if not path.is_file():
+        return "missing", f"review log 缺失：{path}"
+    try:
+        data = read_json(path, "review log")
+    except GateError as error:
+        return "unowned", str(error)
+    if not isinstance(data, dict):
+        return "unowned", "review log 不是对象"
+    try:
+        created_at = parse_timestamp(data.get("created_at"), "review-log.created_at")
+    except GateError as error:
+        return "unowned", str(error)
+    if created_at < bound_at:
+        return "unowned", (
+            f"review log created_at={data.get('created_at')!r} 早于当前绑定 boundAt="
+            f"{binding.get('boundAt')!r}；该日志不属于当前 ticket epoch"
+        )
+    return "owned", ""
+
+
+def read_stop_gate_status(repo: Path):
+    tool = repo / REVIEW_LOG_TOOL
+    if not tool.is_file():
+        raise GateError(f"review_log 工具缺失：{tool}")
+    environment = os.environ.copy()
+    environment["PYTHONDONTWRITEBYTECODE"] = "1"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(tool),
+            "stop-gate-status",
+            "--directory",
+            str(repo / REVIEW_LOG_DIR),
+        ],
+        cwd=str(repo),
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout or f"exit {result.returncode}").strip()
+        raise GateError(f"review_log stop-gate-status 失败：{detail}")
+    try:
+        data = json.loads(result.stdout)
+    except json.JSONDecodeError as error:
+        raise GateError(f"review_log stop-gate-status 输出不是 JSON：{error}") from error
+    if not isinstance(data, dict):
+        raise GateError("review_log stop-gate-status 输出不是对象")
+    return {"active": bool(data.get("active")), "acknowledged": bool(data.get("acknowledged"))}
+
+
+def run_review_log_verify(repo: Path, errors: list[str], status: dict, binding: dict | None = None):
+    if binding is not None and binding.get("workflowVersion", 1) >= 2:
+        ownership, explanation = review_log_ownership(repo, binding)
+        if ownership != "owned":
+            errors.append(
+                f"review log 不属于当前 ticket epoch：{explanation}；"
+                "下一步：按 review-log 生命周期归档旧日志并在当前绑定后重新初始化"
+            )
+            status["review_log"] = ownership
+            return
     log_path = repo / REVIEW_LOG_DIR / "review-log.json"
     tool_path = repo / REVIEW_LOG_TOOL
     if not tool_path.is_file():
@@ -536,7 +731,7 @@ def evaluate_evidence(repo: Path, binding: dict):
             errors.append(str(error))
             status["snapshot"] = "error"
     try:
-        run_review_log_verify(repo, errors, status)
+        run_review_log_verify(repo, errors, status, binding)
     except GateError as error:
         errors.append(str(error))
         status["review_log"] = "error"
@@ -718,6 +913,106 @@ def describe_binding(binding, binding_error, binding_errors, *, detailed: bool):
     return binding_text, missing
 
 
+def _is_v2_definition(definition: dict) -> bool:
+    return definition.get("version", 1) >= 2
+
+
+def _matching_back_edge(definition: dict, view: str, conditions: dict):
+    for edge in definition.get("back_edges", []):
+        if view in edge.get("applies_to", []) and conditions.get(edge.get("when")):
+            return edge
+    return None
+
+
+def _back_edge_target(definition: dict, view: str, conditions: dict):
+    edge = _matching_back_edge(definition, view, conditions)
+    return edge.get("to") if edge is not None else None
+
+
+def _gate_a_plan_relation(repo: Path, issue: int):
+    try:
+        state = read_gate_state(repo, issue, "plan")
+    except GateError:
+        return None
+    plan_path = (
+        repo
+        / ".review-git"
+        / ISSUE_DIR_PREFIX
+        / f"#{issue}"
+        / "plan"
+        / "plan.md"
+    )
+    try:
+        plan_sha = sha256_bytes(plan_path.read_bytes())
+    except OSError:
+        plan_sha = None
+    approved_hash = state.get("planHash")
+    approved_hash_valid = isinstance(approved_hash, str) and bool(approved_hash)
+    return {
+        "state": state,
+        "plan_sha": plan_sha,
+        "plan_current": bool(
+            plan_sha is not None and approved_hash_valid and approved_hash == plan_sha
+        ),
+        "plan_mismatch": bool(
+            plan_sha is not None and approved_hash_valid and approved_hash != plan_sha
+        ),
+    }
+
+
+def _owned_stop_gate_status(repo: Path, binding, binding_ready: bool):
+    if not binding_ready:
+        return None
+    ownership, _ = review_log_ownership(repo, binding)
+    if ownership != "owned":
+        return None
+    try:
+        return read_stop_gate_status(repo)
+    except GateError:
+        return None
+
+
+def _v2_kickoff_fields(repo: Path, definition: dict, issue: int, binding, binding_ready: bool):
+    current_stage = "unknown"
+    stop_gate = "unknown"
+    if not binding_ready:
+        return current_stage, stop_gate
+    stop_status = _owned_stop_gate_status(repo, binding, binding_ready)
+    if stop_status is not None:
+        stop_gate = "active" if stop_status["active"] else "clear"
+    relation = _gate_a_plan_relation(repo, issue)
+    plan_approved = relation is not None and (
+        relation["plan_current"] or relation["plan_mismatch"]
+    )
+    conditions = {
+        "plan-hash-not-current": bool(
+            plan_approved and relation["plan_mismatch"]
+        ),
+        "stop-gate-active": bool(
+            plan_approved and stop_status is not None and stop_status["active"]
+        ),
+        "stop-gate-acknowledged": bool(
+            plan_approved
+            and relation["plan_current"]
+            and stop_status is not None
+            and not stop_status["active"]
+            and stop_status["acknowledged"]
+        ),
+    }
+    target = _back_edge_target(definition, "stop-gate-cursor", conditions)
+    if target is not None:
+        current_stage = target
+    return current_stage, stop_gate
+
+
+def _previous_stage(definition: dict, stage_id: str):
+    stages = definition.get("stages", [])
+    for index, stage in enumerate(stages):
+        if stage.get("id") == stage_id and index > 0:
+            return stages[index - 1].get("id")
+    return None
+
+
 def render_kickoff(repo: Path, definition: dict, definition_sha: str, issue: int, binding, binding_error, binding_errors, evidence):
     try:
         branch = current_branch(repo)
@@ -736,6 +1031,12 @@ def render_kickoff(repo: Path, definition: dict, definition_sha: str, issue: int
     if binding is not None and evidence is not None:
         gate_missing.extend(evidence["errors"])
     missing = list(gate_missing)
+    uses_v2 = _is_v2_definition(definition)
+    binding_ready = binding is not None and not binding_error and not binding_errors
+    if uses_v2:
+        current_stage, stop_gate = _v2_kickoff_fields(
+            repo, definition, issue, binding, binding_ready
+        )
 
     issue_data = read_issue_data(repo, issue)
     if issue_data is None:
@@ -778,11 +1079,27 @@ def render_kickoff(repo: Path, definition: dict, definition_sha: str, issue: int
             if any(word in joined for word in ("Gate A", "Gate plan", "planHash", "plan.md", "headAtApproval")):
                 next_step = "按 stages 中 plan-gate 的阅读入口完成方案与 Gate A 要求后重跑 kickoff"
             elif any(word in joined for word in ("Gate B", "Gate implementation", "review_log", "snapshot", "open")):
-                next_step = "按 stages 中 self-review-gate-b 的阅读入口完成自审与 Gate B 要求后重跑 kickoff"
+                if uses_v2:
+                    gate_b_stage = definition["managed_transition"]["from"]
+                    implementation_stage = _previous_stage(definition, gate_b_stage) or gate_b_stage
+                    next_step = (
+                        f"按 stages 中 {implementation_stage} 的阅读入口完成自主双轴审查，"
+                        f"并按 {gate_b_stage} 的阅读入口完成 Gate B 要求后重跑 kickoff"
+                    )
+                else:
+                    next_step = "按 stages 中 self-review-gate-b 的阅读入口完成自审与 Gate B 要求后重跑 kickoff"
             elif any(word in joined for word in ("binding", "绑定", "worktree", "分支")):
                 next_step = f"修复绑定后重跑 kickoff：python3 Tools/Workflow/workflow_gate.py bind --issue {issue} --replace"
             else:
                 next_step = "完成 missing 中的项后重跑 kickoff"
+    if uses_v2 and stop_gate == "active":
+        next_step = (
+            "停止门禁 active：完成设计检查并向用户说明触发证据、未解决风险和建议范围；"
+            "取得明确决定后，若继续评审则用 "
+            "`python3 Tools/CodeReview/review_log.py start-round --stop-gate-user-decision` "
+            "记录再开始下一轮；若用户选择改方案，先更新计划并重新走 Gate A；"
+            "决定前暂停新的审查轮次，不推进 commit/push"
+        )
 
     lines = [
         f"# 流程游标 — #{issue}",
@@ -796,8 +1113,11 @@ def render_kickoff(repo: Path, definition: dict, definition_sha: str, issue: int
         f"clean: {clean}",
         f"managed_slice: {definition['managed_transition']['id']}",
         f"slice_status: {slice_status}",
-        "stages:",
     ]
+    if uses_v2:
+        lines.append(f"current_stage: {current_stage}")
+        lines.append(f"stop_gate: {stop_gate}")
+    lines.append("stages:")
     for stage in definition["stages"]:
         marker = " [需人工确认/不可机械验证]" if stage.get("manual_confirmation") else ""
         lines.append(f"  - {stage['id']} {stage['title']}{marker}: " + "; ".join(stage["reading_entries"]))
@@ -854,6 +1174,10 @@ def render_gate_b_result(
     )
 
     binding_ready = binding is not None and not binding_error and not binding_errors
+    uses_v2 = _is_v2_definition(definition)
+    plan_relation = (
+        _gate_a_plan_relation(repo, issue) if uses_v2 and binding_ready else None
+    )
     plan_errors: list[str] = []
     if result_kind == "reviewed/blocking":
         plan_binding = binding if binding_ready else None
@@ -880,8 +1204,44 @@ def render_gate_b_result(
         slice_status = "blocked"
         next_stage = "none"
 
-    reading_stage = "commit-push" if next_stage == "commit-push" else "self-review-gate-b"
-    reading_entries = stages.get(reading_stage, {}).get("reading_entries", [])
+    plan_hash_changed = bool(
+        uses_v2 and plan_relation is not None and plan_relation["plan_mismatch"]
+    )
+    if uses_v2:
+        current_stage = "unknown"
+        next_stage = "none"
+        if binding_ready:
+            plan_approved = plan_relation is not None and (
+                plan_relation["plan_current"] or plan_relation["plan_mismatch"]
+            )
+            conditions = {
+                "plan-hash-not-current": bool(
+                    plan_approved and plan_relation["plan_mismatch"]
+                ),
+                "gate-b-rejected": bool(
+                    plan_approved and result_kind == "reviewed/blocking"
+                ),
+            }
+            edge = _matching_back_edge(definition, "gate-b-result", conditions)
+            if edge is not None:
+                current_stage = edge["to"]
+                if edge["when"] == "plan-hash-not-current":
+                    next_stage = edge["to"]
+            elif result_kind == "closed/PASS":
+                current_stage = definition["managed_transition"]["from"]
+                next_stage = (
+                    definition["managed_transition"]["to"] if clean else "none"
+                )
+        reading_stage = next_stage if next_stage != "none" else current_stage
+        reading_entries = (
+            stages.get(reading_stage, {}).get("reading_entries", [])
+            if reading_stage != "unknown"
+            else []
+        )
+    else:
+        current_stage = "self-review-gate-b"
+        reading_stage = "commit-push" if next_stage == "commit-push" else "self-review-gate-b"
+        reading_entries = stages.get(reading_stage, {}).get("reading_entries", [])
     base = gate_b_state.get("base")
     if not isinstance(base, str) or not base:
         base = None
@@ -889,7 +1249,12 @@ def render_gate_b_result(
     replace_command = _bind_command(issue, base, replace=True)
     binding_invalid = binding_error is not None or bool(binding_errors)
 
-    if clean:
+    if plan_hash_changed:
+        next_step = (
+            "先按 missing 修复 Gate A/planHash，重新走 Gate A；"
+            "不要 commit/push 或送 Gate B"
+        )
+    elif clean:
         next_step = (
             "按 completion gate 与 CommitProtocol 核对验收并发起提交批准请求；"
             "用户明确批准并暂存后运行 `python3 Tools/Workflow/workflow_gate.py check --phase commit`，"
@@ -948,7 +1313,7 @@ def render_gate_b_result(
         f"workflow: {definition['id']} v{definition['version']} sha256={definition_sha}",
         f"gate_b_result: {result_kind}",
         f"binding: {binding_text}",
-        "current_stage: self-review-gate-b",
+        f"current_stage: {current_stage}",
         f"next_stage: {next_stage}",
         f"slice_status: {slice_status}",
         "reading_entries:",
@@ -966,25 +1331,29 @@ def render_gate_b_result(
     return "\n".join(lines) + "\n"
 
 
-def load_binding_context(repo: Path, definition: dict, definition_sha: str, issue: int):
+def load_binding_definition_context(repo: Path, issue: int):
     binding = None
     binding_error = None
     try:
         binding = load_binding(repo)
     except GateError as error:
         binding_error = str(error)
-    binding_errors: list[str] = []
+    definition, definition_sha = load_definition(
+        repo, version=binding["workflowVersion"] if binding is not None else None
+    )
+    binding_errors = []
     if binding is not None:
-        binding_errors = binding_consistency_errors(repo, binding, definition, definition_sha, issue)
-    return binding, binding_error, binding_errors
+        binding_errors = binding_consistency_errors(
+            repo, binding, definition, definition_sha, issue
+        )
+    return binding, binding_error, binding_errors, definition, definition_sha
 
 
 def cmd_result(args) -> int:
     repo = repository_root()
-    definition, definition_sha = load_definition(repo)
     issue = args.issue
-    binding, binding_error, binding_errors = load_binding_context(
-        repo, definition, definition_sha, issue
+    binding, binding_error, binding_errors, definition, definition_sha = (
+        load_binding_definition_context(repo, issue)
     )
     gate_b_state = read_gate_b_result_state(repo, issue)
     result_kind = gate_b_result_kind(gate_b_state)
@@ -1020,6 +1389,18 @@ def cmd_bind(args) -> int:
             existing = load_binding(repo)
         except GateError:
             existing = None
+    latest_version = definition["version"]
+    same_issue = existing is not None and existing.get("issue") == args.issue
+    if latest_version >= 2 and same_issue:
+        try:
+            parse_timestamp(existing.get("boundAt"), "实例绑定 boundAt")
+        except GateError:
+            same_issue = False
+    if latest_version >= 2 and not same_issue and review_log_file(repo).exists():
+        raise GateError(
+            "当前 worktree 存在活动 review log；新的 ticket 绑定要求先按生命周期归档该日志"
+            "（active stop gate 未解决时不得归档/清除）；旧绑定未改变"
+        )
     if (
         args.replace
         and existing is not None
@@ -1043,6 +1424,10 @@ def cmd_bind(args) -> int:
         base = head
         base_source = "head"
         base_ref = None
+    now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    bound_at = now
+    if latest_version >= 2 and same_issue:
+        bound_at = existing["boundAt"]
     binding = {
         "version": BINDING_VERSION,
         "workflowId": definition["id"],
@@ -1055,7 +1440,7 @@ def cmd_bind(args) -> int:
         "baseRef": base_ref,
         "worktree": str(repo),
         "branch": branch,
-        "boundAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "boundAt": bound_at,
     }
     written = write_binding(repo, binding)
     print(f"实例绑定已写入：{written}")
@@ -1088,7 +1473,6 @@ def cmd_check(args) -> int:
             return 1
         print("未绑定工作流实例；当前 worktree 不受门禁管理。")
         return 0
-    definition, definition_sha = load_definition(repo)
     try:
         binding = load_binding(repo)
     except GateError as error:
@@ -1096,6 +1480,11 @@ def cmd_check(args) -> int:
         return 1
     if binding is None:
         print_gate_errors(["检查期间实例绑定被移除；下一步：确认绑定后重跑 check"])
+        return 1
+    try:
+        definition, definition_sha = load_definition(repo, binding["workflowVersion"])
+    except GateError as error:
+        print_gate_errors([str(error)])
         return 1
     errors = binding_consistency_errors(repo, binding, definition, definition_sha, args.issue)
     evidence = None
@@ -1124,9 +1513,8 @@ def cmd_check(args) -> int:
 
 def cmd_kickoff(args) -> int:
     repo = repository_root()
-    definition, definition_sha = load_definition(repo)
-    binding, binding_error, binding_errors = load_binding_context(
-        repo, definition, definition_sha, args.issue
+    binding, binding_error, binding_errors, definition, definition_sha = (
+        load_binding_definition_context(repo, args.issue)
     )
     evidence = None
     if binding is not None:
