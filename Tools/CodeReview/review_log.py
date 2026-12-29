@@ -859,6 +859,21 @@ def verify_command(arguments):
     print(f"Review log verified: {len(session['rounds'])} round(s), {len(session['findings'])} stable finding(s)")
 
 
+def stop_gate_status_command(arguments):
+    _, session = load_session(arguments.directory)
+    triggers = stop_gate_triggers(session)
+    print(
+        json.dumps(
+            {
+                "active": bool(triggers),
+                "acknowledged": bool(session.get("stop_gate_acknowledgements")),
+                "triggers": triggers,
+            },
+            ensure_ascii=False,
+        )
+    )
+
+
 def make_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -961,6 +976,12 @@ def make_parser():
         command = commands.add_parser(name, help=f"{name} the task-level review record")
         add_directory_argument(command)
         command.set_defaults(handler=handler)
+    stop_gate_parser = commands.add_parser(
+        "stop-gate-status",
+        help="print the read-only current review stop-gate state as JSON",
+    )
+    add_directory_argument(stop_gate_parser)
+    stop_gate_parser.set_defaults(handler=stop_gate_status_command)
     return parser
 
 

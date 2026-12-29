@@ -10,12 +10,15 @@ import tempfile
 import types
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 CLI = REPOSITORY_ROOT / "Tools" / "Workflow" / "workflow_gate.py"
-DEFINITION = REPOSITORY_ROOT / "Tools" / "Workflow" / "issue-delivery.json"
+DEFINITION_DIRECTORY = REPOSITORY_ROOT / "Tools" / "Workflow" / "definitions" / "issue-delivery"
+DEFINITION = DEFINITION_DIRECTORY / "v1.json"
+V2_DEFINITION = DEFINITION_DIRECTORY / "v2.json"
 REVIEW_SNAPSHOT = REPOSITORY_ROOT / "Tools" / "CodeReview" / "review_snapshot.py"
 ISSUE = 170
 
@@ -29,13 +32,21 @@ class WorkflowGateTests(unittest.TestCase):
         self.run_git("config", "user.name", "Workflow Test")
         tools = self.root / "Tools" / "Workflow"
         tools.mkdir(parents=True)
-        shutil.copy2(DEFINITION, tools / "issue-delivery.json")
+        definitions = tools / "definitions" / "issue-delivery"
+        definitions.mkdir(parents=True)
+        shutil.copy2(DEFINITION, definitions / "v1.json")
         shutil.copy2(CLI, tools / "workflow_gate.py")
         code_review = self.root / "Tools" / "CodeReview"
         code_review.mkdir(parents=True)
         (code_review / "review_log.py").write_text(
-            "import pathlib, sys\n"
+            "import json, pathlib, sys\n"
             "root = pathlib.Path(__file__).resolve().parents[2]\n"
+            "artifacts = root / 'LocalArtifacts/code-review'\n"
+            "if sys.argv[1:2] == ['stop-gate-status']:\n"
+            "    active = (artifacts / 'stop-gate-active').exists()\n"
+            "    acknowledged = (artifacts / 'stop-gate-ack').exists()\n"
+            "    print(json.dumps({'active': active, 'acknowledged': acknowledged, 'triggers': []}))\n"
+            "    sys.exit(0)\n"
             "marker = root / 'LocalArtifacts/code-review/verify-rc'\n"
             "if marker.exists():\n"
             "    print('review log stub failure', file=sys.stderr)\n"
@@ -86,6 +97,90 @@ class WorkflowGateTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
         return path
+
+    def enable_v2(self):
+        definitions = self.root / "Tools" / "Workflow" / "definitions" / "issue-delivery"
+        shutil.copy2(V2_DEFINITION, definitions / "v2.json")
+
+    def set_stop_gate_status(self, *, active=False, acknowledged=False):
+        for name in ("stop-gate-active", "stop-gate-ack"):
+            marker = self.root / "LocalArtifacts" / "code-review" / name
+            if marker.exists():
+                marker.unlink()
+        if active:
+            self.write("LocalArtifacts/code-review/stop-gate-active", "1\n")
+        if acknowledged:
+            self.write("LocalArtifacts/code-review/stop-gate-ack", "1\n")
+
+    def review_log_path(self):
+        return self.root / "LocalArtifacts" / "code-review" / "review-log.json"
+
+    def initialize_review_log(self):
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(REPOSITORY_ROOT / "Tools" / "CodeReview" / "review_log.py"),
+                "init",
+                "--directory",
+                str(self.root / "LocalArtifacts" / "code-review"),
+            ],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def archive_review_log(self, issue=ISSUE):
+        source = self.review_log_path()
+        destination = (
+            self.root
+            / "LocalArtifacts"
+            / "code-review"
+            / "archive"
+            / f"issue-{issue}"
+            / "review-log.json"
+        )
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(source), str(destination))
+        return destination
+
+    def write_stop_gate_trigger_log(self):
+        self.write_json(
+            "LocalArtifacts/code-review/review-log.json",
+            {
+                "version": 1,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+                "rounds": [
+                    {
+                        "id": f"R{number}",
+                        "status": "completed",
+                        "mode": "full",
+                        "occurrences": [
+                            {
+                                "finding_id": f"F-00{number}",
+                                "ruling": "valid",
+                                "kind": "substantive",
+                                "origin": "reviewer",
+                            }
+                        ],
+                    }
+                    for number in range(1, 4)
+                ],
+                "findings": {f"F-00{number}": {} for number in range(1, 4)},
+                "next_finding": 4,
+                "stop_gate_acknowledgements": [],
+            },
+        )
+
+    def review_log_bytes(self):
+        return self.review_log_path().read_bytes()
+
+    def v2_review(self, gate_b=True):
+        self.enable_v2()
+        result = self.bind()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.prepare_review(gate_b=gate_b)
 
     def environment(self, extra=None):
         environment = os.environ.copy()
@@ -149,10 +244,15 @@ class WorkflowGateTests(unittest.TestCase):
     def write_json(self, relative, data):
         self.write(relative, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
 
-    def write_review_log(self, findings=None):
+    def write_review_log(self, findings=None, created_at=None):
         self.write_json(
             "LocalArtifacts/code-review/review-log.json",
-            {"version": 1, "rounds": [], "findings": findings or {}},
+            {
+                "version": 1,
+                "created_at": created_at or datetime.now(timezone.utc).isoformat(),
+                "rounds": [],
+                "findings": findings or {},
+            },
         )
 
     def capture_review_snapshot(self, tracked, untracked=(), issue=ISSUE):
@@ -458,7 +558,7 @@ class WorkflowGateTests(unittest.TestCase):
         self.bind()
         definition = json.loads(DEFINITION.read_text(encoding="utf-8"))
         definition["stages"][0]["title"] = "changed"
-        self.write_json("Tools/Workflow/issue-delivery.json", definition)
+        self.write_json("Tools/Workflow/definitions/issue-delivery/v1.json", definition)
         result = self.cli("check", "--phase", "commit")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("定义摘要", result.stderr)
@@ -598,12 +698,11 @@ class WorkflowGateTests(unittest.TestCase):
         self.bind()
         definition = json.loads(DEFINITION.read_text(encoding="utf-8"))
         definition["stages"][0]["title"] = "changed without version bump"
-        self.write_json("Tools/Workflow/issue-delivery.json", definition)
+        self.write_json("Tools/Workflow/definitions/issue-delivery/v1.json", definition)
         rejected = self.bind("--replace")
         self.assertNotEqual(rejected.returncode, 0)
         self.assertIn("version", rejected.stderr)
-        definition["version"] = 2
-        self.write_json("Tools/Workflow/issue-delivery.json", definition)
+        self.enable_v2()
         accepted = self.bind("--replace")
         self.assertEqual(accepted.returncode, 0, accepted.stderr)
         self.assertEqual(self.binding()["workflowVersion"], 2)
@@ -655,7 +754,7 @@ class WorkflowGateTests(unittest.TestCase):
         self.assertEqual(index_path.read_bytes(), before)
 
     def test_unbound_check_does_not_need_definition(self):
-        self.write("Tools/Workflow/issue-delivery.json", "{broken")
+        self.write("Tools/Workflow/definitions/issue-delivery/v1.json", "{broken")
         result = self.cli("check", "--phase", "commit")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("未绑定", result.stdout)
@@ -1096,6 +1195,556 @@ class WorkflowGateTests(unittest.TestCase):
         unsupported = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
         self.assertNotEqual(unsupported.returncode, 0)
         self.assertIn("不是本切片支持", unsupported.stderr)
+
+    def test_versioned_definitions_preserve_v1_and_define_v2_stage_model(self):
+        v1 = json.loads(DEFINITION.read_text(encoding="utf-8"))
+        v2 = json.loads(V2_DEFINITION.read_text(encoding="utf-8"))
+        self.assertEqual(
+            hashlib.sha256(DEFINITION.read_bytes()).hexdigest(),
+            "ce7b95b07a83e9ec28c470bfbebd5ddae1069bd3dd562d26f49cd2f92011cadf",
+        )
+        self.assertEqual([stage["id"] for stage in v1["stages"]], [
+            "prepare", "plan-gate", "implement-verify", "self-review-gate-b",
+            "commit-push", "close",
+        ])
+        self.assertEqual([stage["id"] for stage in v2["stages"]], [
+            "prepare", "plan-gate", "implement-verify", "gate-b-review",
+            "commit-push", "close",
+        ])
+        stages = {stage["id"]: stage for stage in v2["stages"]}
+        self.assertEqual(stages["implement-verify"]["title"], "实施、验证与自主双轴审查")
+        self.assertEqual(stages["gate-b-review"]["title"], "Gate B 评审")
+        self.assertIn(
+            "docs/agents/workflows/Bliss.WorktreeCodeReviewWorkflow.md",
+            stages["implement-verify"]["reading_entries"],
+        )
+        self.assertIn(
+            "docs/templates/review-entry-checkpoint.md",
+            stages["implement-verify"]["reading_entries"],
+        )
+        self.assertEqual(
+            stages["gate-b-review"]["reading_entries"],
+            ["docs/templates/gate-b-brief.md"],
+        )
+        self.assertEqual(v2["managed_transition"]["from"], "gate-b-review")
+        self.assertTrue(all("status" not in edge for edge in v2["back_edges"]))
+        self.assertEqual(
+            [
+                (edge["when"], edge["from"], edge["to"], edge["applies_to"])
+                for edge in v2["back_edges"]
+            ],
+            [
+                ("plan-hash-not-current", "*", "plan-gate",
+                 ["stop-gate-cursor", "gate-b-result"]),
+                ("stop-gate-active", "implement-verify", "implement-verify",
+                 ["stop-gate-cursor"]),
+                ("stop-gate-acknowledged", "implement-verify", "implement-verify",
+                 ["stop-gate-cursor"]),
+                ("gate-b-rejected", "gate-b-review", "implement-verify",
+                 ["gate-b-result"]),
+            ],
+        )
+
+    def test_v2_bind_without_log_creates_epoch(self):
+        self.enable_v2()
+        before = datetime.now(timezone.utc)
+        result = self.bind()
+        after = datetime.now(timezone.utc)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        binding = self.binding()
+        bound_at = datetime.fromisoformat(binding["boundAt"].replace("Z", "+00:00"))
+        self.assertEqual(binding["workflowVersion"], 2)
+        self.assertEqual(
+            binding["definitionSha256"],
+            hashlib.sha256(V2_DEFINITION.read_bytes()).hexdigest(),
+        )
+        self.assertLessEqual(before, bound_at)
+        self.assertLessEqual(bound_at, after)
+        self.assertFalse(self.review_log_path().exists())
+        kickoff = self.cli("kickoff", "--issue", str(ISSUE))
+        self.assertIn("workflow: issue-delivery v2", kickoff.stdout)
+        self.assertIn("current_stage: unknown", kickoff.stdout)
+        self.assertIn("stop_gate: unknown", kickoff.stdout)
+
+    def test_v2_bind_refuses_existing_log(self):
+        self.enable_v2()
+        self.write_review_log()
+        result = self.bind()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("活动 review log", result.stderr)
+        self.assertFalse(self.binding_file().exists())
+
+    def test_v2_bind_preblocks_log_initialized_before_bind(self):
+        self.enable_v2()
+        self.initialize_review_log()
+        result = self.bind()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("活动 review log", result.stderr)
+        self.assertFalse(self.binding_file().exists())
+
+    def test_v2_same_issue_rebind_preserves_epoch_and_log(self):
+        self.enable_v2()
+        self.assertEqual(self.bind().returncode, 0)
+        self.prepare_review()
+        original = self.binding()
+        log = self.review_log_bytes()
+        result = self.bind("--replace")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        binding = self.binding()
+        self.assertNotEqual(binding["generation"], original["generation"])
+        self.assertEqual(binding["boundAt"], original["boundAt"])
+        self.assertEqual(binding["issue"], original["issue"])
+        self.assertEqual(self.review_log_bytes(), log)
+        kickoff = self.cli("kickoff", "--issue", str(ISSUE))
+        self.assertIn("stop_gate: clear", kickoff.stdout)
+
+    def test_v2_repeated_same_issue_rebinds_keep_epoch(self):
+        self.enable_v2()
+        self.bind()
+        self.prepare_review()
+        original = self.binding()
+        log = self.review_log_bytes()
+        generations = {original["generation"]}
+        for _ in range(2):
+            result = self.bind("--replace")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            binding = self.binding()
+            self.assertEqual(binding["boundAt"], original["boundAt"])
+            generations.add(binding["generation"])
+            self.assertEqual(self.review_log_bytes(), log)
+        self.assertEqual(len(generations), 3)
+
+    def test_v2_same_issue_rebind_keeps_stop_gate(self):
+        self.enable_v2()
+        self.bind()
+        self.prepare_review(gate_b=False)
+        self.set_stop_gate_status(active=True)
+        original = self.binding()
+        log = self.review_log_bytes()
+        result = self.bind("--replace")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.binding()["boundAt"], original["boundAt"])
+        self.assertNotEqual(self.binding()["generation"], original["generation"])
+        self.assertEqual(self.review_log_bytes(), log)
+        self.assertTrue((self.root / "LocalArtifacts" / "code-review" / "stop-gate-active").exists())
+        kickoff = self.cli("kickoff", "--issue", str(ISSUE))
+        self.assertIn("current_stage: implement-verify", kickoff.stdout)
+        self.assertIn("stop_gate: active", kickoff.stdout)
+        self.assertIn("停止门禁 active", kickoff.stdout)
+        self.assertIn("start-round --stop-gate-user-decision", kickoff.stdout)
+        self.assertNotIn("check --phase commit", kickoff.stdout)
+
+    def test_v2_issue_change_refuses_active_log(self):
+        self.enable_v2()
+        self.bind()
+        self.prepare_review()
+        original = self.binding()
+        log = self.review_log_bytes()
+        result = self.cli("bind", "--issue", str(ISSUE + 1), "--replace")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("活动 review log", result.stderr)
+        self.assertEqual(self.binding(), original)
+        self.assertEqual(self.review_log_bytes(), log)
+
+    def test_v2_archive_then_new_ticket_bind_initializes_new_log(self):
+        self.enable_v2()
+        self.bind()
+        self.prepare_review()
+        original = self.binding()
+        old_log = self.review_log_bytes()
+        archived = self.archive_review_log()
+        self.assertFalse(self.review_log_path().exists())
+        result = self.cli("bind", "--issue", str(ISSUE + 1), "--replace")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        binding = self.binding()
+        self.assertEqual(binding["issue"], ISSUE + 1)
+        self.assertNotEqual(binding["boundAt"], original["boundAt"])
+        self.assertGreater(
+            datetime.fromisoformat(binding["boundAt"].replace("Z", "+00:00")),
+            datetime.fromisoformat(original["boundAt"].replace("Z", "+00:00")),
+        )
+        missing = self.cli("kickoff", "--issue", str(ISSUE + 1))
+        self.assertIn("stop_gate: unknown", missing.stdout)
+        self.assertIn("current_stage: unknown", missing.stdout)
+        self.initialize_review_log()
+        initialized = self.cli("kickoff", "--issue", str(ISSUE + 1))
+        self.assertIn("stop_gate: clear", initialized.stdout)
+        created_at = json.loads(self.review_log_path().read_text(encoding="utf-8"))["created_at"]
+        self.assertGreaterEqual(
+            datetime.fromisoformat(created_at.replace("Z", "+00:00")),
+            datetime.fromisoformat(binding["boundAt"].replace("Z", "+00:00")),
+        )
+        self.assertEqual(archived.read_bytes(), old_log)
+
+    def test_v2_bind_repair_requires_no_active_log(self):
+        self.enable_v2()
+        self.bind()
+        self.prepare_review()
+        self.binding_file().write_text("{broken", encoding="utf-8")
+        rejected = self.bind("--replace")
+        self.assertNotEqual(rejected.returncode, 0)
+        self.assertIn("活动 review log", rejected.stderr)
+        self.assertEqual(self.binding_file().read_bytes(), b"{broken")
+        self.archive_review_log()
+        repaired = self.bind("--replace")
+        self.assertEqual(repaired.returncode, 0, repaired.stderr)
+        self.assertEqual(self.binding()["issue"], ISSUE)
+        self.assertEqual(self.binding()["workflowVersion"], 2)
+        self.assertFalse(self.review_log_path().exists())
+
+    def test_v2_definition_versions_fail_closed_without_fallback(self):
+        self.enable_v2()
+        self.bind()
+        definitions = self.root / "Tools" / "Workflow" / "definitions" / "issue-delivery"
+        definitions.joinpath("v2.json").unlink()
+        missing = self.cli("kickoff", "--issue", str(ISSUE))
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertIn("v2 不存在", missing.stderr)
+        shutil.copy2(V2_DEFINITION, definitions / "v2.json")
+        definition = json.loads((definitions / "v2.json").read_text(encoding="utf-8"))
+        definition["version"] = 3
+        self.write_json("Tools/Workflow/definitions/issue-delivery/v2.json", definition)
+        mismatch = self.cli("kickoff", "--issue", str(ISSUE))
+        self.assertNotEqual(mismatch.returncode, 0)
+        self.assertIn("内部 version=3 与文件名版本 v2 不一致", mismatch.stderr)
+        shutil.copy2(V2_DEFINITION, definitions / "v2.json")
+        (definitions / "v2.json").write_bytes((definitions / "v2.json").read_bytes() + b"\n")
+        digest = self.cli("kickoff", "--issue", str(ISSUE))
+        self.assertEqual(digest.returncode, 0, digest.stderr)
+        self.assertIn("绑定定义摘要与当前定义不一致", digest.stdout)
+        self.assertIn("slice_status: blocked", digest.stdout)
+
+    def test_v2_required_back_edge_is_enforced_before_result(self):
+        self.enable_v2()
+        self.bind()
+        self.prepare_review()
+        self.write_reviewed_gate_b()
+        definition = json.loads(V2_DEFINITION.read_text(encoding="utf-8"))
+        definition["back_edges"] = [
+            edge for edge in definition["back_edges"] if edge["when"] != "gate-b-rejected"
+        ]
+        self.write_json("Tools/Workflow/definitions/issue-delivery/v2.json", definition)
+        result = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("gate-b-rejected/gate-b-result", result.stderr)
+
+    def test_v2_kickoff_unbound_unknown(self):
+        self.enable_v2()
+        self.write_gate_a()
+        self.write(".review-git/issues/#170/plan/plan.md", "# changed plan\n")
+        unbound = self.cli("kickoff", "--issue", str(ISSUE))
+        self.assertIn("workflow: issue-delivery v2", unbound.stdout)
+        self.assertIn("current_stage: unknown", unbound.stdout)
+        self.assertIn("stop_gate: unknown", unbound.stdout)
+        self.assertEqual(self.bind().returncode, 0)
+        self.binding_file().write_text("{broken", encoding="utf-8")
+        invalid = self.cli("kickoff", "--issue", str(ISSUE))
+        self.assertIn("binding: invalid", invalid.stdout)
+        self.assertIn("current_stage: unknown", invalid.stdout)
+        self.assertIn("stop_gate: unknown", invalid.stdout)
+
+    def test_v2_kickoff_missing_or_unowned_log(self):
+        self.enable_v2()
+        self.bind()
+        self.write_gate_a()
+        self.write(".review-git/issues/#170/plan/plan.md", "# changed plan\n")
+        missing = self.cli("kickoff", "--issue", str(ISSUE))
+        self.assertIn("current_stage: plan-gate", missing.stdout)
+        self.assertIn("stop_gate: unknown", missing.stdout)
+        self.write_review_log(created_at="2000-01-01T00:00:00+00:00")
+        unowned = self.cli("kickoff", "--issue", str(ISSUE))
+        self.assertIn("current_stage: plan-gate", unowned.stdout)
+        self.assertIn("stop_gate: unknown", unowned.stdout)
+        self.write_gate_a()
+        self.write_review_log()
+        owned = self.cli("kickoff", "--issue", str(ISSUE))
+        self.assertIn("current_stage: unknown", owned.stdout)
+        self.assertIn("stop_gate: clear", owned.stdout)
+        (self.root / ".review-git" / "issues" / f"#{ISSUE}" / "plan" / "state.json").unlink()
+        no_gate = self.cli("kickoff", "--issue", str(ISSUE))
+        self.assertIn("current_stage: unknown", no_gate.stdout)
+        self.assertIn("stop_gate: clear", no_gate.stdout)
+
+    def test_v2_kickoff_untriggered_clear_unknown_stage(self):
+        self.v2_review()
+        kickoff = self.cli("kickoff", "--issue", str(ISSUE))
+        self.assertIn("current_stage: unknown", kickoff.stdout)
+        self.assertIn("stop_gate: clear", kickoff.stdout)
+        self.assertIn("slice_status: gate-b-passed", kickoff.stdout)
+
+    def test_v2_kickoff_active_gate(self):
+        self.v2_review()
+        self.set_stop_gate_status(active=True)
+        kickoff = self.cli("kickoff", "--issue", str(ISSUE))
+        self.assertIn("current_stage: implement-verify", kickoff.stdout)
+        self.assertIn("stop_gate: active", kickoff.stdout)
+
+    def test_v2_kickoff_acknowledged_gate(self):
+        self.v2_review()
+        self.set_stop_gate_status(acknowledged=True)
+        kickoff = self.cli("kickoff", "--issue", str(ISSUE))
+        self.assertIn("current_stage: implement-verify", kickoff.stdout)
+        self.assertIn("stop_gate: clear", kickoff.stdout)
+
+    def test_v2_kickoff_active_gate_and_changed_plan(self):
+        self.v2_review()
+        self.set_stop_gate_status(active=True)
+        self.write(".review-git/issues/#170/plan/plan.md", "# changed plan\n")
+        kickoff = self.cli("kickoff", "--issue", str(ISSUE))
+        self.assertIn("current_stage: plan-gate", kickoff.stdout)
+        self.assertIn("stop_gate: active", kickoff.stdout)
+        self.assertIn("停止门禁 active", kickoff.stdout)
+
+    def test_v2_log_created_after_bind_is_owned(self):
+        self.enable_v2()
+        self.bind()
+        self.write_review_log()
+        kickoff = self.cli("kickoff", "--issue", str(ISSUE))
+        self.assertIn("current_stage: unknown", kickoff.stdout)
+        self.assertIn("stop_gate: clear", kickoff.stdout)
+
+    def test_v2_ownership_timestamp_boundary(self):
+        self.enable_v2()
+        self.bind()
+        binding = self.binding()
+        binding["boundAt"] = "2026-12-29T09:00:00.123456Z"
+        self.binding_file().write_text(json.dumps(binding), encoding="utf-8")
+        self.write_review_log(created_at="2026-12-29T09:00:00.123456+00:00")
+        equal = self.cli("kickoff", "--issue", str(ISSUE))
+        self.assertIn("stop_gate: clear", equal.stdout)
+        self.write_review_log(created_at="2026-12-29T09:00:00.123455+00:00")
+        earlier = self.cli("kickoff", "--issue", str(ISSUE))
+        self.assertIn("stop_gate: unknown", earlier.stdout)
+
+    def test_v2_clock_rollback_fails_closed(self):
+        self.v2_review()
+        self.write_review_log(created_at="2000-01-01T00:00:00+00:00")
+        log = self.review_log_bytes()
+        kickoff = self.cli("kickoff", "--issue", str(ISSUE))
+        self.assertIn("stop_gate: unknown", kickoff.stdout)
+        checked = self.cli("check", "--phase", "commit")
+        self.assertNotEqual(checked.returncode, 0)
+        self.assertIn("review log 不属于当前 ticket epoch", checked.stderr)
+        self.assertIn("早于当前绑定", checked.stderr)
+        self.assertEqual(self.review_log_bytes(), log)
+
+    def test_v2_check_rejects_missing_or_unowned_log(self):
+        self.v2_review()
+        self.review_log_path().unlink()
+        missing = self.cli("check", "--phase", "commit")
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertIn("review log 不属于当前 ticket epoch", missing.stderr)
+        self.assertIn("review log 缺失", missing.stderr)
+        self.assertFalse(self.review_log_path().exists())
+        self.write_review_log(created_at="2000-01-01T00:00:00+00:00")
+        unowned = self.cli("check", "--phase", "commit")
+        self.assertNotEqual(unowned.returncode, 0)
+        self.assertIn("早于当前绑定", unowned.stderr)
+        self.assertTrue(self.review_log_path().exists())
+
+    def test_v2_same_issue_rebind_start_round_still_blocked(self):
+        self.enable_v2()
+        self.bind()
+        self.write_gate_a()
+        self.write_stop_gate_trigger_log()
+        self.set_stop_gate_status(active=True)
+        original = self.binding()
+        log = self.review_log_bytes()
+        result = self.bind("--replace")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.binding()["boundAt"], original["boundAt"])
+        self.assertEqual(self.review_log_bytes(), log)
+        kickoff = self.cli("kickoff", "--issue", str(ISSUE))
+        self.assertIn("stop_gate: active", kickoff.stdout)
+        blocked = subprocess.run(
+            [
+                sys.executable,
+                str(REPOSITORY_ROOT / "Tools" / "CodeReview" / "review_log.py"),
+                "start-round",
+                "--directory",
+                str(self.root / "LocalArtifacts" / "code-review"),
+                "--mode",
+                "incremental",
+                "--snapshot",
+                str(self.root / "missing-snapshot"),
+                "--scope",
+                "must stay blocked",
+            ],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertIn("Review stop gate is active", blocked.stderr)
+        self.assertEqual(self.review_log_bytes(), log)
+
+    def test_v2_result_stage_output(self):
+        self.v2_review()
+        clean = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
+        self.assertEqual(clean.returncode, 0, clean.stderr)
+        self.assertIn("workflow: issue-delivery v2", clean.stdout)
+        self.assertIn("current_stage: gate-b-review", clean.stdout)
+        self.assertIn("next_stage: commit-push", clean.stdout)
+        self.assertIn("docs/agents/workflows/Bliss.CommitProtocol.md", clean.stdout)
+        self.assertNotIn("self-review-gate-b", clean.stdout)
+        (self.root / ".review-git" / "issues" / f"#{ISSUE}" / "implementation"
+         / "snapshots" / "round-1" / "manifest.json").unlink()
+        incomplete = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
+        self.assertIn("current_stage: gate-b-review", incomplete.stdout)
+        self.assertIn("next_stage: none", incomplete.stdout)
+        self.assertIn("docs/templates/gate-b-brief.md", incomplete.stdout)
+        self.write_reviewed_gate_b()
+        rejected = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
+        self.assertEqual(rejected.returncode, 0, rejected.stderr)
+        self.assertIn("current_stage: implement-verify", rejected.stdout)
+        self.assertIn("next_stage: none", rejected.stdout)
+        self.assertIn("CODING_STANDARDS.md", rejected.stdout)
+        self.assertIn("Bliss.WorktreeCodeReviewWorkflow.md", rejected.stdout)
+        self.assertNotIn("next_stage: commit-push", rejected.stdout)
+
+    def test_v2_result_plan_hash_priority(self):
+        self.v2_review()
+        self.write(".review-git/issues/#170/plan/plan.md", "# changed plan\n")
+        passed = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
+        self.assertIn("current_stage: plan-gate", passed.stdout)
+        self.assertIn("next_stage: plan-gate", passed.stdout)
+        self.assertIn("docs/templates/worker-kickoff.md", passed.stdout)
+        self.assertIn("先按 missing 修复 Gate A/planHash", passed.stdout)
+        self.assertNotIn("check --phase commit", passed.stdout)
+        self.write_reviewed_gate_b()
+        rejected = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
+        self.assertIn("current_stage: plan-gate", rejected.stdout)
+        self.assertIn("next_stage: plan-gate", rejected.stdout)
+        self.assertIn("先按 missing 修复 Gate A/planHash", rejected.stdout)
+
+    def test_v2_result_ownership_and_stage_output(self):
+        self.v2_review()
+        before = self.snapshot_tree()
+        clean = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
+        self.assertEqual(self.snapshot_tree(), before)
+        self.assertIn("next_stage: commit-push", clean.stdout)
+        self.write_review_log(created_at="2000-01-01T00:00:00+00:00")
+        old_log = self.review_log_bytes()
+        unowned = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
+        self.assertEqual(self.review_log_bytes(), old_log)
+        self.assertIn("current_stage: gate-b-review", unowned.stdout)
+        self.assertIn("next_stage: none", unowned.stdout)
+        self.assertIn("review log 不属于当前 ticket epoch", unowned.stdout)
+        self.assertIn("docs/templates/gate-b-brief.md", unowned.stdout)
+
+    def test_v2_result_unbound_and_invalid_binding(self):
+        self.enable_v2()
+        self.write_gate_a()
+        self.write_gate_b()
+        unbound = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
+        self.assertIn("current_stage: unknown", unbound.stdout)
+        self.assertIn("next_stage: none", unbound.stdout)
+        self.assertIn("slice_status: not-managed", unbound.stdout)
+        self.assertIn("reading_entries:\nmissing:", unbound.stdout)
+        self.bind()
+        (self.root / ".review-git" / "issues" / f"#{ISSUE}" / "plan" / "state.json").unlink()
+        valid_no_gate_a = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
+        self.assertIn("current_stage: gate-b-review", valid_no_gate_a.stdout)
+        self.assertIn("next_stage: none", valid_no_gate_a.stdout)
+        self.assertIn("Gate plan 状态缺失", valid_no_gate_a.stdout)
+        self.binding_file().write_text("{broken", encoding="utf-8")
+        invalid = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
+        self.assertIn("binding: invalid", invalid.stdout)
+        self.assertIn("current_stage: unknown", invalid.stdout)
+        self.assertIn("next_stage: none", invalid.stdout)
+        self.assertIn("reading_entries:\nmissing:", invalid.stdout)
+
+    def test_v2_missing_gate_a_plan_hash_does_not_advance_stop_or_rejected(self):
+        self.v2_review()
+        state_path = (
+            self.root / ".review-git" / "issues" / f"#{ISSUE}" / "plan" / "state.json"
+        )
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state.pop("planHash")
+        state_path.write_text(json.dumps(state), encoding="utf-8")
+        self.write_reviewed_gate_b()
+        self.set_stop_gate_status(active=True)
+        result = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
+        self.assertIn("current_stage: unknown", result.stdout)
+        self.assertIn("next_stage: none", result.stdout)
+        self.assertIn("Gate A state 缺少 planHash", result.stdout)
+        kickoff = self.cli("kickoff", "--issue", str(ISSUE))
+        self.assertIn("current_stage: unknown", kickoff.stdout)
+        self.assertIn("stop_gate: active", kickoff.stdout)
+
+    def test_v2_cursor_follows_definition_targets(self):
+        self.enable_v2()
+        definition = json.loads(V2_DEFINITION.read_text(encoding="utf-8"))
+        definition["version"] = 3
+        definition["managed_transition"]["to"] = "implement-verify"
+        targets = {
+            "plan-hash-not-current": "prepare",
+            "stop-gate-active": "gate-b-review",
+            "gate-b-rejected": "close",
+        }
+        for edge in definition["back_edges"]:
+            edge["to"] = targets.get(edge["when"], edge["to"])
+        order = {
+            "stop-gate-active": 0,
+            "plan-hash-not-current": 1,
+            "stop-gate-acknowledged": 2,
+            "gate-b-rejected": 3,
+        }
+        definition["back_edges"].sort(key=lambda edge: order[edge["when"]])
+        self.write_json("Tools/Workflow/definitions/issue-delivery/v3.json", definition)
+        self.bind()
+        self.assertEqual(self.binding()["workflowVersion"], 3)
+        legacy = self.binding()
+        missing_bound_at = dict(legacy)
+        missing_bound_at.pop("boundAt")
+        self.binding_file().write_text(json.dumps(missing_bound_at), encoding="utf-8")
+        missing = self.cli("kickoff", "--issue", str(ISSUE))
+        self.assertEqual(missing.returncode, 0, missing.stderr)
+        self.assertIn("实例绑定 v3 缺少必要字符串字段：boundAt", missing.stdout)
+        self.binding_file().write_text(json.dumps(legacy), encoding="utf-8")
+        self.prepare_review()
+        clean = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
+        self.assertIn("current_stage: gate-b-review", clean.stdout)
+        self.assertIn("next_stage: implement-verify", clean.stdout)
+        self.assertIn("CODING_STANDARDS.md", clean.stdout)
+        self.write_reviewed_gate_b()
+        rejected = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
+        self.assertIn("current_stage: close", rejected.stdout)
+        self.assertIn("next_stage: none", rejected.stdout)
+        self.assertIn("scripts/check-acceptance-checkboxes.sh", rejected.stdout)
+        self.write(".review-git/issues/#170/plan/plan.md", "# changed plan\n")
+        mismatch = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
+        self.assertIn("current_stage: prepare", mismatch.stdout)
+        self.assertIn("next_stage: prepare", mismatch.stdout)
+        self.assertIn("docs/agents/workflows/Bliss.AgentSessionStartup.md", mismatch.stdout)
+        self.write_gate_a()
+        self.set_stop_gate_status(active=True)
+        kickoff = self.cli("kickoff", "--issue", str(ISSUE))
+        self.assertIn("current_stage: gate-b-review", kickoff.stdout)
+        self.assertIn("stop_gate: active", kickoff.stdout)
+        self.write(".review-git/issues/#170/plan/plan.md", "# changed under active gate\n")
+        ordered = self.cli("kickoff", "--issue", str(ISSUE))
+        self.assertIn("current_stage: gate-b-review", ordered.stdout)
+        self.assertIn("stop_gate: active", ordered.stdout)
+
+    def test_v1_binding_keeps_legacy_outputs_with_v2_present(self):
+        self.prepare_review()
+        self.bind()
+        legacy = self.binding()
+        legacy.pop("boundAt")
+        self.binding_file().write_text(json.dumps(legacy), encoding="utf-8")
+        self.enable_v2()
+        kickoff = self.cli("kickoff", "--issue", str(ISSUE))
+        self.assertIn("workflow: issue-delivery v1", kickoff.stdout)
+        self.assertIn("self-review-gate-b", kickoff.stdout)
+        self.assertNotIn("current_stage:", kickoff.stdout)
+        self.assertNotIn("stop_gate:", kickoff.stdout)
+        result = self.cli("result", "--issue", str(ISSUE), "--gate", "B")
+        self.assertIn("workflow: issue-delivery v1", result.stdout)
+        self.assertIn("current_stage: self-review-gate-b", result.stdout)
+        self.assertIn("next_stage: commit-push", result.stdout)
+        self.assertNotIn("stop_gate:", result.stdout)
 
 
 if __name__ == "__main__":

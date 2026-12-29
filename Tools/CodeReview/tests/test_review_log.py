@@ -441,6 +441,76 @@ class ReviewLogCliTests(unittest.TestCase):
         summary = (self.session / "review-summary.md").read_text(encoding="utf-8")
         self.assertIn("| R1 | full | 1 | 0 | 0 | 0 | 继续 |", summary)
 
+    def test_stop_gate_status_is_read_only_and_tracks_acknowledgement(self):
+        def session_files():
+            return {
+                path.relative_to(self.session).as_posix(): path.read_bytes()
+                for path in self.session.rglob("*")
+                if path.is_file()
+            }
+
+        first = self.init_and_start()
+        before = session_files()
+        clean = self.invoke("stop-gate-status")
+        self.assertEqual(
+            json.loads(clean.stdout),
+            {"active": False, "acknowledged": False, "triggers": []},
+        )
+        self.assertEqual(session_files(), before)
+        self.complete_round_with_new_finding(first, "first finding")
+        second = self.next_round("full")
+        self.complete_round_with_new_finding(second, "second finding")
+        third = self.next_round("full")
+        self.complete_round_with_new_finding(third, "third finding")
+        before = session_files()
+        active = self.invoke("stop-gate-status")
+        active_data = json.loads(active.stdout)
+        self.assertTrue(active_data["active"])
+        self.assertFalse(active_data["acknowledged"])
+        self.assertIn(
+            "design-convergence-third-full",
+            [trigger["code"] for trigger in active_data["triggers"]],
+        )
+        self.assertEqual(session_files(), before)
+        self.invoke(
+            "start-round",
+            "--mode",
+            "incremental",
+            "--snapshot",
+            str(self.new_snapshot()),
+            "--scope",
+            "user-approved continuation",
+            "--stop-gate-user-decision",
+            "User confirmed continuing after the convergence checkpoint.",
+        )
+        before = session_files()
+        acknowledged = self.invoke("stop-gate-status")
+        acknowledged_data = json.loads(acknowledged.stdout)
+        self.assertFalse(acknowledged_data["active"])
+        self.assertTrue(acknowledged_data["acknowledged"])
+        self.assertEqual(acknowledged_data["triggers"], [])
+        self.assertEqual(session_files(), before)
+        self.invoke("verify")
+
+    def test_init_refuses_existing_log_without_resetting_it(self):
+        self.run_tool("init", "--directory", str(self.session))
+        before = {
+            path.name: path.read_bytes()
+            for path in (self.session / "review-log.json", self.session / "review-summary.md")
+        }
+        duplicate = self.run_tool(
+            "init", "--directory", str(self.session), check=False
+        )
+        self.assertNotEqual(duplicate.returncode, 0)
+        self.assertIn("Review log already exists", duplicate.stderr)
+        self.assertEqual(
+            {
+                path.name: path.read_bytes()
+                for path in (self.session / "review-log.json", self.session / "review-summary.md")
+            },
+            before,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
