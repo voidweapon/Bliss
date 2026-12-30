@@ -3,8 +3,8 @@
 ## Meta
 
 - Status: agreed（2026-12-30 用户确认）
-- Implementation: not started（本文只记录共识；尚未批准/完成代码实现）
-- Tracking issue: 待创建
+- Implementation: S1 delivered locally（pytest 28 passed；#202 试点与 #97/#204 真实验证通过；AC8/AC10 证据见 #201；S1 代码在 DSH 工作区，不在本仓库）
+- Tracking issue: [#201](https://github.com/voidweapon/Bliss/issues/201)
 - Scope: 单 issue 的 Copilot-SDK session 开工、Gate A/B 评审回流、用户批准后的提交交接
 - Decision owner: 用户
 - Related: [ADR 0004](../adr/0004-multi-agent-pilot.md)、[issue tracker](../agents/issue-tracker.md)、[CommitProtocol](../agents/workflows/Bliss.CommitProtocol.md)、[Agent 编排器草案](/Users/voidweapon/DeepSeekHarness/Bliss/agent-orchestrator-plan.md)
@@ -108,8 +108,8 @@ S1 只做**一张 issue 的闭环**，验证 DSH 能作为 Copilot 的日常调�
 
 - S1 实现为一个 slice：本地 orchestrator 进程、ledger、`.review-git` review 结果 watcher、锁等待、SDK session 发送/读取、权限/聚合审批桥、临时 issue 自测与使用说明。
 - 预估 **40–80 次 model requests，硬上限 100**；未获额外批准不 commit/push/merge。
-- Tracking issue 尚未创建；实施前按仓库流程补 issue、写入验收映射与预算确认。
-- 尚未实现；本文件不是代码完成或验收证据。
+- Tracking issue [#201](https://github.com/voidweapon/Bliss/issues/201) 已于 2026-12-30 创建，内含验收映射、预算与事件时序矩阵。
+- S1 已在 DSH 工作区本地实现，测试与真实验证结果见 #201/#97/#204；本文件不代替代码验收证据。S1 代码不在本仓库；本设计文档随 #201 分支提交，未合并。
 
 ## 8. 实现时需要查清的细节（不是未决设计）
 
@@ -119,4 +119,12 @@ S1 只做**一张 issue 的闭环**，验证 DSH 能作为 Copilot 的日常调�
 - 读取 `.review-git` state 并识别 reviewId/round 的 watcher 细节；
 - 单测/fixture 结构、真实临时 issue 的创建与清理方式。
 
-这些属于实现细节；若会改变已确认的用户行为、权限或范围，须先回来问用户。
+这些属于实现细节；2026-12-30 的实现已在 DSH 工作区 `copilot-orchestrator/` 确定它们，具体见该目录 README 与 #201 的交付记录。若实现中发现会改变已确认的用户行为、权限或范围，仍须先回来问用户。
+
+## 9. 实现状态（2026-12-30）
+
+- **实现位置**：DSH 工作区 `/Users/voidweapon/DeepSeekHarness/Bliss/copilot-orchestrator/`，与现有 `review-bridge/` 并列；代码和本地 ledger 不写入 Bliss 仓库，现有 `review-bridge`、W1/W2 和手动 Rider Chat 未修改。DSH 日常入口为 [copilot-orchestrator skill](/Users/voidweapon/.agents/skills/copilot-orchestrator/SKILL.md)。
+- **能力**：独立 Python daemon + ledger、SDK session（`working_directory` = issue worktree、`MANUAL` + `on_request`）、brief、Gate A/B `reviewed` 自动回流、Rider `inuse` 锁等待、`client_turn_id` 外发幂等、工具审批/`ask_user` 问题桥、Gate A PASS 人工继续、Gate B PASS 后聚合提交授权、预算独立计数与停止条件、交付不确定处理。
+- **验证**：DSH 本地 pytest suite **28 passed**（FakeSDK、临时 git 仓库、fixture、受控事件顺序）；真实运行包括一次性 SDK 试点 #202、真实票 #97 与受控临时验证票 #204。试点 #202 验证了 transport/权限/锁/Gate A PASS（其审批由测试操作者通过 CLI 模拟）；#97 验证了 Gate A/B 真实 PASS 与 Gate B 后的提交交接；#204 验证了两轮真实 `reviewed`+blocking 自动回流、Gate A/B PASS、Gate B 后 `commit+push+comment` 的自动匹配与授权 `completed`（push 首次网络失败的重试由操作者按同一动作包放行）。真实运行中发现并修复了 quoted newline 解析与新文件 untracked→staged 授权摘要两个 S1 缺口。详细证据见 #201、#97、#204。
+- **边界**：只读文件自动放行；写文件、shell（包括只读 shell 检查）、网络、MCP、未知操作仍需用户 pending。`merge` 不在 S1 自动授权集合内。Rider `inuse` 锁是单 writer 避让信号，不是官方强制互斥锁。
+- **当前状态**：S1 交付与真实验证完成，AC1–AC11 已勾选（2026-12-30）；本设计文档随 #201 分支提交，未合并；S1 代码仍在 DSH 工作区、未纳入 Bliss 仓库；未自动开始下一张真实票。
