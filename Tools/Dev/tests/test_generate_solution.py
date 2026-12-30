@@ -3,6 +3,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import uuid
+from collections import Counter
 from pathlib import Path
 
 
@@ -182,19 +184,26 @@ class GenerateSolutionTests(unittest.TestCase):
     def parse_solution(self):
         projects = {}
         folders_by_guid = {}
-        nested_projects = {}
-        in_nested_projects = False
+        configurations = Counter()
+        nested_projects = []
+        section = None
         text = (self.root / "Bliss.sln").read_text(encoding="utf-8")
         for line in text.splitlines():
             if line == "\tGlobalSection(NestedProjects) = preSolution":
-                in_nested_projects = True
+                section = "nesting"
                 continue
-            if in_nested_projects and line == "\tEndGlobalSection":
-                in_nested_projects = False
+            if line == "\tGlobalSection(ProjectConfigurationPlatforms) = postSolution":
+                section = "configuration"
                 continue
-            if in_nested_projects:
+            if line == "\tEndGlobalSection":
+                section = None
+                continue
+            if section == "nesting":
                 child, parent = line.strip().split(" = ")
-                nested_projects[child] = parent
+                nested_projects.append((child, parent))
+                continue
+            if section == "configuration":
+                configurations[line.strip()] += 1
                 continue
             if not line.startswith("Project("):
                 continue
@@ -210,9 +219,11 @@ class GenerateSolutionTests(unittest.TestCase):
             else:
                 projects[entry["path"]] = entry
 
+        parents_by_guid = dict(nested_projects)
+
         def folder_path(guid):
             entry = folders_by_guid[guid]
-            parent_guid = nested_projects.get(guid)
+            parent_guid = parents_by_guid.get(guid)
             if parent_guid is None:
                 return entry["name"]
             return f"{folder_path(parent_guid)}/{entry['name']}"
@@ -220,10 +231,10 @@ class GenerateSolutionTests(unittest.TestCase):
         folders = {
             folder_path(guid): entry for guid, entry in folders_by_guid.items()
         }
-        return text, projects, folders, nested_projects
+        return configurations, projects, folders, nested_projects
 
     def assert_solution_grouping(self):
-        _, projects, folders, nested_projects = self.parse_solution()
+        configurations, projects, folders, nested_projects = self.parse_solution()
         folder_guids = {path: entry["guid"] for path, entry in folders.items()}
         folder_paths = set(EXPECTED_FOLDER_PARENTS)
         self.assertEqual(set(folders), folder_paths)
@@ -232,16 +243,16 @@ class GenerateSolutionTests(unittest.TestCase):
         self.assertEqual(len({entry["guid"] for entry in projects.values()} |
                              {entry["guid"] for entry in folders.values()}), 46 + len(folders))
 
-        for path, expected_folder in EXPECTED_PROJECT_FOLDERS.items():
-            self.assertEqual(nested_projects[projects[path]["guid"]], folder_guids[expected_folder])
-
-        for path, parent_path in EXPECTED_FOLDER_PARENTS.items():
-            if parent_path is None:
-                self.assertNotIn(folder_guids[path], nested_projects)
-            else:
-                self.assertEqual(nested_projects[folder_guids[path]], folder_guids[parent_path])
-
-        return projects, folders, nested_projects
+        expected_relationships = {
+            (projects[path]["guid"], folder_guids[folder])
+            for path, folder in EXPECTED_PROJECT_FOLDERS.items()
+        } | {
+            (folder_guids[path], folder_guids[parent])
+            for path, parent in EXPECTED_FOLDER_PARENTS.items() if parent is not None
+        }
+        self.assertSetEqual(set(nested_projects), expected_relationships)
+        self.assertEqual(len(nested_projects), len(expected_relationships))
+        return configurations, projects
 
     def test_generation_is_deterministic_and_selects_expected_projects(self):
         self.create_unity_solution()
@@ -257,19 +268,33 @@ class GenerateSolutionTests(unittest.TestCase):
         solution = (self.root / "Bliss.sln").read_bytes()
         repeated = self.run_generator()
         check = self.run_generator("--check")
-        text = solution.decode("utf-8")
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(repeated.returncode, 0, repeated.stderr)
         self.assertEqual(check.returncode, 0, check.stderr)
         self.assertEqual((self.root / "Bliss.sln").read_bytes(), solution)
-        projects, folders, nested_projects = self.assert_solution_grouping()
+        configurations, projects = self.assert_solution_grouping()
         self.assertNotIn("Server/Untracked.csproj", projects)
         self.assertNotIn("Unity/Stale.csproj", projects)
-        for path, project in projects.items():
-            build_entries = [line for line in text.splitlines()
-                             if project["guid"] in line and ".Build.0" in line]
-            self.assertEqual(bool(build_entries), not path.startswith("Unity/"))
+
+        expected_guids = {}
+        for line in unity_sln.read_text(encoding="utf-8").splitlines():
+            if line.startswith("Project("):
+                fields = line.split('"')
+                if fields[5].endswith(".csproj"):
+                    expected_guids[f"Unity/{fields[5]}"] = fields[7]
+        for path in TRACKED_PROJECTS:
+            guid = uuid.uuid5(uuid.NAMESPACE_URL, f"github.com/voidweapon/Bliss/{path}")
+            expected_guids[path] = "{" + str(guid).upper() + "}"
+        self.assertEqual({path: entry["guid"] for path, entry in projects.items()}, expected_guids)
+
+        expected_configurations = Counter()
+        for path, guid in expected_guids.items():
+            for config in ("Debug|Any CPU", "Release|Any CPU"):
+                expected_configurations[f"{guid}.{config}.ActiveCfg = {config}"] += 1
+                if path in TRACKED_PROJECTS:
+                    expected_configurations[f"{guid}.{config}.Build.0 = {config}"] += 1
+        self.assertEqual(configurations, expected_configurations)
 
     def test_unclassified_project_fails_closed_without_overwriting_output(self):
         self.create_unity_solution(UNITY_PROJECTS[:-1] + ["Unknown.UnityProject"])
@@ -285,7 +310,7 @@ class GenerateSolutionTests(unittest.TestCase):
     def test_check_rejects_stale_solution_folder_relationship(self):
         self.create_unity_solution()
         self.assertEqual(self.run_generator().returncode, 0)
-        _, projects, folders, nested_projects = self.parse_solution()
+        _, projects, folders, _ = self.parse_solution()
         project_guid = projects["Unity/Bliss.Core.csproj"]["guid"]
         client_folder_guid = folders["Client"]["guid"]
         old_relationship = f"\t\t{project_guid} = {client_folder_guid}"
