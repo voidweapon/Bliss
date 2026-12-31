@@ -163,6 +163,12 @@ Gate B PASS 后，若当前 issue 不是 `follow-up`，把同一次评审的全�
 - **follow-up 的 Gate B 只有 blocking 与不阻塞两种。** 该 issue 列出的条目未修完、未记录不采纳理由、引入回归或破坏验收 → blocking；其他新改进建议不算 non-blocking，不要求建票。实现中发现的真实缺陷按 blocking 处理，或由用户决定另开普通 bug issue，不通过 non-blocking 自动归档。
 - **逐项 triage 一次性定性。** follow-up 的 triage / Gate A 对每个条目给出 采纳 / 不采纳 / 延期 之一并记入 issue 评论：采纳项写进验收；不采纳项记录理由后永久关闭，后续评审不得重复提出；延期项不建票、不承诺。
 
+**Gate A 的 non-blocking 从不产生后续 issue。** 无论 issue 是否带 `follow-up` 标签，Gate A non-blocking 都是方案阶段的可选建议，必须在方案落地时逐项处置并记入 issue 评论或 plan 的处置段：
+
+- 采纳 → 并入当前方案/实现；若改变已批准方案，按正常流程更新 plan 并重送 Gate A，不新开票；
+- 不采纳 → 记录理由后永久关闭，后续评审不得反复提出；
+- 延期 → 不建票、不承诺。
+
 ### Gate B 送审简报
 
 完成自主双轴审查并写好 `implementation/request.json` 后，worker 给用户的送审通知统一按 [Gate B 送审简报模板](../templates/gate-b-brief.md)；必须列请求路径、base、planHash、审查轮次/结论、最终快照核验、实际验收测试、ticket 检查和当前模型请求预算。该简报只是送审通知，不代表 Gate B 已 PASS；缺失或未验证的项不得省略。
