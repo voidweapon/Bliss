@@ -155,7 +155,13 @@ Completion and closure are separate decisions. Even when the gate passes, close 
 
 ### Gate B non-blocking 的后续项
 
-Gate B PASS 后，同一次评审的全部 non-blocking 汇总成**一条**后续 triage issue，不要逐条拆票；没有 non-blocking 就不建。正文按条目编号逐条写清问题、reviewId、kind、原文件和行号，已有 issue 的条目注明链接即可。它只是留给后续 triage / Gate A 判断的待办，不属于当前 issue 的验收范围或 blocking；不要因此再送 Gate B。
+Gate B PASS 后，若当前 issue 不是 `follow-up`，把同一次评审的全部 non-blocking 汇总成**一条**后续 triage issue，不要逐条拆票；没有 non-blocking 就不建。正文按条目编号逐条写清问题、reviewId、kind、原文件和行号，已有 issue 的条目注明链接即可。它只是留给后续 triage / Gate A 判断的待办，不属于当前 issue 的验收范围或 blocking；不要因此再送 Gate B。
+
+这条 follow-up 是后续链的终点（一次性归档，链长 ≤ 1）：
+
+- **只有非 follow-up 的 issue 才建 follow-up。** 当前 issue 带 `follow-up` 标签时，其 Gate B PASS 不再新建任何后续 issue；新的改进建议只留在 `review.md`，不建票、不阻塞关闭。
+- **follow-up 的 Gate B 只有 blocking 与不阻塞两种。** 该 issue 列出的条目未修完、未记录不采纳理由、引入回归或破坏验收 → blocking；其他新改进建议不算 non-blocking，不要求建票。实现中发现的真实缺陷按 blocking 处理，或由用户决定另开普通 bug issue，不通过 non-blocking 自动归档。
+- **逐项 triage 一次性定性。** follow-up 的 triage / Gate A 对每个条目给出 采纳 / 不采纳 / 延期 之一并记入 issue 评论：采纳项写进验收；不采纳项记录理由后永久关闭，后续评审不得重复提出；延期项不建票、不承诺。
 
 ### Gate B 送审简报
 
