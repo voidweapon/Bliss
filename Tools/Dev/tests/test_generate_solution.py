@@ -182,8 +182,8 @@ class GenerateSolutionTests(unittest.TestCase):
         )
 
     def parse_solution(self):
-        projects = {}
-        folders_by_guid = {}
+        project_entries = []
+        folder_entries = []
         configurations = Counter()
         nested_projects = []
         section = None
@@ -215,9 +215,26 @@ class GenerateSolutionTests(unittest.TestCase):
                 "guid": fields[7],
             }
             if entry["type"].upper() == SOLUTION_FOLDER_TYPE:
-                folders_by_guid[entry["guid"]] = entry
+                folder_entries.append(entry)
             else:
-                projects[entry["path"]] = entry
+                project_entries.append(entry)
+
+        paths = [entry["path"] for entry in project_entries]
+        duplicate_paths = sorted(
+            path for path, count in Counter(paths).items() if count > 1
+        )
+        self.assertFalse(
+            duplicate_paths, f"duplicate project paths: {duplicate_paths}"
+        )
+        guids = [entry["guid"] for entry in project_entries + folder_entries]
+        duplicate_guids = sorted(
+            guid for guid, count in Counter(guids).items() if count > 1
+        )
+        self.assertFalse(
+            duplicate_guids, f"duplicate project GUIDs: {duplicate_guids}"
+        )
+        projects = {entry["path"]: entry for entry in project_entries}
+        folders_by_guid = {entry["guid"]: entry for entry in folder_entries}
 
         parents_by_guid = dict(nested_projects)
 
@@ -232,6 +249,26 @@ class GenerateSolutionTests(unittest.TestCase):
             folder_path(guid): entry for guid, entry in folders_by_guid.items()
         }
         return configurations, projects, folders, nested_projects
+
+    def add_duplicate_project(self, source_path, *, path=None, guid=None):
+        solution = self.root / "Bliss.sln"
+        lines = solution.read_text(encoding="utf-8").splitlines()
+        index = next(
+            i for i, line in enumerate(lines)
+            if line.startswith("Project(")
+            and line.split('"')[5].replace("\\", "/") == source_path
+        )
+        fields = lines[index].split('"')
+        if path is not None:
+            fields[5] = path
+        if guid is not None:
+            fields[7] = guid
+        end = next(
+            i for i in range(index, len(lines)) if lines[i] == "EndProject"
+        )
+        lines[end + 1:end + 1] = ['"'.join(fields), "EndProject"]
+        solution.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return fields[5].replace("\\", "/"), fields[7]
 
     def assert_solution_grouping(self):
         configurations, projects, folders, nested_projects = self.parse_solution()
@@ -352,6 +389,29 @@ class GenerateSolutionTests(unittest.TestCase):
         result = self.run_generator("--check")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Bliss.sln is missing", result.stderr)
+
+    def test_parse_solution_rejects_duplicate_project_path(self):
+        self.create_unity_solution()
+        result = self.run_generator()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        duplicate_path, _ = self.add_duplicate_project(
+            "Unity/Bliss.Core.csproj",
+            guid="{11111111-1111-1111-1111-111111111111}",
+        )
+        with self.assertRaises(AssertionError) as raised:
+            self.parse_solution()
+        self.assertIn(duplicate_path, str(raised.exception))
+
+    def test_parse_solution_rejects_duplicate_project_guid(self):
+        self.create_unity_solution()
+        result = self.run_generator()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        _, duplicate_guid = self.add_duplicate_project(
+            "Unity/Bliss.Core.csproj", path="Unity/DuplicateOnly.csproj"
+        )
+        with self.assertRaises(AssertionError) as raised:
+            self.parse_solution()
+        self.assertIn(duplicate_guid, str(raised.exception))
 
 
 if __name__ == "__main__":
