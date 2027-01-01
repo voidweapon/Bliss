@@ -28,7 +28,7 @@ S1 只做**一张 issue 的闭环**，验证 DSH 能作为 Copilot 的日常调�
 - DSH 自动执行 commit / push / merge / 关闭 issue，且不把工具批准等同于 Gate、commit 或关闭批准。
 - 自动写回 GitHub issue 评论或标签；原始真相仍在 GitHub、`.review-git`、session events、git。
 - 无审批的 `allow-all` 权限；无用户决定时继续往下跑。
-- 混入 V0 只读看板、#150/#64 共享图、远程 Remote Access/AHP 或已有手动 W1/W2 会话。
+- 混入 V0 只读看板、#150/#64 共享图、远程 Remote Access/AHP 或已有手动 worker 会话。
 
 ## 2. 已确认的日常流程
 
@@ -94,7 +94,7 @@ S1 只做**一张 issue 的闭环**，验证 DSH 能作为 Copilot 的日常调�
 ## 6. 试点与验证
 
 - 先用**一次性临时 issue + 临时 worktree** 跑通全流程和失败分支，再由用户指定一张真实票作为第一条正式通道。
-- 不碰现有 W1/W2、正在使用的 Rider Chat 或已有手动会话。
+- 不碰现有手动 worker 会话、正在使用的 Rider Chat 或已有手动会话。
 - 验收至少覆盖：
   - DSH 建 session → 发送 task brief/开工提示 → 得到 Copilot 回复；
   - `reviewed` 结果自动送达同一 session，worker 写下一轮 request，DSH 读回新结果；
@@ -123,7 +123,7 @@ S1 只做**一张 issue 的闭环**，验证 DSH 能作为 Copilot 的日常调�
 
 ## 9. 实现状态（2026-12-30）
 
-- **实现位置**：DSH 工作区 `/Users/voidweapon/DeepSeekHarness/Bliss/copilot-orchestrator/`，与现有 `review-bridge/` 并列；代码和本地 ledger 不写入 Bliss 仓库，现有 `review-bridge`、W1/W2 和手动 Rider Chat 未修改。DSH 日常入口为 [copilot-orchestrator skill](/Users/voidweapon/.agents/skills/copilot-orchestrator/SKILL.md)。
+- **实现位置**：DSH 工作区 `/Users/voidweapon/DeepSeekHarness/Bliss/copilot-orchestrator/`，与现有 `review-bridge/` 并列；代码和本地 ledger 不写入 Bliss 仓库，现有 `review-bridge`、手动 worker 会话和手动 Rider Chat 未修改。DSH 日常入口为 [copilot-orchestrator skill](/Users/voidweapon/.agents/skills/copilot-orchestrator/SKILL.md)。
 - **能力**：独立 Python daemon + ledger、SDK session（`working_directory` = issue worktree、`MANUAL` + `on_request`）、brief、Gate A/B `reviewed` 自动回流、Rider `inuse` 锁等待、`client_turn_id` 外发幂等、工具审批/`ask_user` 问题桥、Gate A PASS 人工继续、Gate B PASS 后聚合提交授权、预算独立计数与停止条件、交付不确定处理。
 - **验证**：DSH 本地 pytest suite **28 passed**（FakeSDK、临时 git 仓库、fixture、受控事件顺序）；真实运行包括一次性 SDK 试点 #202、真实票 #97 与受控临时验证票 #204。试点 #202 验证了 transport/权限/锁/Gate A PASS（其审批由测试操作者通过 CLI 模拟）；#97 验证了 Gate A/B 真实 PASS 与 Gate B 后的提交交接；#204 验证了两轮真实 `reviewed`+blocking 自动回流、Gate A/B PASS、Gate B 后 `commit+push+comment` 的自动匹配与授权 `completed`（push 首次网络失败的重试由操作者按同一动作包放行）。真实运行中发现并修复了 quoted newline 解析与新文件 untracked→staged 授权摘要两个 S1 缺口。详细证据见 #201、#97、#204。
 - **边界**：只读文件自动放行；写文件、shell（包括只读 shell 检查）、网络、MCP、未知操作仍需用户 pending。`merge` 不在 S1 自动授权集合内。Rider `inuse` 锁是单 writer 避让信号，不是官方强制互斥锁。

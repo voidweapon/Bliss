@@ -1,4 +1,4 @@
-# 环境预检 — #<issue> — <W1/W2>
+# 环境预检 — #<issue> — <worker 名称>
 
 <!--
 这是开工前预检记录，不是新增验收范围。实际结果不进版本库；放在 issue 评论里，并从 acceptance map / worker 开工提示链接过来。

@@ -1,9 +1,11 @@
 # Worker 开工提示模板
 
-> 给独立 Copilot worker 会话发新任务的提示模板。方括号是占位符，按实际 issue、worktree、HEAD、归属替换。一次只给一张 issue；完成并收尾后再发下一张。
+> 给独立 Copilot worker 会话发新任务的提示模板。方括号是占位符，按实际 issue、worker 名称、分支、HEAD 和可选的 worktree 路径替换；worker 名称必填，worktree 工作目录可选且不阻塞流程。一次只给一张 issue；完成并收尾后再发下一张。
+>
+> 使用约束：生成时必须整份复制下面的代码块，只替换方括号/尖括号占位符；固定段落、顺序和措辞不得改写、删减或重排。worker 名称必填；分支、HEAD 和 worktree 状态必须来自实际命令输出（`git worktree list --porcelain`、`git branch --show-current`、`git rev-parse HEAD`、`git status --porcelain`）；worktree 路径可选，若给出必须来自实际路径，不得写成建议值，缺少路径不阻塞流程。任务目标、方案和验证细节留在 issue / plan / task brief，不要插入固定段落。必填字段缺失、worktree 不 clean 或与实际状态不符时先报告，不能自行猜。
 
 ```text
-你是 Bliss 多 agent 试点的 [W1/W2]。工作目录 [绝对 worktree 路径]，当前分支 [<type>/<issue>-<slug>]，HEAD [完整或短 SHA]（已包含最新流程文档，worktree clean）。不要切换 worktree，不要 push、merge、close issue 或改标签，提交仍需另行批准。
+你是 [worker 名称]。工作目录 [绝对 worktree 路径，可选，不阻塞流程]，当前分支 [<type>/<issue>-<slug>]，HEAD [完整或短 SHA]（已包含最新流程文档，worktree clean）。不要切换 worktree，不要 push、merge、close issue 或改标签，提交仍需另行批准。
 
 本轮请依次处理（一次只做一张，完成并收尾后再做下一张）：
 1. #[issue] — [一句话范围]
@@ -15,7 +17,7 @@
 
 流程沿用：
 - 写方案 → 用该 issue 自己的 .review-git/issues/#<issue> 通道送 Gate A → 等 closed + PASS → 向用户确认 acceptance map / 写域 / 预算 → 实施（TDD）→ 自主 Standards/Spec 双轴审查（需要时补注释审查）→ Gate B → Gate B PASS → completion gate 逐项 verified → 按 CommitProtocol 请求提交批准。
-- Gate 评审通道：`.review-git` 位于主 worktree 根；linked worktree 必须通过其根目录的 `.review-git` 符号链接接入同一份主仓库台账（不能复制、不能新建普通目录）。使用 worktree 内路径 `.review-git/issues/#<issue>/plan`（或启动方给出的该路径），不要直接使用主仓库绝对路径。开工时先核对 `readlink .review-git` 指向主 worktree 的 `.review-git`；缺失、指错或它是普通目录就停下报告。该链接是未跟踪本地设置，不得提交。
+- Gate 评审通道：`.review-git` 位于主 worktree 根；linked worktree 必须通过其根目录的 `.review-git` 符号链接接入同一份主仓库台账（不能复制、不能新建普通目录）。使用 worktree 内路径 `.review-git/issues/#<issue>/plan`（或启动方给出的该路径），不要直接使用主仓库绝对路径。开工时若 `.review-git` 缺失或指向错误，agent 自行按 `docs/agents/issue-tracker.md` 的「Worktree 的 Gate 评审通道」创建或修正符号链接到主 worktree 的 `.review-git`，不要因此阻塞流程；若该路径被普通目录或文件占用，不删除、不覆盖，保留现场并报告。该链接是未跟踪本地设置，不得提交。
 - 完成自主 Standards/Spec 双轴审查并写好 Gate B 请求后，给用户的送审简报必须按 `docs/templates/gate-b-brief.md`：列出请求、base、planHash、审查轮次与结论、最终快照核验、验收测试、ticket 检查和模型请求预算；它不是 Gate B PASS。
 - 当实现完成、准备启动自主 Standards/Spec 双轴审查前，先停在「自审启动前检查点」：读 `docs/agents/workflows/Bliss.WorktreeCodeReviewWorkflow.md` 的该节和「增量复审规则」，可按 `docs/templates/review-entry-checkpoint.md` 回报本轮 mode、snapshot、previous snapshot、上一轮状态与改动范围。首轮才用 full；已有已审快照时优先增量复审；收齐双轴报告并成批修复后再启动下一轮。该检查点不是用户审批，无需为此等待用户回复。
 - 用户明确批准前，不 commit、不 push、不 close issue。Gate A 或 Gate B 的旧记录不要复用、覆盖。
