@@ -110,4 +110,4 @@ Unity 测试目录同样适用以上规则：共享夹具放对应测试目录�
 
 上述新增违规由 `Tools/ProjectChecks/check_test_hygiene.py` 拦截（`--staged` 或 `--base`），只作用于新增行；存量代码不由该检查批量改写。范围：`Bliss.UnitTest/`、`BlissBenchMark/`、`Unity/Assets/Scripts/Tests/`、`Unity/Assets/Scripts/PlayModeTests/`、`Unity/Tests/` 以及 `Unity/Assets/Scripts/**/Tests/`。规则：R1 直接构造 Root、R2 `[Test]`/`[UnityTest]` 内 `Thread.Sleep` 或裸 `SpinUntil`、R3 `[Benchmark]` 内 Root/World/驱动准备、R4 字面量超时。例外记录在 `Tools/ProjectChecks/test_hygiene_allowlist.txt`（路径|规则|原因），对应代码清理后应删除例外。
 
-去重扫描使用固定版本 jscpd：`python3 Tools/ProjectChecks/check_duplication.py`（`--max-percentage` 可选收紧）。CI 目前只报告、不阻断。基线（2026-12-14，两轮清理后）：`Bliss.UnitTest` + `BlissBenchMark` 共 126 个重复块、8.18% 重复行（初始 164 / 10.69%）；阈值待观察若干 PR 后再决定。
+去重扫描使用固定版本 jscpd：`python3 Tools/ProjectChecks/check_duplication.py`（`--max-percentage` 可选收紧）。CI 目前只报告、不阻断。基线（2027-01-01，月度复审提取后）：`Bliss.UnitTest` + `BlissBenchMark` 共 220 个重复块、9.85% 重复行（本轮提取前 227 / 10.25%；初始 164 / 10.69%，2026-12-14 第一轮 126 / 8.18%）；阈值待观察若干 PR 后再决定。

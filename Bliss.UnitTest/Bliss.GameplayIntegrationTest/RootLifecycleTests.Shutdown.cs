@@ -644,23 +644,12 @@ public sealed partial class RootLifecycleTests
     [Test]
     public void ShutdownStoppingDeliversAbortedResponseForUndeliveredRpc()
     {
-        int previousLogLevel = Log.LogLevel;
-        ILogger previousLogger = Log.Logger;
-        Log.LogLevel = SUPPRESS_INFO_LOG_LEVEL;
-        Log.Logger = new RecordingLogger();
-        RootManager manager = new RootManager();
-        manager.Init();
-        registerSingleton.Invoke(manager, null);
-        Options options = new Options { Process = ROOT_ZONE };
-        registerSingleton.Invoke(options, null);
-        ProcessMessageManager messages = new ProcessMessageManager();
-        registerSingleton.Invoke(messages, null);
-        MessageOpcodeManager opcodes = new MessageOpcodeManager();
-        opcodes.Init();
-        registerSingleton.Invoke(opcodes, null);
-        LogMsg logMessages = new LogMsg();
-        logMessages.Init();
-        registerSingleton.Invoke(logMessages, null);
+        ShutdownTestContext context = createShutdownTestContext();
+        RootManager manager = context.manager;
+        Options options = context.options;
+        ProcessMessageManager messages = context.messages;
+        MessageOpcodeManager opcodes = context.opcodes;
+        LogMsg logMessages = context.logMessages;
         try
         {
             Root sender = manager.Get(completeRootCreation(manager.Create(FIRST_MANAGED_ROOT_ID, ROOT_ZONE,
@@ -690,13 +679,7 @@ public sealed partial class RootLifecycleTests
         }
         finally
         {
-            manager.Dispose();
-            messages.Dispose();
-            opcodes.Dispose();
-            logMessages.Dispose();
-            options.Dispose();
-            Log.Logger = previousLogger;
-            Log.LogLevel = previousLogLevel;
+            context.dispose();
         }
     }
 
@@ -806,23 +789,12 @@ public sealed partial class RootLifecycleTests
     [Test]
     public void ShutdownDeliversAbortedResponseThroughTheRealProxyPath()
     {
-        int previousLogLevel = Log.LogLevel;
-        ILogger previousLogger = Log.Logger;
-        Log.LogLevel = SUPPRESS_INFO_LOG_LEVEL;
-        Log.Logger = new RecordingLogger();
-        RootManager manager = new RootManager();
-        manager.Init();
-        registerSingleton.Invoke(manager, null);
-        Options options = new Options { Process = ROOT_ZONE };
-        registerSingleton.Invoke(options, null);
-        ProcessMessageManager messages = new ProcessMessageManager();
-        registerSingleton.Invoke(messages, null);
-        MessageOpcodeManager opcodes = new MessageOpcodeManager();
-        opcodes.Init();
-        registerSingleton.Invoke(opcodes, null);
-        LogMsg logMessages = new LogMsg();
-        logMessages.Init();
-        registerSingleton.Invoke(logMessages, null);
+        ShutdownTestContext context = createShutdownTestContext();
+        RootManager manager = context.manager;
+        Options options = context.options;
+        ProcessMessageManager messages = context.messages;
+        MessageOpcodeManager opcodes = context.opcodes;
+        LogMsg logMessages = context.logMessages;
         try
         {
             Root sender = manager.Get(completeRootCreation(manager.Create(FIRST_MANAGED_ROOT_ID, ROOT_ZONE,
@@ -845,13 +817,7 @@ public sealed partial class RootLifecycleTests
         }
         finally
         {
-            manager.Dispose();
-            messages.Dispose();
-            opcodes.Dispose();
-            logMessages.Dispose();
-            options.Dispose();
-            Log.Logger = previousLogger;
-            Log.LogLevel = previousLogLevel;
+            context.dispose();
         }
     }
 
@@ -859,23 +825,12 @@ public sealed partial class RootLifecycleTests
     [Test]
     public void ShutdownAbortsAnAcceptedButUndeliveredInternalRpc()
     {
-        int previousLogLevel = Log.LogLevel;
-        ILogger previousLogger = Log.Logger;
-        Log.LogLevel = SUPPRESS_INFO_LOG_LEVEL;
-        Log.Logger = new RecordingLogger();
-        RootManager manager = new RootManager();
-        manager.Init();
-        registerSingleton.Invoke(manager, null);
-        Options options = new Options { Process = ROOT_ZONE };
-        registerSingleton.Invoke(options, null);
-        ProcessMessageManager messages = new ProcessMessageManager();
-        registerSingleton.Invoke(messages, null);
-        MessageOpcodeManager opcodes = new MessageOpcodeManager();
-        opcodes.Init();
-        registerSingleton.Invoke(opcodes, null);
-        LogMsg logMessages = new LogMsg();
-        logMessages.Init();
-        registerSingleton.Invoke(logMessages, null);
+        ShutdownTestContext context = createShutdownTestContext();
+        RootManager manager = context.manager;
+        Options options = context.options;
+        ProcessMessageManager messages = context.messages;
+        MessageOpcodeManager opcodes = context.opcodes;
+        LogMsg logMessages = context.logMessages;
         try
         {
             Root sender = manager.Get(completeRootCreation(manager.Create(FIRST_MANAGED_ROOT_ID, ROOT_ZONE,
@@ -896,13 +851,7 @@ public sealed partial class RootLifecycleTests
         }
         finally
         {
-            manager.Dispose();
-            messages.Dispose();
-            opcodes.Dispose();
-            logMessages.Dispose();
-            options.Dispose();
-            Log.Logger = previousLogger;
-            Log.LogLevel = previousLogLevel;
+            context.dispose();
         }
     }
 
@@ -955,6 +904,50 @@ public sealed partial class RootLifecycleTests
         Assert.That(signal.IsRequested, Is.True);
     }
 
+    private sealed class ShutdownTestContext
+    {
+        internal int previousLogLevel;
+        internal ILogger previousLogger = null!;
+        internal RootManager manager = null!;
+        internal Options options = null!;
+        internal ProcessMessageManager messages = null!;
+        internal MessageOpcodeManager opcodes = null!;
+        internal LogMsg logMessages = null!;
+
+        internal void dispose()
+        {
+            manager.Dispose();
+            messages.Dispose();
+            opcodes.Dispose();
+            logMessages.Dispose();
+            options.Dispose();
+            Log.Logger = previousLogger;
+            Log.LogLevel = previousLogLevel;
+        }
+    }
+
+    private static ShutdownTestContext createShutdownTestContext()
+    {
+        ShutdownTestContext context = new ShutdownTestContext();
+        context.previousLogLevel = Log.LogLevel;
+        context.previousLogger = Log.Logger;
+        Log.LogLevel = SUPPRESS_INFO_LOG_LEVEL;
+        Log.Logger = new RecordingLogger();
+        context.manager = new RootManager();
+        context.manager.Init();
+        registerSingleton.Invoke(context.manager, null);
+        context.options = new Options { Process = ROOT_ZONE };
+        registerSingleton.Invoke(context.options, null);
+        context.messages = new ProcessMessageManager();
+        registerSingleton.Invoke(context.messages, null);
+        context.opcodes = new MessageOpcodeManager();
+        context.opcodes.Init();
+        registerSingleton.Invoke(context.opcodes, null);
+        context.logMessages = new LogMsg();
+        context.logMessages.Init();
+        registerSingleton.Invoke(context.logMessages, null);
+        return context;
+    }
 
     private static void waitPastShutdownDeadline(ManualResetEventSlim gate)
     {
