@@ -6,7 +6,7 @@ GitHub Issues 承载 issue、任务讨论、状态与验收记录。有长期文
 
 本文的通用 issue 流程适用于所有 issue：acceptance map、验证计划、预算/检查点、completion gate 和提交批准等要求都在本文。需要时可按需使用外部 Gate A/B；Gate A/B 不是大任务专属。
 
-给独立 worker 发新任务的开工提示使用 [worker-kickoff 模板](../templates/worker-kickoff.md)：写清归属、worktree/分支/起点、本轮 issue 顺序、每次单独 Gate 的流程，以及检查点必须带具体决定请求。
+给独立 worker 发新任务的开工提示必须整份套用 [worker-kickoff 模板](../templates/worker-kickoff.md)，只替换占位符，不得改写、删减或重排固定段落；worker 名称必填，worktree 目录可选且不阻塞流程。模板已覆盖分支/起点、本轮 issue 顺序、每次单独 Gate 的流程和检查点要求，不再另写一份任务摘要。
 
 只有通过 [large-task-workflow.md](large-task-workflow.md)「何时算大任务」判定、从大任务拆出的条目才是 ticket。只有 ticket 需要 `docs/templates/ticket.md` 的 Meta（Sprint、Part of、Blocked by、Design、Slice、Write scope）、`check-ticket.sh` 门禁和 Sprint 节奏。普通 bug、chore、文档改进、审查 follow-up、评估类 issue 等普通 issue 不要求 ticket Meta、不跑 `check-ticket.sh`、不排 Sprint；`check-ticket.sh --all` 按 `docs/workflow/meta-audit.yml` 的 `follow-up` / `evaluation` 标签豁免。
 
@@ -85,8 +85,8 @@ A reviewer checklist derived from this gate (for issue/DoR or implementation-pla
 
 改动需求、设计／实现文档、模板、提示词／生成器或流程规则时，方案／变更清单或开工前 acceptance map 必须记录实际检查：
 
-- 运行 `python3 Tools/DocumentGraph/document_graph.py validate --root . --json`，引用退出码和摘要；有错误时按诊断修正。
-- 对变更涉及的节点或文件运行 `python3 Tools/DocumentGraph/document_graph.py impact --node <ID> --json` 或 `python3 Tools/DocumentGraph/document_graph.py impact --path <repo-relative-path> --json`，列出搜索的节点／路径、受影响节点与 `why` 路径。路径未登记时保留 `unregistered_path` warning，并说明它不在显式图中。
+- 默认对本次变更涉及的节点或文件运行 `python3 Tools/DocumentGraph/document_graph.py impact --node <ID> --json` 或 `python3 Tools/DocumentGraph/document_graph.py impact --path <repo-relative-path> --json`；`impact` 内部仍校验整图。列出搜索的节点／路径、受影响节点与 `why` 路径；路径未登记时保留 `unregistered_path` warning，并说明它不在显式图中。
+- 只有改动 `graph` 声明或 sidecar、修改 DocumentGraph 核心，或需要整图门禁时，才运行全量 `python3 Tools/DocumentGraph/document_graph.py validate --root . --json`，引用退出码和摘要；有错误时按诊断修正。不要把它作为每次文档改动的默认步骤。全量 JSON 先写入 `LocalArtifacts/`，agent 只读取 `summary`、`errors`、`warnings`，不把全部节点倾倒进上下文。
 - 写清实际搜索了什么与结论，不能只写“检查过了”。DocumentGraph 只校验显式声明的引用，不替代正文语义评审；没有 `graph` 声明的普通文档仍按原流程人工评审。
 
 ## Task budget and checkpoints
@@ -182,9 +182,9 @@ ln -s "<主 worktree 根>/.review-git" "<linked worktree 根>/.review-git"
 ```
 
 - 使用 worktree 内的路径，例如 `.review-git/issues/#87/plan/plan.md`；写文件通过符号链接落到主仓库的同一台账，review-bridge 才能看到。不要把主仓库绝对路径直接交给 Copilot，也不要在 worktree 里新建一个普通 `.review-git` 目录或复制一份。
-- 链接已存在时先核对目标：`readlink .review-git` 应指向主 worktree 的 `.review-git`。若它是普通目录、指向别处或已被占用，停止并报告，不要删除、覆盖或合并。
+- 链接已存在时先核对目标：`readlink .review-git` 应指向主 worktree 的 `.review-git`。若它缺失或指向错误，worker 自行创建或修正符号链接，不要因此阻塞流程；主 worktree 根可用 `git worktree list --porcelain`（第一项为主 worktree）确认。若 `.review-git` 被普通目录、文件占用或目标已被占用，不删除、不覆盖、不合并，保留现场并报告。
 - 该链接是本机未跟踪设置，不得提交。确认本地 Git exclude 已忽略 `.review-git` / `.review-git/`（本仓库位于共享的 `.git/info/exclude`）；如果 `git status` 把它显示为未跟踪，先在本地 info/exclude 中补齐，再继续。
-- 启动方创建 worktree 后应先准备好该链接，并在开工提示中给出 worktree 内的通道路径；Copilot 开始工作时如发现链接缺失或目标不符，就先报告，不要自行扫描主仓库或擅自改设。
+- 启动方可以提前准备该链接，并在开工提示中给出 worktree 内的通道路径；但链接缺失或指错不再是阻塞条件，worker 按上面的规则自行接入。
 - 这条规则只涉及 Gate 评审通道。环境预检等实际结果仍须记录到 GitHub issue 评论，不能只放在 `.review-git` 或 worktree 外的本地文件里。
 
 ## Pull requests as a triage surface

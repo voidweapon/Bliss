@@ -11,13 +11,13 @@
 - Gate B PASS 后的 non-blocking 按 [issue-tracker](../agents/issue-tracker.md) 的规则：同一次评审汇总成**一条**后续 triage issue，不要逐条拆票；当前 issue 带 `follow-up` 标签时不再新建后续 issue，新建议只留在 `review.md`。
 - 授权「关闭 #<issue>」也包含 completion gate 要求的原 issue `Acceptance criteria` 复选框回写（只对 verified 项打勾）和最终评论；worker 在 `gh issue close` 前运行 `bash scripts/check-acceptance-checkboxes.sh <issue>`，未过不得关闭完整票。
 - Worker 执行后按 `docs/templates/checkpoint.md` 报告；有新决定时用「需要你决定」结尾。
-- `Worker` 是**可选**字段，只填本次评审 `request.json` 里 `worker` 字段的原值（提交评审时传入的 worker 标识；可为 W1、W2 或其它标识）。它不是 `plan.md` / 评审正文里的字段；不要从 issue 评论正文、assignee 或 comment 里猜，未传就省略这一行。
+- `Worker` 是**可选**字段，只填本次评审 `request.json` 里 `worker` 字段的原值（提交评审时传入的 worker 名称）。它不是 `plan.md` / 评审正文里的字段；不要从 issue 评论正文、assignee 或 comment 里猜，未传就省略这一行。
 
 ## 模板正文
 
 ```text
 #<issue> — <评审/回合>结果：<✅ PASS / CONDITIONAL / 需修改 / 其他>
-Worker（可选）：<本次评审 request.json 的 worker 原值（例如 W1、W2 或其它）；未传就删掉本行>
+Worker（可选）：<本次评审 request.json 的 worker 名称；未传就删掉本行>
 
 ## 决定
 <接受评审并继续 / 先修正后重送 / 暂停等>
