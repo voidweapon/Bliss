@@ -4,7 +4,7 @@ date: 2026-12-16
 related: "#6, #85, #86, #87, #88, #89"
 ---
 
-# 实体树与场景树的访问约束
+# 实体树与 LevelScene 树的访问约束
 
 ## Context
 
@@ -23,11 +23,11 @@ related: "#6, #85, #86, #87, #88, #89"
 - Parent：`Parent` getter 为 Read；原 public setter 收窄为 `internal set`，新增 public `SetParent(Entity)` 为 Mutate。`SetParent` 执行原 setter 的全部校验和更新，`SetParent(null)` 仍然拒绝；解除父子仍走 `RemoveChild`。
 - Children：`ChildCount`、`GetChild` 和新的只读视图为 Read；`AddChild*`、`RemoveChild` 以及过渡期的旧 `Children` getter 为 Mutate。
 - Components：`ComponentCount`、`GetComponent` 和新的只读视图为 Read；`AddComponent*`、`RemoveComponent` 以及过渡期的旧 `Components` getter 为 Mutate。
-- SceneContext：`LogicScene`、`Root`、`GameplayWorld` 等场景上下文引用的读取和写入，以及静态场景树操作按其锚点参数检查；静态 API 的锚点映射由分析器内置并由测试固定。
+- SceneContext：`LogicScene`、`Root`、`GameplayWorld` 等场景上下文引用的读取和写入，以及静态 LevelScene 树操作按其锚点参数检查；静态 API 的锚点映射由分析器内置并由测试固定。
 
 `Children`/`Components` 旧 getter 在过渡期按 Mutate 处理；新增 `ReadOnlyChildren`/`ReadOnlyComponents` 提供 Read 访问，只读视图按字典生命周期缓存包装，避免每次获取都创建新对象。
 
-`ChildOf`/`ComponentOf` 是拥有关系约束，与访问约束属于不同维度，在同一分析器批次检查。拥有约束默认开放：未标注的类型不受约束。`ChildOfAttribute` 的构造接受一个或多个父类型，`ChildOf(Type firstParentType, params Type[] otherParentTypes)`；允许多个 `[ChildOf(...)]` 声明叠加，所有父类型列表取并集；不提供无参 `[ChildOf]` 形式。拥有约束在 `AddChild*`、`AddComponent*` 与 `SetParent` 调用处检查，`AddChild*` 内部委托 `SetParent`。运行时 `Type` 重载以及静态类型为基类或接口而无法确定具体子类型的调用，无法静态判定拥有约束，跳过拥有约束检查并记录为已知边界；访问权限检查仍然执行。
+`ChildOf`/`ComponentOf` 是拥有关系约束，与访问约束属于不同维度，在同一分析器批次检查。拥有约束默认开放：未标注的类型不受约束。`ChildOfAttribute` 的构造接受一个或多个父类型，`ChildOf(Type firstParentType, params Type[] otherParentTypes)`；允许多个 `[ChildOf(...)]` 声明叠加，所有父类型列表取并集；不提供无参 `[ChildOf]` 形式。拥有约束在 `AddChild*`、`AddComponent*` 与 `SetParent` 调用处检查，`AddChild*` 内部委托 `SetParent`。运行时 `Type` 重载以及静态类型为基类或接口而无法确定具体子类型的调用，无法静态判定拥有约束，跳过拥有约束检查并记录为已知边界；访问约束检查仍然执行。
 
 提供按需或由 CI 触发的访问审计命令，报告目标类型、已声明约束、仍开放的访问和不可判定访问，不按百分比自动切换默认封闭；切换默认封闭需要满足明确的就绪清单并另行确认。
 
@@ -36,7 +36,7 @@ related: "#6, #85, #86, #87, #88, #89"
 - 类型声明成为可读的访问契约，Agent 和开发者无需逐个追踪调用点即可理解树访问边界；越界访问在编译期被发现。
 - 默认 opt-in，现有代码可以逐步迁移；未声明属性的类型不受影响，也不会产生大量迁移噪音。
 - 仅分析静态类型，不提供运行时隔离；通过基类、接口、运行时 `Type` 或反射的访问不能被完整约束。旧 `Children`/`Components` getter 在过渡期会要求变更权限，纯遍历也需要额外授权或改用只读视图。
-- 分析器需要维护静态场景 API 的锚点映射，并覆盖访问权限、拥有约束和 `SubClassOf<T>` 匹配；新增公开树访问 API 时需要同步更新映射与测试。
+- 分析器需要维护静态场景 API 的锚点映射，并覆盖访问约束、拥有约束和 `SubClassOf<T>` 匹配；新增公开树访问 API 时需要同步更新映射与测试。
 - 只读视图的缓存包装在字典生命周期内增加一个对象，但不增加每次获取视图的分配；如需零分配遍历，后续可以在不改变权限语义的前提下替换实现。
 
 ## Alternatives considered

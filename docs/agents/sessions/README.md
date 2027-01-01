@@ -51,5 +51,6 @@
 - 开工流程：`docs/agents/workflows/Bliss.AgentSessionStartup.md`
 - 审查流程：`docs/agents/workflows/Bliss.WorktreeCodeReviewWorkflow.md`
 - 验证入口：`docs/agents/workflows/Bliss.ServerValidationWorkflow.md`、`docs/agents/workflows/Bliss.UnityClientWorkflow.md`
-- 测试环境计划：`docs/plans/Bliss.ServerTestEnvironmentPlan.md`、`docs/plans/Bliss.UnityTestEnvironmentPlan.md`
+- 设计计划：[Agent 编排器混合路径](../../plans/Bliss.AgentOrchestratorHybridPathPlan.md)、[项目文档存放规范](../../plans/Bliss.ProjectDocumentStoragePlan.md)、[共享文档图核心](../../plans/Bliss.SharedDocumentGraphPlan.md)、[Server 测试环境](../../plans/Bliss.ServerTestEnvironmentPlan.md)、[Unity 测试环境](../../plans/Bliss.UnityTestEnvironmentPlan.md)
+- 项目文档：[自动化测试 PRD](../../epics/27-automated-testing/PRD.md)、[Robot Test PRD](../../epics/187-robot-test/PRD.md)
 - 大任务工作流：`docs/agents/large-task-workflow.md`

@@ -149,7 +149,7 @@ Windows Server-only 验收由 `.github/workflows/sprint-4-server-platform.yml` �
 
 ## Sprint 4 Ubuntu Server Dedicated Root 验证入口（#181）
 
-#181 在同一 workflow 的独立 `ubuntu-server` job（`ubuntu-latest`）中运行 `python SpintTest/server-platform/Sprint-4/run.py --platform ubuntu --configuration Debug`（详见 `docs/agents/workflows/Bliss.ServerValidationWorkflow.md`）。它复用 #48 的 Dedicated Root 平台验收契约：Luban 配置再生成、构建、analyzer/unit/GameplayIntegration 定向测试、Process 9999 真实 Server E2E、`SIGTERM` 有界 stop、Linux `SocketException (98)` fatal 与 MainThread/Dedicated benchmark；summary 记录 `platform: ubuntu`、`source_issue: 48`、`acceptance_issue: 181`。触发为 feature branch `test/181-ubuntu-dedicated-root` 的临时 push（`workflow_dispatch platform=ubuntu` 归 #99）；artifact 为 `sprint4-ubuntu-<run_id>-<run_attempt>`。`workflow_dispatch` 因 workflow 不在默认分支仅静态核对，不作为已实跑证据。
+#181 在同一 workflow 的独立 `ubuntu-server` job（`ubuntu-latest`）中运行 `python SpintTest/server-platform/Sprint-4/run.py --platform ubuntu --configuration Debug`（详见 `docs/agents/workflows/Bliss.ServerValidationWorkflow.md`）。它复用 #48 的 Dedicated Root 平台验收契约：Luban 配置再生成、构建、analyzer/unit/GameplayIntegration 定向测试、Process 9999 Server E2E、`SIGTERM` 有界 stop、Linux `SocketException (98)` fatal 与 MainThread/Dedicated benchmark；summary 记录 `platform: ubuntu`、`source_issue: 48`、`acceptance_issue: 181`。触发为 feature branch `test/181-ubuntu-dedicated-root` 的临时 push（`workflow_dispatch platform=ubuntu` 归 #99）；artifact 为 `sprint4-ubuntu-<run_id>-<run_attempt>`。`workflow_dispatch` 因 workflow 不在默认分支仅静态核对，不作为已实跑证据。
 
 ## Sprint 4 Ubuntu Server E2E 平台验证入口（#99）
 

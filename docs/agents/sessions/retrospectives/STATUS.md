@@ -6,7 +6,7 @@
 
 ## 总览
 
-- 候选 47 条：未实施 25、部分 13、已实施 9；需复核 0 条。
+- 候选 47 条：未实施 25、部分 13、已实施 9；需复核 20 条。
 
 ## 未完成（按优先级）
 
@@ -61,7 +61,7 @@
 | [ENV-2026-12-13-08](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 中：提问密度过高，判断权形式上移 | 部分 | 2026-12-13 | 部分（#63）。已在「大任务工作流」加入设计讨论规则：frontier 分批、四条过滤、单轮软上限 8、问题格式；行为验证待下一轮设计会话。 |
 | [ENV-2026-12-13-09](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 中：启动/恢复重读，AGENTS.md 承载过多流程 | 部分 | 2026-12-13 | 部分（#57 已实施，待恢复场景验证）。启动文档已加「恢复会话的最小读取集」，根 AGENTS.md 已加导航；首轮读取 ≤3 文件的行为待下次真实 resu… |
 | [ENV-2026-11-27-04](Bliss.AgentSessionRetrospective.2026-11-27.md) | 中：降低工作区审查和边界验证的重复成本 | 部分 | 2026-12-13 | 部分。Tools/CodeReview/ 已有 review_snapshot.py、review_log.py、check-local.sh；按审查流程的三… |
-| [ENV-2026-11-20-06](Bliss.AgentSessionRetrospective.2026-11-20.md) | 中：规范重复，已有指南缺少明确入口 | 部分 | 2026-12-13 | 部分（周期性任务 #56）。第一轮审计：已移除 Server/Unity AGENTS.md 中与根重复的规则段落，37 个文档 0 死链，新增目录均有入口；… |
+| [ENV-2026-11-20-06](Bliss.AgentSessionRetrospective.2026-11-20.md) | 中：规范重复，已有指南缺少明确入口 | 部分 | 2027-01-01 | 部分（周期性任务 #56）。第二轮月度审计：三份 AGENTS.md 无重复规则段落（已知例外：各保留一句指向 CODING_STANDARDS.md 的唯一… |
 
 ## 已实施 / 已放弃
 
@@ -79,7 +79,28 @@
 
 ## 需复核
 
-（无）
+| ID | 候选 | 优先级 | 状态 | 状态日期 | 原因 |
+|---|---|---|---|---|---|
+| [ENV-2026-12-13-10](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 中：技能与工具索引不一致 | 中 | 未实施 | 2026-12-13 | 状态已 19 天未更新 |
+| [ENV-2026-11-27-03](Bliss.AgentSessionRetrospective.2026-11-27.md) | 中：保护不可热更新程序集的二进制接口 | 中 | 未实施 | 2026-12-13 | 状态已 19 天未更新 |
+| [ENV-2026-12-13-01](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 高：审查没有「边际收益」出口，轮次与成本失控 | 高 | 部分 | 2026-12-13 | 状态已 19 天未更新 |
+| [ENV-2026-12-13-03](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 高：成本不可见，预算口径分裂并打断任务 | 高 | 部分 | 2026-12-13 | 状态已 19 天未更新 |
+| [ENV-2026-12-13-04](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 高：审批密度过高，同一路径重复授权 | 高 | 部分 | 2026-12-13 | 状态已 19 天未更新 |
+| [ENV-2026-11-27-01](Bliss.AgentSessionRetrospective.2026-11-27.md) | 高：验证启动窗口的消息和失败行为 | 高 | 部分 | 2026-12-13 | 状态已 19 天未更新 |
+| [ENV-2026-11-27-02](Bliss.AgentSessionRetrospective.2026-11-27.md) | 高：处理构建中的依赖安全公告 | 高 | 部分 | 2026-12-13 | 状态已 19 天未更新 |
+| [ENV-2026-12-13-05](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 中高：测试默认全量，夹具缺陷反复拖时间 | 中高 | 部分 | 2026-12-13 | 状态已 19 天未更新 |
+| [ENV-2026-12-13-06](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 中高：大文件与审查快照整读 | 中高 | 部分 | 2026-12-13 | 状态已 19 天未更新 |
+| [ENV-2026-12-13-07](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 中高：设计到实施缺判据文件 | 中高 | 部分 | 2026-12-13 | 状态已 19 天未更新 |
+| [ENV-2026-12-13-08](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 中：提问密度过高，判断权形式上移 | 中 | 部分 | 2026-12-13 | 状态已 19 天未更新 |
+| [ENV-2026-12-13-09](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 中：启动/恢复重读，AGENTS.md 承载过多流程 | 中 | 部分 | 2026-12-13 | 状态已 19 天未更新 |
+| [ENV-2026-11-27-04](Bliss.AgentSessionRetrospective.2026-11-27.md) | 中：降低工作区审查和边界验证的重复成本 | 中 | 部分 | 2026-12-13 | 状态已 19 天未更新 |
+| [ENV-2026-12-13-02](Bliss.AgentSessionRetrospective.2026-12-13.issue31.md) | 高：机械规范仍在靠人工双轴审查兜底 | 高 | 已实施 | 2026-12-13 | 状态已 19 天未更新 |
+| [ENV-2026-11-20-01](Bliss.AgentSessionRetrospective.2026-11-20.md) | 高：审查流程与提交审批不匹配 | 高 | 已实施 | 2026-12-13 | 状态已 19 天未更新 |
+| [ENV-2026-11-20-02](Bliss.AgentSessionRetrospective.2026-11-20.md) | 高：已有检查缺少自动执行入口 | 高 | 已实施 | 2026-12-13 | 状态已 19 天未更新 |
+| [ENV-2026-11-20-03](Bliss.AgentSessionRetrospective.2026-11-20.md) | 中：性能实验记录仍依赖人工 | 中 | 已实施 | 2026-12-13 | 状态已 19 天未更新 |
+| [ENV-2026-11-20-04](Bliss.AgentSessionRetrospective.2026-11-20.md) | 中：普通 Release 构建会修改被跟踪的分析器 DLL | 中 | 已实施 | 2026-12-13 | 状态已 19 天未更新 |
+| [ENV-2026-11-20-05](Bliss.AgentSessionRetrospective.2026-11-20.md) | 中：技能加载失败被过早解释为未安装 | 中 | 已实施 | 2026-12-13 | 状态已 19 天未更新 |
+| [ENV-2026-11-27-05](Bliss.AgentSessionRetrospective.2026-11-27.md) | 待评估：提取测试与性能工程的重复逻辑 | 待评估 | 已实施 | 2026-12-14 | 状态已 18 天未更新 |
 
 ## 视图与维护
 

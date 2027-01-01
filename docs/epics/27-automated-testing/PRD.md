@@ -72,7 +72,7 @@ Sprint 3 的目标、ticket、依赖与 Demo 已于 2026-12-24 确认（见下�
   - 资源兼容性仍为 `unverified`；`--confirm-resource-compatibility` 只记录人工确认继续，不代表资源兼容。Windows/Ubuntu 平台验证仍留给 #98/#99；本记录不代表 #27 Epic 完成。
 
 - **Sprint 3 — 2026-12-26 验收通过（macOS 26.6.2 arm64，Unity 6000.3.6f1）**：
-  - #31 macOS 闭环 10/10 verified（#50–#53、#167–#169 交付）；#169 最终 run `20261225T185021Z-f7018eb7` exit 0：Dedicated 真实 Server E2E 5/5、EditMode 19/19、check-local 29/144/266/53、benchmark 六组合。
+  - #31 macOS 闭环 10/10 verified（#50–#53、#167–#169 交付）；#169 最终 run `20261225T185021Z-f7018eb7` exit 0：Dedicated Server E2E 5/5、EditMode 19/19、check-local 29/144/266/53、benchmark 六组合。
   - #33 双调度业务验证：GameplayIntegration 268/268、check-local 29/144/268/53、explore `*RootScheduling*` 9 case exit 0；Formal benchmark manifest `issue33-root-modes-20261225T194832Z-74fb`（6 case）。
   - Windows/Ubuntu 平台证据仍未验证，留 Sprint 4；本记录只验收 Sprint 3 已批准范围，不代表 #27 Epic 完成。
 
