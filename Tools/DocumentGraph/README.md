@@ -4,15 +4,20 @@
 
 ## 使用
 
-从仓库根运行：
+从仓库根运行。日常按改动范围查影响面时，优先调用 `impact`：它内部仍会校验整图，但只返回与种子相关的节点、诊断和 `why` 路径，避免把整张图倾倒进上下文。
 
 ```text
-python3 Tools/DocumentGraph/document_graph.py validate --root . --json
 python3 Tools/DocumentGraph/document_graph.py impact --root . --node REQ-X --json
 python3 Tools/DocumentGraph/document_graph.py impact --root . --path Tools/Foo.py
+python3 Tools/DocumentGraph/document_graph.py impact --help
+```
+
+只有改动 `graph` 声明或 `docs/graph/nodes/` sidecar、修改 DocumentGraph 核心，或需要整图门禁时，才运行全量 `validate`。全量输出可能随节点数增长：先写入 `LocalArtifacts/`（由 Git 忽略），agent 只读取 `summary`、`errors`、`warnings`，不要把全部节点输出贴进上下文。
+
+```text
+python3 Tools/DocumentGraph/document_graph.py validate --root . --json > LocalArtifacts/document-graph-validate.json
 python3 Tools/DocumentGraph/document_graph.py --help
 python3 Tools/DocumentGraph/document_graph.py validate --help
-python3 Tools/DocumentGraph/document_graph.py impact --help
 ```
 
 两个子命令都接受 `--root PATH`（默认当前目录）和 `--json`。`validate` 没有位置参数；`impact` 接受可重复的 `--node ID` 与 `--path PATH`，两者至少一个（否则是调用错误）。`--root` 只读取该目录的工作树。

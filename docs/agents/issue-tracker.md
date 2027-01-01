@@ -85,8 +85,8 @@ A reviewer checklist derived from this gate (for issue/DoR or implementation-pla
 
 改动需求、设计／实现文档、模板、提示词／生成器或流程规则时，方案／变更清单或开工前 acceptance map 必须记录实际检查：
 
-- 运行 `python3 Tools/DocumentGraph/document_graph.py validate --root . --json`，引用退出码和摘要；有错误时按诊断修正。
-- 对变更涉及的节点或文件运行 `python3 Tools/DocumentGraph/document_graph.py impact --node <ID> --json` 或 `python3 Tools/DocumentGraph/document_graph.py impact --path <repo-relative-path> --json`，列出搜索的节点／路径、受影响节点与 `why` 路径。路径未登记时保留 `unregistered_path` warning，并说明它不在显式图中。
+- 默认对本次变更涉及的节点或文件运行 `python3 Tools/DocumentGraph/document_graph.py impact --node <ID> --json` 或 `python3 Tools/DocumentGraph/document_graph.py impact --path <repo-relative-path> --json`；`impact` 内部仍校验整图。列出搜索的节点／路径、受影响节点与 `why` 路径；路径未登记时保留 `unregistered_path` warning，并说明它不在显式图中。
+- 只有改动 `graph` 声明或 sidecar、修改 DocumentGraph 核心，或需要整图门禁时，才运行全量 `python3 Tools/DocumentGraph/document_graph.py validate --root . --json`，引用退出码和摘要；有错误时按诊断修正。不要把它作为每次文档改动的默认步骤。全量 JSON 先写入 `LocalArtifacts/`，agent 只读取 `summary`、`errors`、`warnings`，不把全部节点倾倒进上下文。
 - 写清实际搜索了什么与结论，不能只写“检查过了”。DocumentGraph 只校验显式声明的引用，不替代正文语义评审；没有 `graph` 声明的普通文档仍按原流程人工评审。
 
 ## Task budget and checkpoints
