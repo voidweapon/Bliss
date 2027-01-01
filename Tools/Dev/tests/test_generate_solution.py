@@ -70,7 +70,7 @@ EXPECTED_PROJECT_FOLDERS = {
     "Bliss.ProjectRule/Bliss.ProjectRule/Bliss.ProjectRule.csproj": "Shared",
     "Bliss.UnitTest/Bliss.GameplayIntegrationTest/Bliss.GameplayIntegrationTest.csproj": "Server/Tests/Integration",
     "Bliss.UnitTest/Bliss.ServerE2ETest/Bliss.ServerE2ETest.csproj": "Server/Tests/E2E",
-    "Bliss.UnitTest/Bliss.UnitTest/Bliss.UnitTest.csproj": "Client/Tests/Unit",
+    "Bliss.UnitTest/Bliss.UnitTest/Bliss.UnitTest.csproj": "Server/Tests",
     "BlissBenchMark.Test/BlissBenchMark.Test.csproj": "Benchmarks",
     "BlissBenchMark/BlissBenchmark.csproj": "Benchmarks",
     "Server/App/App.csproj": "Server",
@@ -348,11 +348,12 @@ class GenerateSolutionTests(unittest.TestCase):
         self.create_unity_solution()
         self.assertEqual(self.run_generator().returncode, 0)
         _, projects, folders, _ = self.parse_solution()
-        project_guid = projects["Unity/Bliss.Core.csproj"]["guid"]
-        client_folder_guid = folders["Client"]["guid"]
-        old_relationship = f"\t\t{project_guid} = {client_folder_guid}"
-        replacement = f"\t\t{project_guid} = {folders['Server']['guid']}"
+        project_guid = projects["Bliss.UnitTest/Bliss.UnitTest/Bliss.UnitTest.csproj"]["guid"]
+        server_folder_guid = folders["Server/Tests"]["guid"]
+        old_relationship = f"\t\t{project_guid} = {server_folder_guid}"
+        replacement = f"\t\t{project_guid} = {folders['Client/Tests/Unit']['guid']}"
         output = self.root / "Bliss.sln"
+        self.assertIn(old_relationship, output.read_text(encoding="utf-8"))
         output.write_text(
             output.read_text(encoding="utf-8").replace(old_relationship, replacement),
             encoding="utf-8",
