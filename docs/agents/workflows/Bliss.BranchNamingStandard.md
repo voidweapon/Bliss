@@ -1,3 +1,10 @@
+---
+graph:
+  id: REQ-BLISS-BRANCHNAMINGSTANDARD
+  kind: requirement
+  title: "Bliss 分支命名与生命周期规范"
+---
+
 # Bliss 分支命名与生命周期规范
 
 本规范适用于在 Bliss 仓库创建、命名、推送、合并和删除分支的所有参与者，包括 DSH、Copilot 和人工。分支名必须能说明改动类型和关联 issue，并保持可脚本化、可审查、可自动清理。
@@ -40,12 +47,12 @@
 ## 2. 长期分支和特殊分支
 
 - `main`：稳定基线，只有合并批准后才能更新。
-- `develop_issue_32`：当前仍在使用的既有集成分支，属于存量例外；它不是新分支的命名范例，未经用户批准不得改名或删除。
+- `develop_networked_move_mgr`：当前长期集成基线，属于存量命名例外；`develop_issue_32` 已合入该分支，不再作为当前长期集成基线。未经用户批准不得改名或删除存量分支。
 - `integration/<issue>-<slug>`：多轮次 Epic 的临时集成分支，规则见第 5 节。
 - `release/<x.y.z>`：仅在存在明确发布流程并由用户指定时使用，例如 `release/1.4.0`；不是日常 issue 分支。
 - `hotfix/<issue>-<slug>`：生产紧急修复仍使用标准 issue 格式，并说明目标发布分支。
 
-`main`、`develop_issue_32`、`integration/*` 和 `release/*` 不得作为普通工作分支的临时替代。
+`main`、`develop_networked_move_mgr`、`integration/*` 和 `release/*` 不得作为普通工作分支的临时替代。
 
 ## 3. 存量分支
 
@@ -85,7 +92,7 @@
 
 Epic issue（例如 #27）不是实现分支单位；分支单位是能独立交付和验证的子票。跨越多个 Sprint、多个审查轮次的 Epic 使用以下结构：
 
-- 仓库已有约定且仍在使用的长期集成基线（第 2 节的 `develop_issue_32`）可以直接作为 Epic 的接受基线，子票从它最新的已验证提交创建。
+- 仓库已有约定且仍在使用的长期集成基线（第 2 节的 `develop_networked_move_mgr`）可以直接作为 Epic 的接受基线，子票从它最新的已验证提交创建。
 - 如果没有可用基线且 Epic 必须在合并到 `main` 前持续集成，则为该 Epic 建立唯一的长生命周期集成分支：
 
   ```text
@@ -107,7 +114,7 @@ Epic issue（例如 #27）不是实现分支单位；分支单位是能独立交
 - 同步方向始终是 `集成分支 → 子分支`。推荐在子分支上用 `git merge <integration-branch>` 合入集成分支并在子分支解决冲突；不要向集成分支直接提交未验收的修复，也不要用强推重写共享集成分支。
 - 仅在子分支尚未推送、没有活跃 Gate/审查快照且用户同意时，才考虑 `git rebase`。已有 `headAtApproval` 或 review snapshot 时，同步会改变 `HEAD` 并让旧记录过期：先报告，必要时取得用户对基准的确认，再重新运行验证并重新 capture 快照，不能静默沿用旧评审结论。
 
-以 #27 为例：当前把既有 `develop_issue_32` 作为集成分支使用；在途的 #34 可保持其存量分支到收口。从下一条子票起，每条子票使用自己的编号和短分支（如 `feat/50-dedicated-root-ownership`），再按验收结果合入集成分支。如果之后要迁移为 `integration/27-unity-server-test-env`，先取得用户明确同意，在无活动 worktree 的已验收集成点创建新分支并记录迁移，不能静默改名或另外再建一条并行集成线。
+以 #27 为例：使用 `develop_networked_move_mgr` 作为长期集成基线；每条子票使用自己的编号和短分支（如 `feat/50-dedicated-root-ownership`），再按验收结果合入集成基线。已有在途分支按已批准的安排处理，不因基线变更而强制改名或重写历史。如果之后要迁移为 `integration/27-unity-server-test-env`，先取得用户明确同意，在无活动 worktree 的已验收集成点创建新分支并记录迁移，不能静默改名或另外再建一条并行集成线。
 
 ## 6. 合并后删除与回滚
 
@@ -134,11 +141,11 @@ Epic issue（例如 #27）不是实现分支单位；分支单位是能独立交
 - 大 Epic 拆成可独立合入 `main` 的子票；尚未完成的行为用 feature flag 或等价机制隔离，不再默认建立跨多个 Sprint 的 Epic 集成分支。
 - 合入 `main` 需要要求的检查与人工批准；多分支并发时使用 merge queue 或等价机制，确保针对最新 `main` 重新验证后才能合并。
 - 发布用 tag 和不可变构建产物标记；只有确实需要维护多个版本时才临时使用 `release/*` 或 `hotfix/*`。
-- `integration/*` 和 `develop_issue_32` 属于迁移期例外；迁移完成后不再作为默认工作方式。
+- `integration/*` 和 `develop_networked_move_mgr` 属于迁移期例外；迁移完成后不再作为默认工作方式。
 
 迁移顺序：
 
-1. 先收敛 `main` 与 `develop_issue_32` 的差异，确定唯一权威主干，不能让两套基线长期并存。
+1. 先收敛 `main` 与 `develop_networked_move_mgr` 的差异，确定唯一权威主干，不能让两套基线长期并存。
 2. 让 `main` 具备可信门禁：受影响范围的构建、测试、审查记录和必要的平台证据；慢验证可以分层，但不能以旧基线或口头结论代替。
 3. 把 #27 这类 Epic 继续拆成可独立交付、可合入的子票，逐步减少对长期 Epic 集成分支的依赖。
 4. 在并发合并和 CI 成熟后启用 merge queue 或等价门禁，并自动删除已合并源分支。
