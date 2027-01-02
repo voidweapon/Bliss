@@ -29,6 +29,8 @@ TRACKED_PROJECTS = [
     "Server/ThirdParty/ThirdParty.csproj",
     "Tools/FileServer/FileServer.csproj",
     "Tools/ProtoGenerator/ProtoGenerator/ProtoGenerator.csproj",
+    "Tools/TreeAccessAudit/TreeAccessAudit.csproj",
+    "Tools/TreeAccessAudit/TreeAccessAudit.Tests/TreeAccessAudit.Tests.csproj",
 ]
 
 UNITY_PROJECTS = [
@@ -81,6 +83,8 @@ EXPECTED_PROJECT_FOLDERS = {
     "Server/ThirdParty/ThirdParty.csproj": "Server/ThirdParty",
     "Tools/FileServer/FileServer.csproj": "Tools",
     "Tools/ProtoGenerator/ProtoGenerator/ProtoGenerator.csproj": "Tools",
+    "Tools/TreeAccessAudit/TreeAccessAudit.csproj": "Tools",
+    "Tools/TreeAccessAudit/TreeAccessAudit.Tests/TreeAccessAudit.Tests.csproj": "Tools/Tests",
     "Unity/Bliss.Core.csproj": "Client",
     "Unity/Bliss.Base.csproj": "Client",
     "Unity/Bliss.Model.csproj": "Client",
@@ -130,6 +134,7 @@ EXPECTED_FOLDER_PARENTS = {
     "Shared": None,
     "Shared/Tests": "Shared",
     "Tools": None,
+    "Tools/Tests": "Tools",
     "Benchmarks": None,
 }
 
@@ -276,9 +281,9 @@ class GenerateSolutionTests(unittest.TestCase):
         folder_paths = set(EXPECTED_FOLDER_PARENTS)
         self.assertEqual(set(folders), folder_paths)
         self.assertEqual(set(projects), set(EXPECTED_PROJECT_FOLDERS))
-        self.assertEqual(len(projects), 46)
+        self.assertEqual(len(projects), 48)
         self.assertEqual(len({entry["guid"] for entry in projects.values()} |
-                             {entry["guid"] for entry in folders.values()}), 46 + len(folders))
+                             {entry["guid"] for entry in folders.values()}), 48 + len(folders))
 
         expected_relationships = {
             (projects[path]["guid"], folder_guids[folder])
@@ -376,7 +381,7 @@ class GenerateSolutionTests(unittest.TestCase):
         self.create_unity_solution(UNITY_PROJECTS[:-1])
         result = self.run_generator()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("found 16 and 29", result.stderr)
+        self.assertIn("found 18 and 29", result.stderr)
         self.assertEqual(output.read_text(encoding="utf-8"), "existing solution\n")
 
     def test_check_rejects_missing_or_stale_aggregate_solution(self):

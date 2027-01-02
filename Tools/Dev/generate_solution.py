@@ -10,7 +10,7 @@ from pathlib import Path, PurePosixPath
 ROOT = Path(__file__).resolve().parents[2]
 UNITY_SOLUTION = PurePosixPath("Unity/Unity.sln")
 OUTPUT = ROOT / "Bliss.sln"
-EXPECTED_COUNTS = (16, 30)
+EXPECTED_COUNTS = (18, 30)
 CSHARP_PROJECT_TYPE = "{9A19103F-16F7-4668-BE54-9A1E7A4F7556}"
 SOLUTION_FOLDER_TYPE = "{2150E333-8FDC-42A3-9474-1A3956D46DE8}"
 PROJECT_LINE = re.compile(
@@ -33,6 +33,8 @@ PROJECT_FOLDERS = {
     "Server/ThirdParty/ThirdParty.csproj": "Server/ThirdParty",
     "Tools/FileServer/FileServer.csproj": "Tools",
     "Tools/ProtoGenerator/ProtoGenerator/ProtoGenerator.csproj": "Tools",
+    "Tools/TreeAccessAudit/TreeAccessAudit.csproj": "Tools",
+    "Tools/TreeAccessAudit/TreeAccessAudit.Tests/TreeAccessAudit.Tests.csproj": "Tools/Tests",
     "Unity/Bliss.Core.csproj": "Client",
     "Unity/Bliss.Base.csproj": "Client",
     "Unity/Bliss.Model.csproj": "Client",
