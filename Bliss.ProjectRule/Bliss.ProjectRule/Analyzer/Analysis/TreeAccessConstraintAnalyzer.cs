@@ -25,6 +25,22 @@ public class TreeAccessConstraintAnalyzer : DiagnosticAnalyzer
     private const string SCENE_ACCESS = "Bliss.Core.SceneContextAccessAttribute";
     private const string SUBCLASS_OF = "Bliss.Base.SubClassOf";
 
+    private readonly Action<ITypeSymbol, string, string, Location, string>? _observeAccess;
+
+    /// <summary>Creates the compiler analyzer without collecting audit observations.</summary>
+    public TreeAccessConstraintAnalyzer() { }
+
+    /// <summary>Creates an audit collector. The callback receives the receiver, attribute name, operation,
+    /// source location and decision (open, covered, denied, or an unresolved reason).</summary>
+    public TreeAccessConstraintAnalyzer(Action<ITypeSymbol, string, string, Location, string> observeAccess)
+    {
+        _observeAccess = observeAccess;
+    }
+
+    /// <summary>Identifies the access attributes supported by the analyzer, excluding ownership attributes.</summary>
+    public static bool IsAccessAttribute(INamedTypeSymbol? attribute) =>
+        attribute?.ToDisplayString() is PARENT_ACCESS or CHILDREN_ACCESS or COMPONENT_ACCESS or SCENE_ACCESS;
+
     /// <summary>获取访问约束与拥有约束的诊断规则。</summary>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         ImmutableArray.Create(TreeAccessConstraintAnalyzerRule.Rule, OwnershipConstraintAnalyzerRule.Rule);
@@ -33,17 +49,20 @@ public class TreeAccessConstraintAnalyzer : DiagnosticAnalyzer
     /// <param name="context">Roslyn 编译分析上下文。</param>
     public override void Initialize(AnalysisContext context)
     {
-        if (!AnalyzerGlobalSetting.EnableAnalyzer)
+        if (_observeAccess == null && !AnalyzerGlobalSetting.EnableAnalyzer)
         {
             return;
         }
 
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
+        if (_observeAccess == null)
+        {
+            context.EnableConcurrentExecution();
+        }
         context.RegisterCompilationStartAction(compilationContext =>
         {
-            if (compilationContext.Compilation.AssemblyName != null
-                && AnalyzerHelper.IsAssemblyNeedAnalyze(compilationContext.Compilation.AssemblyName, AnalyzeAssembly.All))
+            if (_observeAccess != null || (compilationContext.Compilation.AssemblyName != null
+                && AnalyzerHelper.IsAssemblyNeedAnalyze(compilationContext.Compilation.AssemblyName, AnalyzeAssembly.All)))
             {
                 compilationContext.RegisterSyntaxNodeAction(analyzeMemberAccess,
                     SyntaxKind.SimpleMemberAccessExpression);
@@ -89,7 +108,7 @@ public class TreeAccessConstraintAnalyzer : DiagnosticAnalyzer
         });
     }
 
-    private static void analyzeMemberAccess(SyntaxNodeAnalysisContext context)
+    private void analyzeMemberAccess(SyntaxNodeAnalysisContext context)
     {
         if (context.Node is not MemberAccessExpressionSyntax memberAccess
             || context.SemanticModel.GetSymbolInfo(memberAccess, context.CancellationToken).Symbol is not IPropertySymbol property)
@@ -122,7 +141,7 @@ public class TreeAccessConstraintAnalyzer : DiagnosticAnalyzer
         analyzeAccess(context, receiver, relationship, access, memberAccess.GetLocation());
     }
 
-    private static void analyzeMemberBinding(SyntaxNodeAnalysisContext context)
+    private void analyzeMemberBinding(SyntaxNodeAnalysisContext context)
     {
         if (context.Node is not MemberBindingExpressionSyntax binding
             || context.SemanticModel.GetSymbolInfo(binding, context.CancellationToken).Symbol is not IPropertySymbol property)
@@ -166,7 +185,7 @@ public class TreeAccessConstraintAnalyzer : DiagnosticAnalyzer
         analyzeAccess(context, receiver, relationship, access, binding.GetLocation());
     }
 
-    private static void analyzePropertyPattern(SyntaxNodeAnalysisContext context)
+    private void analyzePropertyPattern(SyntaxNodeAnalysisContext context)
     {
         if (context.Node is not RecursivePatternSyntax recursivePattern
             || recursivePattern.PropertyPatternClause == null)
@@ -233,7 +252,7 @@ public class TreeAccessConstraintAnalyzer : DiagnosticAnalyzer
         return null;
     }
 
-    private static void analyzeInvocation(SyntaxNodeAnalysisContext context)
+    private void analyzeInvocation(SyntaxNodeAnalysisContext context)
     {
         if (context.Node is not InvocationExpressionSyntax invocation
             || context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken).Symbol is not IMethodSymbol method
@@ -242,6 +261,11 @@ public class TreeAccessConstraintAnalyzer : DiagnosticAnalyzer
                 && invocation.Expression is not IdentifierNameSyntax))
         {
             return;
+        }
+
+        if (_observeAccess != null)
+        {
+            observeReflection(context, method, invocation);
         }
 
         if (analyzeStaticSceneAnchor(context, method, invocation))
@@ -289,7 +313,10 @@ public class TreeAccessConstraintAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        analyzeOwnership(context, receiver, method, invocation);
+        if (_observeAccess == null)
+        {
+            analyzeOwnership(context, receiver, method, invocation);
+        }
 
         string? relationship = getInvocationRelationship(method, out ETreeAccess access);
         if (relationship == null)
@@ -300,7 +327,48 @@ public class TreeAccessConstraintAnalyzer : DiagnosticAnalyzer
         analyzeAccess(context, receiver, relationship, access, invocation.Expression.GetLocation());
     }
 
-    private static void analyzeAssignment(SyntaxNodeAnalysisContext context)
+    private void observeReflection(SyntaxNodeAnalysisContext context, IMethodSymbol method,
+        InvocationExpressionSyntax invocation)
+    {
+        if (method.ContainingType.ToDisplayString() != "System.Type"
+            || method.Name is not ("GetMethod" or "GetProperty" or "GetMember")
+            || invocation.Expression is not MemberAccessExpressionSyntax { Expression: TypeOfExpressionSyntax typeOf }
+            || invocation.ArgumentList.Arguments.Count == 0
+            || context.SemanticModel.GetTypeInfo(typeOf.Type).Type is not INamedTypeSymbol receiver
+            || !isEntityType(receiver))
+        {
+            return;
+        }
+
+        Optional<object?> name = context.SemanticModel.GetConstantValue(invocation.ArgumentList.Arguments[0].Expression);
+        if (!name.HasValue || name.Value is not string memberName)
+        {
+            return;
+        }
+
+        for (INamedTypeSymbol? type = receiver; type != null; type = type.BaseType)
+        {
+            foreach (ISymbol member in type.GetMembers(memberName))
+            {
+                ETreeAccess access = ETreeAccess.Read;
+                string? relationship = member switch
+                {
+                    IMethodSymbol candidate when method.Name != "GetProperty" =>
+                        getInvocationRelationship(candidate, out access),
+                    IPropertySymbol property when method.Name != "GetMethod" =>
+                        getRelationship(property, invocation, context.SemanticModel, context.CancellationToken, out access, out _),
+                    _ => null
+                };
+                if (relationship != null)
+                {
+                    _observeAccess?.Invoke(receiver, relationship, access.ToString(),
+                        invocation.Expression.GetLocation(), "reflection");
+                }
+            }
+        }
+    }
+
+    private void analyzeAssignment(SyntaxNodeAnalysisContext context)
     {
         if (context.Node is not AssignmentExpressionSyntax assignment)
         {
@@ -311,7 +379,7 @@ public class TreeAccessConstraintAnalyzer : DiagnosticAnalyzer
             assignment.IsKind(SyntaxKind.SimpleAssignmentExpression));
     }
 
-    private static void analyzeAssignmentTarget(SyntaxNodeAnalysisContext context, ExpressionSyntax target,
+    private void analyzeAssignmentTarget(SyntaxNodeAnalysisContext context, ExpressionSyntax target,
         bool isSimpleAssignment)
     {
         if (target is ParenthesizedExpressionSyntax parenthesized)
@@ -414,7 +482,7 @@ public class TreeAccessConstraintAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    private static void analyzeIncrement(SyntaxNodeAnalysisContext context)
+    private void analyzeIncrement(SyntaxNodeAnalysisContext context)
     {
         if (context.Node is not PrefixUnaryExpressionSyntax
             && context.Node is not PostfixUnaryExpressionSyntax)
@@ -469,7 +537,7 @@ public class TreeAccessConstraintAnalyzer : DiagnosticAnalyzer
         analyzeAccess(context, receiver, relationship, ETreeAccess.Mutate, location);
     }
 
-    private static bool analyzeStaticSceneAnchor(SyntaxNodeAnalysisContext context, IMethodSymbol method,
+    private bool analyzeStaticSceneAnchor(SyntaxNodeAnalysisContext context, IMethodSymbol method,
         InvocationExpressionSyntax invocation)
     {
         string containingType = method.ContainingType.ToDisplayString();
@@ -996,9 +1064,26 @@ public class TreeAccessConstraintAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    private static void analyzeAccess(SyntaxNodeAnalysisContext context, ITypeSymbol receiver,
+    private void analyzeAccess(SyntaxNodeAnalysisContext context, ITypeSymbol receiver,
         string relationship, ETreeAccess requiredAccess, Location location)
     {
+        if (_observeAccess != null)
+        {
+            string? reason = receiver is not INamedTypeSymbol or { TypeKind: TypeKind.Interface }
+                or { IsAbstract: true } || receiver.ToDisplayString() == "Bliss.Entity" ? "non_concrete_target" : null;
+            if (context.Node is InvocationExpressionSyntax invocation
+                && context.SemanticModel.GetSymbolInfo(invocation).Symbol is IMethodSymbol method
+                && method.Parameters.Any(parameter => parameter.Type.ToDisplayString() == "System.Type"))
+            {
+                reason = "runtime_type";
+            }
+            if (reason != null)
+            {
+                _observeAccess(receiver, relationship, requiredAccess.ToString(), location, reason);
+                return;
+            }
+        }
+
         var namedReceivers = new System.Collections.Generic.List<INamedTypeSymbol>();
         if (receiver is INamedTypeSymbol namedReceiver)
         {
@@ -1032,6 +1117,7 @@ public class TreeAccessConstraintAnalyzer : DiagnosticAnalyzer
             if (SymbolEqualityComparer.Default.Equals(caller, candidate)
                 || isDeclarationTypeSelf(candidate, caller, relationship))
             {
+                _observeAccess?.Invoke(receiver, relationship, requiredAccess.ToString(), location, "covered");
                 return;
             }
 
@@ -1042,6 +1128,7 @@ public class TreeAccessConstraintAnalyzer : DiagnosticAnalyzer
                     && (accessValue & (int)requiredAccess) == (int)requiredAccess
                     && isCallerApproved(attribute, caller))
                 {
+                    _observeAccess?.Invoke(receiver, relationship, requiredAccess.ToString(), location, "covered");
                     return;
                 }
             }
@@ -1051,6 +1138,13 @@ public class TreeAccessConstraintAnalyzer : DiagnosticAnalyzer
 
         if (constrainedReceiver == null)
         {
+            _observeAccess?.Invoke(receiver, relationship, requiredAccess.ToString(), location, "open");
+            return;
+        }
+
+        if (_observeAccess != null)
+        {
+            _observeAccess(receiver, relationship, requiredAccess.ToString(), location, "denied");
             return;
         }
 
